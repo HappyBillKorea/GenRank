@@ -7,7 +7,7 @@ import { keepValues } from "./keepValues";
 
 /**
  * 내 가게 순위 확인(2단계): 연락처를 입력해야만 업체 조회가 실행된다.
- * instant=false (오늘 조회 가능 건수 소진) 이면 결과지를 보내드리는 신청으로 안내한다.
+ * instant=false (오늘 조회 가능 건수 소진, 또는 순위 자료 준비 중) 이면 결과지를 보내드리는 신청으로 접수한다.
  */
 export function DetailRequest({ diagnosisId, token, instant }: { diagnosisId: string; token: string; instant: boolean }) {
   const [open, setOpen] = useState(false);
@@ -18,7 +18,7 @@ export function DetailRequest({ diagnosisId, token, instant }: { diagnosisId: st
       <div>
         {!instant && <p className="mb-3 text-sm text-sub">지금은 바로 조회하기 어려워요. 신청하시면 상세 결과지를 보내드립니다.</p>}
         <button type="button" className="btn btn-secondary w-full" onClick={() => setOpen(true)}>
-          {instant ? "내 가게 순위 자세히 보기" : "상세 결과지 신청하기"}
+          내 가게 순위 자세히 보기
         </button>
       </div>
     );

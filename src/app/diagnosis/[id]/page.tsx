@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, BookOpen, Globe, Landmark, MapPinned, MessagesSquare, Newspaper, ShoppingBag, Store, Users, type LucideIcon,
+  ArrowRight, BookOpen, Globe, Landmark, MapPinned, MessagesSquare, Newspaper, RotateCw, ShoppingBag, Store, Users, type LucideIcon,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCategoryView } from "@/lib/categories";
-import { getDetailView } from "@/lib/diagnosis";
+import { isKeywordKey, keywordOf } from "@/lib/category-key";
+import { fillDiagnosisFromCache, getDetailView } from "@/lib/diagnosis";
 import { canSpend, getBudget } from "@/lib/genrank/budget";
 import { issueFormToken } from "@/lib/ratelimit";
 import { DetailRequest } from "@/components/DetailRequest";
@@ -25,8 +26,10 @@ const TYPE_ICON: Record<string, LucideIcon> = {
 
 export default async function DiagnosisPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const d = await prisma.diagnosis.findUnique({ where: { id } });
-  if (!d) notFound();
+  const found = await prisma.diagnosis.findUnique({ where: { id } });
+  if (!found) notFound();
+  // 순위 자료 없이 접수된 확인은, 그 사이 수집된 자료가 있으면 채운다(DB만 읽는다).
+  const d = await fillDiagnosisFromCache(found);
 
   // 저장된 데이터만으로 그린다. 업종에 캐시가 없어도(예산 소진 등) 화면은 깨지지 않는다.
   const [view, detail, pendingLead, budget] = await Promise.all([
@@ -38,11 +41,12 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
   const stored = (d.topCompetitors as { rank: number; name: string }[] | null) ?? [];
   const top3 = stored.length > 0 ? stored : (view?.top3 ?? []);
   const weekStart = d.weekStart ?? view?.weekStart ?? null;
-  const categoryName = view?.name ?? "선택한 업종";
+  const categoryName = view?.name ?? (isKeywordKey(d.categoryKey) ? keywordOf(d.categoryKey) : "선택한 업종");
+  const ready = top3.length > 0;
   const questions = (view?.questions ?? []).slice(0, 5);
   const sources = (view?.citations.types ?? []).slice(0, 4);
   const sourceWeek = view?.citations.weekStart ?? weekStart;
-  const instant = !!budget && !!process.env.GENRANK_API_KEY && canSpend(budget, "user", 2);
+  const instant = ready && !!budget && !!process.env.GENRANK_API_KEY && canSpend(budget, "user", 2);
 
   return (
     <>
@@ -57,11 +61,20 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
             AI가 추천하는 가게들
           </h1>
           <div className="mt-4">
-            <Podium rows={top3} animated />
+            <Podium rows={top3} animated emptyHint="잠시 후 다시 시도해 주세요. 아래에서 신청하시면 결과를 정리해 보내드려요." />
           </div>
-          <SourceNote weekStart={weekStart} national className="mt-3" />
+          {ready ? (
+            <SourceNote weekStart={weekStart} national className="mt-3" />
+          ) : (
+            <a href={`/diagnosis/${d.id}`} className="btn btn-ghost mt-3 w-full">
+              <RotateCw size={18} aria-hidden />
+              다시 불러오기
+            </a>
+          )}
         </section>
 
+        {ready && (
+          <>
         <section aria-labelledby="s2">
           <h2 id="s2" className="text-[22px] font-extrabold leading-snug text-ink">
             손님들은 AI에게
@@ -116,16 +129,19 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
           )}
         </section>
 
+          </>
+        )}
+
         <section aria-labelledby="s4">
           <h2 id="s4" className="text-[22px] font-extrabold leading-snug text-ink">
             그리고 사장님 가게는
           </h2>
           <div className="mt-4">
-            <MyShopStatus name={d.searchName} categoryName={categoryName} stage={d.stage} detail={detail} deferred={!!pendingLead}>
+            <MyShopStatus name={d.searchName} categoryName={categoryName} stage={d.stage} detail={detail} deferred={!!pendingLead} dataPending={!ready}>
               {d.stage === 1 && !pendingLead ? <DetailRequest diagnosisId={d.id} token={issueFormToken()} instant={instant} /> : null}
             </MyShopStatus>
           </div>
-          <SourceNote weekStart={weekStart} className="mt-3" />
+          {ready && <SourceNote weekStart={weekStart} className="mt-3" />}
         </section>
 
         <section className="rounded-[20px] bg-brand-soft p-5">

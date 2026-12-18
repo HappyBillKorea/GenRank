@@ -16,6 +16,7 @@ export function MyShopStatus({
   stage,
   detail,
   deferred = false,
+  dataPending = false,
   children,
 }: {
   name: string;
@@ -23,6 +24,8 @@ export function MyShopStatus({
   stage: number;
   detail: DetailView | null;
   deferred?: boolean;
+  /** 이 업종의 순위 자료가 아직 없을 때 */
+  dataPending?: boolean;
   children?: React.ReactNode;
 }) {
   if (stage !== 2 || !detail) {
@@ -35,7 +38,11 @@ export function MyShopStatus({
     return (
       <MineRow mine={{ name, state: "unknown" }}>
         <p className="mt-3 text-[15px] text-sub">
-          {children ? "위 가게들 사이에 사장님 가게가 있는지 확인해 보세요." : "사장님 가게가 AI 답변에 나오는지는 상담 때 함께 확인해 드려요."}
+          {dataPending
+            ? "이 업종의 순위 자료가 준비되면 사장님 가게도 함께 확인해 드려요."
+            : children
+              ? "위 가게들 사이에 사장님 가게가 있는지 확인해 보세요."
+              : "사장님 가게가 AI 답변에 나오는지는 상담 때 함께 확인해 드려요."}
         </p>
         {children && <div className="mt-4">{children}</div>}
       </MineRow>

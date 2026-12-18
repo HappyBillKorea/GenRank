@@ -27,6 +27,7 @@ export default async function Home() {
   // 순위표 예시: 프리페치된 대표 업종 중 첫 번째(없으면 가장 먼저 수집된 캐시)
   const exampleKey = presets.find((p) => p.weekStart)?.key ?? exampleCache?.categoryKey;
   const example = exampleKey ? await getCategoryView(exampleKey) : null;
+  const hasExample = !!example && example.rankings.length > 0;
   const regions = regionRows.map((r) => ({ id: r.id, name: r.nameKo, level: r.level, parentId: r.parentId }));
 
   return (
@@ -41,38 +42,36 @@ export default async function Home() {
             <p className="mt-2.5 text-[15px] leading-relaxed text-sub sm:text-lg">ChatGPT가 추천하는 가게들 사이에 사장님 가게가 있는지, 무료로 확인해 보세요.</p>
           </div>
           <div>
-            {presets.length === 0 ? (
-              <div className="card text-center">
-                <p className="text-lg font-bold text-ink">업종 자료를 준비하고 있어요.</p>
-                <p className="mt-1 text-sub">잠시 후 다시 방문해 주세요.</p>
-              </div>
-            ) : (
-              <DiagnosisForm presets={presets} regions={regions} fallbackRegions={REGIONS} token={issueFormToken()} />
-            )}
+            {/* 입력 폼은 수집된 자료가 없어도 항상 보여준다. 자료가 없으면 순위표 자리만 "준비 중"으로 표시한다. */}
+            <DiagnosisForm presets={presets} regions={regions} fallbackRegions={REGIONS} token={issueFormToken()} />
           </div>
         </section>
 
-        {example && example.top3.length > 0 && (
-          <section className="mx-auto max-w-5xl px-5 py-12">
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-center lg:gap-12">
-              <div>
-                <p className="eyebrow">예를 들면</p>
-                <h2 className="mt-1 text-2xl font-extrabold leading-snug text-ink sm:text-3xl">
-                  “{example.name} 추천해 줘”
-                  <br />
-                  AI는 이 가게들을 말해요.
-                </h2>
-                <p className="mt-3 text-base text-sub">
-                  손님은 이제 검색창 대신 AI에게 물어봅니다. AI는 몇 곳의 이름만 골라 답하고, 거기에 없는 가게는 선택지에도 오르지 못합니다.
-                </p>
-              </div>
-              <div>
-                <Podium rows={example.rankings.slice(0, 5).map((r) => ({ rank: r.rank, name: r.name }))} mine={{ name: "사장님 가게", state: "unknown" }} />
-                <SourceNote weekStart={example.weekStart} national className="mt-3" />
-              </div>
+        <section className="mx-auto max-w-5xl px-5 py-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-center lg:gap-12">
+            <div>
+              <p className="eyebrow">예를 들면</p>
+              <h2 className="mt-1 text-2xl font-extrabold leading-snug text-ink sm:text-3xl">
+                “{hasExample ? example!.name : "우리 동네 가게"} 추천해 줘”
+                <br />
+                AI는 {hasExample ? "이 가게들을" : "몇 곳의 이름만"} 말해요.
+              </h2>
+              <p className="mt-3 text-base text-sub">
+                손님은 이제 검색창 대신 AI에게 물어봅니다. AI는 몇 곳의 이름만 골라 답하고, 거기에 없는 가게는 선택지에도 오르지 못합니다.
+              </p>
             </div>
-          </section>
-        )}
+            <div>
+              {hasExample ? (
+                <>
+                  <Podium rows={example!.rankings.slice(0, 5).map((r) => ({ rank: r.rank, name: r.name }))} mine={{ name: "사장님 가게", state: "unknown" }} />
+                  <SourceNote weekStart={example!.weekStart} national className="mt-3" />
+                </>
+              ) : (
+                <Podium rows={[]} emptyHint="위에서 가게 이름과 업종을 넣으면 바로 확인해 드려요." />
+              )}
+            </div>
+          </div>
+        </section>
 
         <section className="mx-auto max-w-5xl px-5 py-12">
           <h2 className="text-2xl font-extrabold text-ink sm:text-3xl">이렇게 진행돼요</h2>

@@ -2,9 +2,12 @@
 
 import { useRef, useState } from "react";
 import { Check, Search } from "lucide-react";
-import type { CategoryOption } from "@/lib/categories";
+import { keywordOption, type CategoryOption } from "@/lib/category-key";
 
-/** 업종 선택: 대표 업종 칩 + 이름 검색. 검색은 서버 DB의 카테고리 목록만 조회한다. */
+/**
+ * 업종 선택: 대표 업종 칩 + 이름 검색. 검색은 서버 DB의 카테고리 목록만 조회한다.
+ * 목록에 없는 업종도 입력한 이름 그대로 고를 수 있다(제출할 때 서버가 한 번 맞춰 본다).
+ */
 export function CategoryPicker({
   presets,
   value,
@@ -78,7 +81,17 @@ export function CategoryPicker({
           </div>
           {results !== null && (
             <ul className="mt-2 max-h-60 overflow-auto rounded-2xl border border-line bg-white" role="listbox">
-              {results.length === 0 && !loading && <li className="px-4 py-3 text-sm text-sub">찾는 업종이 없어요. 비슷한 다른 이름으로 검색해 보세요.</li>}
+              {results.length === 0 && !loading && (
+                <li>
+                  {q.trim().length >= 2 ? (
+                    <button type="button" onClick={() => pick(keywordOption(q))} className="block min-h-12 w-full px-4 py-3 text-left text-base font-semibold text-ink hover:bg-canvas">
+                      ‘{q.trim()}’ 업종으로 확인하기
+                    </button>
+                  ) : (
+                    <p className="px-4 py-3 text-sm text-sub">업종 이름을 두 글자 이상 입력해 주세요.</p>
+                  )}
+                </li>
+              )}
               {results.map((o) => (
                 <li key={o.key}>
                   <button type="button" onClick={() => pick(o)} className="block min-h-12 w-full px-4 py-3 text-left text-base font-semibold text-ink hover:bg-canvas">

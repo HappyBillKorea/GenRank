@@ -2,11 +2,12 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import type { FormState } from "@/app/actions";
 import { LEAD_STATUS, PROSPECT_STATUS } from "@/config/labels";
 import { checkAdminPassword, createAdminSession, destroyAdminSession, requireAdmin } from "@/lib/auth";
-import { fetchCategoryCache, seedPrefetchTargets, syncCategoryList, syncRegions } from "@/lib/categories";
+import { fetchCategoryCache, runPrefetchBatch, seedPrefetchTargets, syncCategoryList, syncRegions } from "@/lib/categories";
 import { prisma } from "@/lib/db";
 import { createDiagnosis, runDetail } from "@/lib/diagnosis";
 import { DraftContentSchema } from "@/lib/draft-schema";
@@ -223,4 +224,15 @@ export async function syncLists() {
   }
   revalidatePath("/admin", "layout");
   notice("/admin/operations", msg);
+}
+
+/** 밀린 업종(캐시가 없거나 6일 넘은 것)을 지금 수집한다. 몇 분 걸리므로 응답 뒤에 이어서 실행한다. */
+export async function adminRunPrefetch() {
+  await requireAdmin();
+  if (!process.env.GENRANK_API_KEY) notice("/admin/operations", "GENRANK_API_KEY가 설정되지 않았습니다.");
+  after(async () => {
+    const log = await runPrefetchBatch({ bucket: "admin", trigger: "admin" }).catch((e) => [`실패: ${(e as Error).message}`]);
+    console.log("[prefetch:admin]", log.join(" | "));
+  });
+  notice("/admin/operations", "수집을 시작했습니다. 업종 하나에 30초쯤 걸리니, 2~3분 뒤 이 화면을 새로고침해 결과를 확인해 주세요.");
 }

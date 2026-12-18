@@ -63,7 +63,9 @@ export async function requestDetail(_prev: FormState, fd: FormData): Promise<For
     });
 
   // IP 한도·호출 예산이 남아 있을 때만 업체 검색을 실행한다. 아니면 상세 진단서 발송 신청으로 접수한다.
-  const outcome = (await consumeIpLimit("detail")) ? await runDetail(d.id) : "deferred";
+  // 이 업종의 순위 자료가 아직 없으면(수집 실패 등) 조회하지 않고 신청만 접수한다.
+  const hasData = Array.isArray(d.topCompetitors) && d.topCompetitors.length > 0;
+  const outcome = hasData && (await consumeIpLimit("detail")) ? await runDetail(d.id) : "deferred";
   revalidatePath(`/diagnosis/${d.id}`);
   return outcome === "done" ? { ok: true } : { ok: true, deferred: true };
 }

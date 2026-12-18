@@ -9,9 +9,11 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "prefetch": "node --conditions=react-server --import tsx scripts/prefetch.ts",
+    "seed": "node --conditions=react-server --import tsx scripts/seed.ts",
     "mock": "node scripts/mock-genrank.mjs",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
     "e2e": "node --env-file=.env scripts/e2e.cjs",
+    "e2e:cold": "node --env-file=.env scripts/e2e-cold.cjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

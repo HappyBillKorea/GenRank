@@ -4,25 +4,57 @@ import { LIMITS } from "@/config/site";
 import { Bucket, canSpend, getBudget } from "@/lib/genrank/budget";
 import { genrankGet, GenRankNotFound, GenRankUnavailable } from "@/lib/genrank/client";
 import { normalizeOverview, OverviewSummary, pickEntity, SearchEntity } from "@/lib/genrank/normalize";
-import { categoryFamily, ensureCategoryView } from "@/lib/categories";
+import { categoryFamily, ensureCategoryView, getCategoryView, resolveKeyword } from "@/lib/categories";
+import { isKeywordKey, keywordOf } from "@/lib/category-key";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** 1단계 진단: 카테고리 캐시만으로 만든다. (캐시된 업종이면 GenRank 호출 0건) */
+/**
+ * 1단계 진단. 캐시된 업종이면 GenRank 호출 0건.
+ * - 캐시가 없는 업종은 이때 1회 수집해 캐시에 넣는다(순위·질문·참고 사이트 3회 호출).
+ * - 목록에서 고르지 못한 업종(kw:이름)은 카테고리로 먼저 맞춰 본다.
+ * - 수집하지 못해도 진단 기록은 남긴다. 결과 화면이 "자료 준비 중"으로 안내하고 신청은 받는다.
+ * @returns 존재하지 않는 업종 key 이면 null
+ */
 export async function createDiagnosis(input: { name: string; categoryKey: string; region?: string | null; regionId?: string | null; bucket?: Bucket }) {
-  const view = await ensureCategoryView(input.categoryKey, input.bucket ?? "user");
-  if (!view) return null;
+  const bucket = input.bucket ?? "user";
+  let key = input.categoryKey;
+  if (isKeywordKey(key)) {
+    const kw = keywordOf(key);
+    if (!kw) return null;
+    key = (await resolveKeyword(kw, bucket)).key ?? key;
+  }
+  const view = isKeywordKey(key) ? null : await ensureCategoryView(key, bucket);
+  if (!view && !isKeywordKey(key)) return null;
   return prisma.diagnosis.create({
     data: {
       searchName: input.name,
-      categoryKey: input.categoryKey,
+      categoryKey: key,
       region: input.region || null,
       regionId: input.regionId || null,
       stage: 1,
-      topCompetitors: view.top3,
-      weekStart: view.weekStart,
+      topCompetitors: view?.top3 ?? [],
+      weekStart: view?.weekStart ?? null,
     },
   });
+}
+
+/**
+ * 순위 자료 없이 만들어진 진단을, 그 사이 수집된 자료로 채운다. DB만 읽는다(GenRank 호출 0건).
+ * 결과 화면을 다시 열면 자료가 들어온 만큼 보이게 하기 위한 것.
+ */
+export async function fillDiagnosisFromCache<T extends { id: string; categoryKey: string; topCompetitors: unknown }>(d: T): Promise<T> {
+  if (Array.isArray(d.topCompetitors) && d.topCompetitors.length > 0) return d;
+  let key = d.categoryKey;
+  if (isKeywordKey(key)) {
+    key = (await resolveKeyword(keywordOf(key), null)).key ?? key;
+    if (isKeywordKey(key)) return d;
+  }
+  const view = await getCategoryView(key);
+  if (key === d.categoryKey && (!view || view.top3.length === 0)) return d;
+  const data = { categoryKey: key, ...(view && view.top3.length > 0 ? { topCompetitors: view.top3, weekStart: view.weekStart } : {}) };
+  await prisma.diagnosis.update({ where: { id: d.id }, data });
+  return { ...d, ...data };
 }
 
 type CachedLookup = { search: unknown; entity: SearchEntity | null; overview: unknown | null };

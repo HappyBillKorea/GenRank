@@ -1,0 +1,19 @@
+// 초기 수집(시드): `npm run seed`
+// 업종·지역 목록을 동기화하고, 초기 대표 업종(src/config/categories.ts)의
+// 순위·질문·참고 사이트 자료를 지금 바로 수집해 category_cache 에 넣는다.
+// - 이미 캐시가 있는 업종은 건너뛴다(다시 실행해도 호출이 늘지 않는다).
+// - 분당 한도를 넘지 않게 간격을 두고, 하루 한도에서 방문자 몫(GENRANK_SEED_RESERVE)은 남긴다.
+// - 429·예산 소진이면 재시도 없이 멈추고, 다음 실행에서 이어서 수집한다.
+import { getPrefetchStatus, runPrefetchBatch, summarizeStatus } from "../src/lib/categories";
+import { prisma } from "../src/lib/db";
+
+runPrefetchBatch({ bucket: "seed", trigger: "seed-script" })
+  .then(async (log) => {
+    console.log(log.join("\n"));
+    console.log(summarizeStatus(await getPrefetchStatus()));
+  })
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
