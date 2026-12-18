@@ -356,6 +356,11 @@ export async function runPrefetchBatch(opts: { bucket?: Bucket; force?: boolean;
       .sort((a, b) => (fetchedAt.get(a.key) ?? 0) - (fetchedAt.get(b.key) ?? 0));
     let emptyInARow = 0;
     for (const t of due) {
+      if (!opts.force) {
+        // 배치가 도는 사이 방문자의 확인 요청으로 이미 수집된 업종은 다시 받지 않는다.
+        const cur = await prisma.categoryCache.findUnique({ where: { categoryKey: t.key }, select: { fetchedAt: true } });
+        if (cur && Date.now() - cur.fetchedAt.getTime() < DAY) continue;
+      }
       await room(3);
       const rows = await fetchCategoryCache(t.key, bucket);
       fetched += 1;
