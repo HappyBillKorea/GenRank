@@ -26,3 +26,13 @@ test("하루·월 전체 한도와 분당 한도를 넘는 호출은 어느 구�
   assert.equal(canSpend(budget({ usedLastMinute: LIMITS.genrankPerMinute }), "user", 1), false);
   assert.equal(canSpend(budget({ usedLastMinute: LIMITS.genrankPerMinute - 1 }), "user", 1), true);
 });
+
+test("초기 수집(seed)은 배치 몫을 넘겨 쓰되 방문자 몫은 남긴다", () => {
+  // 배치 몫(15)을 다 써도 초기 수집은 계속할 수 있다
+  assert.equal(canSpend(budget({ remainingBatch: 0, remainingToday: 80 }), "seed", 3), true);
+  // 하루 한도에서 방문자 몫(genrankSeedReserve) 아래로는 내려가지 않는다
+  assert.equal(canSpend(budget({ remainingToday: LIMITS.genrankSeedReserve + 3 }), "seed", 3), true);
+  assert.equal(canSpend(budget({ remainingToday: LIMITS.genrankSeedReserve + 2 }), "seed", 3), false);
+  // 분당 한도는 초기 수집에도 똑같이 적용된다
+  assert.equal(canSpend(budget({ usedLastMinute: LIMITS.genrankPerMinute - 2 }), "seed", 3), false);
+});

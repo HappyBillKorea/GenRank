@@ -16,6 +16,8 @@ export const LIMITS = {
   genrankDailyTotal: envInt("GENRANK_DAILY_LIMIT", 100),
   genrankDailyBatch: envInt("GENRANK_DAILY_BATCH", 15), // 카테고리 프리페치 배치
   genrankDailyUser: envInt("GENRANK_DAILY_USER", 80), // 업체 검색(2단계 상세) 및 미캐시 카테고리 수집
+  // 초기 수집(시드)은 배치 몫을 넘겨 쓸 수 있되, 하루 한도에서 이만큼은 방문자 몫으로 남긴다.
+  genrankSeedReserve: envInt("GENRANK_SEED_RESERVE", 30),
   genrankPerMinute: envInt("GENRANK_PER_MINUTE", 9), // 분당 10회 제한에 1회 여유
   genrankMonthlyTotal: envInt("GENRANK_MONTHLY_LIMIT", 1000),
   ipDiagnosisPerDay: 5,

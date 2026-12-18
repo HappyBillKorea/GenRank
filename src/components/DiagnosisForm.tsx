@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, Store } from "lucide-react";
 import { startDiagnosis, type FormState } from "@/app/actions";
-import type { CategoryOption } from "@/lib/categories";
+import type { CategoryOption } from "@/lib/category-key";
 import { CategoryPicker } from "./CategoryPicker";
 import { keepValues } from "./keepValues";
 import { Podium } from "./Podium";
@@ -123,6 +123,7 @@ export function DiagnosisForm({
             animated
             rows={category.top3.map((n, i) => ({ rank: i + 1, name: n }))}
             mine={category.top3.length > 0 ? { name: name.trim() || "사장님 가게", state: "unknown" } : undefined}
+            emptyHint="아래 ‘무료로 확인하기’를 누르면 바로 확인해 드려요."
           />
           {category.top3.length > 0 && (
             <>

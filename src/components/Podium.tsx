@@ -42,12 +42,26 @@ export function MineRow({ mine, children }: { mine: MineCard; children?: React.R
  * 경쟁 가게 실명 순위. 화면의 주인공이다.
  * 1위는 가장 큰 카드, 2·3위는 그 아래 나란히(시상대), 4위부터는 작은 줄로 보여준다.
  */
-export function Podium({ rows, mine, animated = false }: { rows: { rank: number; name: string }[]; mine?: MineCard; animated?: boolean }) {
+export function Podium({
+  rows,
+  mine,
+  animated = false,
+  emptyHint,
+}: {
+  rows: { rank: number; name: string }[];
+  mine?: MineCard;
+  animated?: boolean;
+  /** 순위 자료가 없을 때 안내 문구 아래에 덧붙일 한 줄 */
+  emptyHint?: string;
+}) {
   if (rows.length === 0)
     return (
-      <div className="card flex items-center gap-3 text-sub">
+      <div className="flex items-center gap-3 rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-5 text-sub">
         <Store size={28} className="shrink-0 text-brand" aria-hidden />
-        <p className="text-base">이 업종의 순위는 아직 준비하고 있어요.</p>
+        <div>
+          <p className="text-base font-bold text-ink">순위 자료를 준비하고 있어요.</p>
+          {emptyHint && <p className="mt-0.5 text-sm">{emptyHint}</p>}
+        </div>
       </div>
     );
   const [first, ...rest] = rows;

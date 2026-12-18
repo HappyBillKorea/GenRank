@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // 완료 기준 + 디자인 검증 E2E. 모의 서버(scripts/mock-genrank.mjs)와 로컬 DB 를 상대로만 실행한다.
-//   1) npm run mock            2) npm run prefetch (모의 서버 대상)      3) npm run dev
+//   1) npm run mock            2) npm run seed (모의 서버 대상)      3) npm run dev
 //   4) node --env-file=.env scripts/e2e.cjs
 // Playwright 가 설치되어 있어야 한다 (프로젝트 의존성에는 넣지 않았다).
 const { chromium } = require("playwright");
@@ -104,7 +104,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
     return c ? prisma.categoryCache.findUnique({ where: { categoryKey: c.key } }) : null;
   };
   const hair = await cacheOf("미용실");
-  if (!hair) { console.error("미용실 캐시가 없습니다. 먼저 `npm run prefetch` 를 모의 서버 대상으로 실행하세요."); process.exit(2); }
+  if (!hair) { console.error("미용실 캐시가 없습니다. 먼저 `npm run seed` 를 모의 서버 대상으로 실행하세요."); process.exit(2); }
 
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: VIEW, deviceScaleFactor: SHOTS ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
@@ -157,7 +157,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   }, TOP3);
   check("[A2] 스크롤 없이 경쟁 가게 이름 3곳이 보임", res.tops.every((b) => b <= res.ctaTop), `이름 하단 ${res.tops.map(Math.round).join(", ")} / 고정 버튼 상단 ${Math.round(res.ctaTop)}`);
   check("[A2] 구성 순서: 다른 가게 → 질문 → 참고 사이트 → 사장님 가게", res.order.every((v, i) => v > 0 && (i === 0 || v > res.order[i - 1])), res.order.map(Math.round).join(" < "));
-  check("[A2] 출처·기준 주차 표기", /출처: GenRank\.com · 2026-12-13 주 기준/.test(res.text));
+  check("[A2] 출처·기준 주차 표기", /출처: GenRank\.com · 기준 주차 2026-12-13 주/.test(res.text));
   check("[A2] 전국 순위를 지역 순위로 표기하지 않음", /전국 기준 순위/.test(res.text) && !/지역 순위/.test(res.text));
   check("[A2] 1단계에서는 내 가게 '확인 전' (조회 안 함)", /아직 확인 전이에요/.test(res.text));
   check("[A2] 대표 질문 5개 말풍선", (await page.locator("section[aria-labelledby=s2] li").count()) === 5);
@@ -209,7 +209,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   const exhausted = await page.evaluate(() => document.body.innerText);
   check("[완료기준] 예산 소진 시에도 1단계 확인 정상 동작", TOP3.every((n) => exhausted.includes(n)) && (await calls()) === before);
   check("[예산] 소진 안내: '신청하시면 상세 결과지를 보내드립니다'", /신청하시면 상세 결과지를 보내드립니다/.test(exhausted));
-  await requestDetail(page, "010-5555-6666", { open: "상세 결과지 신청하기" });
+  await requestDetail(page, "010-5555-6666");
   await page.waitForSelector("text=확인 신청이 접수됐어요", { timeout: 30000 });
   check("[예산] 소진 상태에서 신청은 접수되고 API 는 호출하지 않음", (await calls()) === before && (await prisma.lead.count({ where: { contact: "010-5555-6666", refId: page.url().split("/").pop() } })) === 1);
   await shot(page, "07-result-budget-exhausted", true);
@@ -348,9 +348,11 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   check("[하지 말 것] 대량 메일·문자 발송 기능 없음 (링크 복사·상태 기록만)", !(await ap.locator('button:has-text("발송"), button:has-text("일괄")').count()) && /대량 메일·문자 발송 기능이 없으며/.test(adminText));
 
   // B1. 영업 대상 등록
-  const pname = `테스트네일 망원점 ${Date.now() % 100000}`;
+  const pname = `테스트화원 망원점 ${Date.now() % 100000}`;
   await ap.fill("#p-name", pname);
-  await ap.click('form:has(#p-name) button:text-is("네일숍")');
+  // 대표 업종은 시드로 모두 캐시되므로, 캐시가 없는 업종(꽃집)을 검색해서 고른다
+  await ap.fill('form:has(#p-name) input[aria-label="업종 검색"]', "꽃집");
+  await ap.click('form:has(#p-name) [role="listbox"] button:has-text("꽃집")');
   await ap.fill("#p-region", "서울 마포구");
   await ap.fill("#p-address", "서울 마포구 망원로 1");
   await ap.fill("#p-phone", "02-000-0000");
@@ -359,13 +361,13 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await ap.waitForSelector("text=AI 추천 점검 미리보기");
   const prospectUrl = ap.url();
   check("[B1] 영업 대상 등록 → 상세", (await prisma.prospect.count({ where: { name: pname, status: "candidate" } })) === 1);
-  check("[B2] 캐시 없는 업종도 상위 3곳(카테고리 목록의 leaders) 표시", (await ap.evaluate(() => document.body.innerText)).includes("가상네일"));
+  check("[B2] 캐시 없는 업종도 상위 3곳(카테고리 목록의 leaders) 표시", (await ap.evaluate(() => document.body.innerText)).includes("가상플라워"));
 
   // 캐시 없는 업종은 선택 시 1회 조회(3건), 업체 조회는 목록에 없으면 1건
   before = await calls();
   await ap.click('button:has-text("업종 자료 수집")');
   await ap.waitForSelector('p[role="status"]');
-  check("[캐시] 캐시에 없는 업종은 1회 조회 후 캐시에 저장 (3건)", (await calls()) - before === 3 && !!(await cacheOf("네일숍")), `호출 ${(await calls()) - before}건`);
+  check("[캐시] 캐시에 없는 업종은 1회 조회 후 캐시에 저장 (3건)", (await calls()) - before === 3 && !!(await cacheOf("꽃집")), `호출 ${(await calls()) - before}건`);
   before = await calls();
   await ap.click('button:has-text("업체 조회")');
   await ap.waitForSelector("text=아직 AI 답변에 없어요", { timeout: 30000 });
@@ -380,10 +382,10 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
 
   // B2. 직접 입력으로 시안 제작
   await ap.click('#draft button[role="tab"]:has-text("직접 입력")');
-  await ap.fill("#d-tagline", "망원동 1인 네일숍");
-  await ap.fill("#d-intro", "예약제로 운영하는 네일숍입니다.");
+  await ap.fill("#d-tagline", "망원동 동네 꽃집");
+  await ap.fill("#d-intro", "예약 주문을 받는 꽃집입니다.");
   await ap.click('#draft button:has-text("메뉴 · 서비스 추가")');
-  await ap.fill('#draft input[aria-label="메뉴 1 이름"]', "젤네일");
+  await ap.fill('#draft input[aria-label="메뉴 1 이름"]', "꽃다발");
   await ap.fill('#draft input[aria-label="메뉴 1 가격"]', "40,000원");
   await ap.click('#draft button:has-text("시안 저장하고 링크 만들기")');
   await ap.waitForURL(/\/admin\/drafts\//, { timeout: 30000 });
@@ -413,7 +415,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await page.goto(copied);
   await page.waitForSelector("h1");
   const adminDraft = await page.evaluate(() => ({ text: document.body.innerText, robots: document.querySelector('meta[name="robots"]')?.content }));
-  check("[A4] 영업용 시안: 사진 없이도 업종 커버 + 점검 블록('아직 AI 답변에 없어요')", /젤네일/.test(adminDraft.text) && /아직 AI 답변에 없어요/.test(adminDraft.text) && /noindex/.test(adminDraft.robots));
+  check("[A4] 영업용 시안: 사진 없이도 업종 커버 + 점검 블록('아직 AI 답변에 없어요')", /꽃다발/.test(adminDraft.text) && /아직 AI 답변에 없어요/.test(adminDraft.text) && /noindex/.test(adminDraft.robots));
   await shot(page, "14-draft-admin-made", true);
   await design(page, "영업용 시안 페이지");
   const after = await prisma.prospect.findFirst({ where: { name: pname }, include: { business: true } });
@@ -453,6 +455,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await ap.goto(BASE + "/admin/operations");
   const ops = await ap.evaluate(() => document.body.innerText);
   check("[B] 오늘 GenRank 호출 수·잔여 예산 표시 + 프리페치 목록 관리", /오늘/.test(ops) && /미용실/.test(ops) && /\d+\s*\/\s*100/.test(ops), ops.match(/\d+\s*\/\s*100/)?.[0]);
+  check("[B] 수동 수집 버튼 + 마지막 수집 시각 + 자동 수집 주기 안내", (await ap.locator('button:has-text("밀린 업종 지금 수집")').count()) === 1 && /마지막 수집 시각\s*\d{2}\. \d{2}\. \d{2}\./.test(ops) && /6시간마다/.test(ops) && /마지막 수집 실행/.test(ops), ops.match(/마지막 수집 시각\s*[^\n]*/)?.[0]);
   await design(ap, "관리자 운영", { admin: true });
   await shot(ap, "23-admin-operations", true);
   await ap.goto(BASE + "/admin/drafts");
