@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { INITIAL_PREFETCH_KEYWORDS } from "@/config/categories";
 import { LIMITS } from "@/config/site";
-import { CategoryOption, keywordOption } from "@/lib/category-key";
+import { CategoryOption, keywordOption, pickCategoryByName } from "@/lib/category-key";
 import { Bucket, canSpend, getBudget, waitForMinuteWindow } from "@/lib/genrank/budget";
 import { genrankGet, GenRankNotFound, GenRankUnavailable } from "@/lib/genrank/client";
 import {
@@ -87,9 +87,10 @@ export async function syncRegions(bucket: Bucket): Promise<number> {
 export async function resolveKeyword(keyword: string, bucket: Bucket | null): Promise<{ key: string | null; checked: boolean }> {
   const kw = keyword.trim().slice(0, 100);
   if (!kw) return { key: null, checked: true };
-  const local =
-    (await prisma.category.findFirst({ where: { nameKo: kw }, orderBy: { brands: "desc" } })) ??
-    (await prisma.category.findFirst({ where: { nameKo: { contains: kw } }, orderBy: { brands: "desc" } }));
+  const local = pickCategoryByName(
+    kw,
+    await prisma.category.findMany({ where: { nameKo: { contains: kw } }, select: { key: true, nameKo: true, brands: true }, orderBy: { key: "asc" } }),
+  );
   if (local) return { key: local.key, checked: true };
   if (!bucket || kw.length < 2) return { key: null, checked: !!bucket };
   try {
@@ -109,18 +110,36 @@ export async function resolveKeyword(keyword: string, bucket: Bucket | null): Pr
   }
 }
 
-/** 초기 프리페치 키워드를 동기화된 카테고리와 맞춰 프리페치 대상으로 표시한다. 모든 키워드를 확인한 뒤에는 다시 하지 않는다. */
+/** 초기 업종 지정 기록: 어떤 목록으로, 각 이름을 어느 카테고리에 연결했는지 (null = 찾지 못함, 항목 없음 = 아직 확인하지 못함) */
+type SeedState = { keywords: string[]; keys: Record<string, string | null> };
+const SEED_KEY = "prefetch_seed";
+
+/**
+ * 초기 업종 목록을 동기화된 카테고리와 맞춰 수집 대상으로 표시한다. 이미 확인한 이름은 다시 확인하지 않는다.
+ * 목록이 바뀌면 예전 목록으로 자동 지정한 업종은 대상에서 빼고 새 목록으로 다시 지정한다(관리자가 직접 고른 업종은 그대로 둔다).
+ * @returns 카테고리를 찾지 못한 이름
+ */
 export async function seedPrefetchTargets(bucket: Bucket): Promise<string[]> {
-  if (await getState<boolean>("prefetch_seeded")) return [];
-  const unresolved: string[] = [];
-  let allChecked = true;
-  for (const kw of INITIAL_PREFETCH_KEYWORDS) {
-    const r = await resolveKeyword(kw, bucket);
-    if (!r.checked) allChecked = false;
-    if (r.key) await prisma.category.update({ where: { key: r.key }, data: { prefetch: true } });
-    else unresolved.push(kw);
+  const prev = await getState<SeedState>(SEED_KEY);
+  const sameList = !!prev && prev.keywords.length === INITIAL_PREFETCH_KEYWORDS.length && prev.keywords.every((k, i) => k === INITIAL_PREFETCH_KEYWORDS[i]);
+  const keys: Record<string, string | null> = sameList ? { ...prev!.keys } : {};
+  if (!sameList) {
+    if (prev) {
+      const old = Object.values(prev.keys).filter((k): k is string => !!k);
+      await prisma.category.updateMany({ where: { key: { in: old } }, data: { prefetch: false } });
+    } else if (await getState<boolean>("prefetch_seeded")) {
+      // 자동 지정 기록을 남기지 않던 이전 버전에서 넘어온 경우: 무엇이 자동 지정이었는지 알 수 없어 전부 다시 지정한다.
+      await prisma.category.updateMany({ where: { prefetch: true }, data: { prefetch: false } });
+    }
   }
-  if (allChecked) await setState("prefetch_seeded", true);
+  for (const kw of INITIAL_PREFETCH_KEYWORDS) {
+    if (kw in keys) continue;
+    const r = await resolveKeyword(kw, bucket);
+    if (r.key) await prisma.category.update({ where: { key: r.key }, data: { prefetch: true } });
+    if (r.checked) keys[kw] = r.key;
+  }
+  const unresolved = INITIAL_PREFETCH_KEYWORDS.filter((kw) => !keys[kw]);
+  await setState(SEED_KEY, { keywords: INITIAL_PREFETCH_KEYWORDS, keys });
   await setState("prefetch_unresolved", unresolved);
   return unresolved;
 }
@@ -250,7 +269,14 @@ export async function searchCategoryOptions(q: string): Promise<CategoryOption[]
   const where = term
     ? { brands: { gt: 0 }, OR: [{ nameKo: { contains: term, mode: "insensitive" as const } }, { key: { contains: term.toLowerCase() } }] }
     : { prefetch: true };
-  const rows = await prisma.category.findMany({ where, orderBy: [{ prefetch: "desc" }, { brands: "desc" }, { key: "asc" }], take: 12 });
+  let rows = await prisma.category.findMany({ where, orderBy: [{ prefetch: "desc" }, { brands: "desc" }, { key: "asc" }], take: term ? 12 : 40 });
+  if (!term && rows.length > 0) {
+    // 대표 업종은 초기 목록에 적은 순서대로, 관리자가 더한 업종은 그 뒤에(업체 수 순) 보여준다.
+    const seed = await getState<SeedState>(SEED_KEY);
+    const pos = new Map<string, number>();
+    INITIAL_PREFETCH_KEYWORDS.forEach((kw, i) => { const k = seed?.keys[kw]; if (k && !pos.has(k)) pos.set(k, i); });
+    rows = rows.map((r, i) => ({ r, i })).sort((a, b) => (pos.get(a.r.key) ?? 999) - (pos.get(b.r.key) ?? 999) || a.i - b.i).map((x) => x.r).slice(0, 12);
+  }
   if (!term && rows.length === 0) {
     // 목록 동기화 전이라도, 방문자 요청으로 이미 수집된 업종이 있으면 그 자료를 붙인다.
     const known = await prisma.category.findMany({ where: { nameKo: { in: INITIAL_PREFETCH_KEYWORDS } }, orderBy: { brands: "desc" } });
