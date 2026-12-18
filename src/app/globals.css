@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/* 디자인 토큰: 따뜻한 오프화이트 배경 + 딥그린(메인) + 오렌지(순위·주의에만 쓰는 포인트). 빨강은 쓰지 않는다. */
+@theme {
+  --color-canvas: #faf8f5;
+  --color-brand: #17503c;
+  --color-brand-dark: #0f3b2c;
+  --color-brand-soft: #e6f0ea;
+  --color-point: #ee6c2f;
+  --color-point-dark: #a8430f;
+  --color-point-soft: #fdebdd;
+  --color-ink: #1e2521;
+  --color-sub: #5e6661;
+  --color-line: #e7e2da;
+  --color-mute: #c9c4bb;
+  --shadow-card: 0 8px 28px rgba(30, 37, 33, 0.07);
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-rise {
+    animation: none;
+  }
+}
+
+@layer components {
+  /* 주 버튼: 엄지로 누르기 쉬운 56px 이상 */
+  .btn {
+    @apply inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl px-6 text-[17px] font-bold leading-tight transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn-primary {
+    @apply bg-brand text-white hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
+  }
+  .btn-secondary {
+    @apply border-2 border-brand bg-white text-brand hover:bg-brand-soft;
+  }
+  .btn-ghost {
+    @apply border border-line bg-white text-ink hover:bg-canvas;
+  }
+  /* 관리자·보조 동작용 작은 버튼 */
+  .btn-sm {
+    @apply min-h-9 rounded-xl px-3 text-sm font-semibold;
+  }
+  .input {
+    @apply min-h-[52px] w-full appearance-none rounded-2xl border border-line bg-white px-4 py-3 text-base text-ink placeholder:text-sub/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 disabled:bg-canvas disabled:text-sub;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-bold text-ink;
+  }
+  .card {
+    @apply rounded-[20px] bg-white p-5 shadow-card sm:p-6;
+  }
+  .link {
+    @apply font-semibold text-brand underline decoration-brand/30 underline-offset-4 hover:decoration-brand;
+  }
+  .eyebrow {
+    @apply text-sm font-bold text-brand;
+  }
+  .note-warn {
+    @apply rounded-2xl bg-point-soft px-4 py-3 text-sm font-semibold text-point-dark;
+  }
+  .note-ok {
+    @apply rounded-2xl bg-brand-soft px-4 py-3 text-sm font-semibold text-brand-dark;
+  }
+
+  /* 관리자 화면: 같은 색·글꼴 체계에서 밀도만 높인다 */
+  .admin .input {
+    @apply min-h-10 rounded-xl px-3 py-2 text-sm;
+  }
+  .admin .btn:not(.btn-sm) {
+    @apply min-h-11 rounded-xl px-4 text-[15px];
+  }
+  .admin .card {
+    @apply rounded-2xl border border-line p-4 shadow-none sm:p-5;
+  }
+  .admin .label {
+    @apply mb-1 text-[13px];
+  }
+}
