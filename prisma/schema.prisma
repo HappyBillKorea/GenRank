@@ -1,0 +1,213 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Business {
+  id            String    @id @default(cuid())
+  name          String
+  categoryKey   String?   @map("category_key")
+  region        String?
+  address       String?
+  hours         String?
+  tagline       String?
+  intro         String?
+  services      Json      @default("[]")
+  phone         String?
+  photos        Json      @default("[]")
+  sourceUrl     String?   @map("source_url")
+  slug          String    @unique
+  source        String    @default("self_service") // self_service | admin
+  status        String    @default("draft") // draft | published | deleted
+  createdAt     DateTime  @default(now()) @map("created_at")
+  firstViewedAt DateTime? @map("first_viewed_at")
+  viewCount     Int       @default(0) @map("view_count")
+
+  diagnoses    Diagnosis[]
+  faqItems     FaqItem[]
+  applications Application[]
+  prospects    Prospect[]
+
+  @@map("businesses")
+}
+
+model Diagnosis {
+  id             String    @id @default(cuid())
+  businessId     String?   @map("business_id")
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  searchName     String    @map("search_name")
+  categoryKey    String    @map("category_key")
+  region         String?
+  regionId       String?   @map("region_id")
+  stage          Int       @default(1)
+  entityFound    Boolean?  @map("entity_found")
+  entityId       String?   @map("entity_id")
+  rank           Int?
+  mentionRate4w  Float?    @map("mention_rate_4w")
+  topCompetitors Json      @default("[]") @map("top_competitors")
+  weekStart      String?   @map("week_start")
+  rawResponse    Json?     @map("raw_response")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@map("diagnoses")
+}
+
+model CategoryCache {
+  categoryKey String   @id @map("category_key")
+  rankings    Json
+  questions   Json
+  citations   Json
+  weekStart   String?  @map("week_start")
+  fetchedAt   DateTime @default(now()) @map("fetched_at")
+
+  @@map("category_cache")
+}
+
+// GenRank 카테고리 목록 (GET /categories 1회 호출로 전체 동기화, 상위 3곳 leaders 포함)
+model Category {
+  key       String   @id
+  nameKo    String   @map("name_ko")
+  level     Int      @default(0)
+  parentKey String?  @map("parent_key")
+  brands    Int      @default(0)
+  questions Int      @default(0)
+  leaders   Json     @default("[]")
+  prefetch  Boolean  @default(false) // 매주 프리페치 대상 여부
+  syncedAt  DateTime @default(now()) @map("synced_at")
+
+  @@map("categories")
+}
+
+// GenRank 지역 목록 (GET /regions)
+model Region {
+  id       String   @id
+  slug     String
+  level    String
+  parentId String?  @map("parent_id")
+  nameKo   String   @map("name_ko")
+  syncedAt DateTime @default(now()) @map("synced_at")
+
+  @@map("regions")
+}
+
+// 운영 상태 값 (목록 동기화 시각, 초기 프리페치 키워드 반영 여부 등)
+model AppState {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_state")
+}
+
+model EntitySearchCache {
+  searchKey String   @id @map("search_key")
+  result    Json
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+
+  @@map("entity_search_cache")
+}
+
+model ExtractedPage {
+  id               String   @id @default(cuid())
+  url              String   @unique
+  extractedText    String   @map("extracted_text")
+  generatedContent Json?    @map("generated_content")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@map("extracted_pages")
+}
+
+model FaqItem {
+  id               String   @id @default(cuid())
+  businessId       String   @map("business_id")
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  question         String
+  answer           String   @default("")
+  sourceQuestionId String?  @map("source_question_id")
+  sortOrder        Int      @default(0) @map("sort_order")
+
+  @@map("faq_items")
+}
+
+model Lead {
+  id           String   @id @default(cuid())
+  name         String?
+  contact      String
+  businessName String?  @map("business_name")
+  categoryKey  String?  @map("category_key")
+  type         String // diagnosis_detail | draft | application
+  status       String   @default("received") // received | consulting | contracted | on_hold | rejected
+  refId        String?  @map("ref_id") // 관련 진단 id 또는 시안 slug
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("leads")
+}
+
+model Application {
+  id            String   @id @default(cuid())
+  businessId    String   @map("business_id")
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  applicantName String   @map("applicant_name")
+  contact       String
+  status        String   @default("received")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("applications")
+}
+
+model Prospect {
+  id                String    @id @default(cuid())
+  name              String
+  categoryKey       String?   @map("category_key")
+  region            String?
+  address           String?
+  phone             String?
+  sourceUrl         String?   @map("source_url")
+  hasHomepage       Boolean   @default(false) @map("has_homepage")
+  permissionGranted Boolean   @default(false) @map("permission_granted")
+  permissionDate    DateTime? @map("permission_date")
+  status            String    @default("candidate")
+  businessId        String?   @map("business_id")
+  business          Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  memo              String?
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  @@map("prospects")
+}
+
+model ApiCallLog {
+  id        String   @id @default(cuid())
+  provider  String // genrank | claude
+  endpoint  String
+  purpose   String
+  status    Int?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([provider, createdAt])
+  @@map("api_call_log")
+}
+
+// 남용 방지: IP(해시)별 일일 사용 기록
+model RateLimitLog {
+  id        String   @id @default(cuid())
+  ipHash    String   @map("ip_hash")
+  action    String // diagnosis | detail | generate
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([ipHash, action, createdAt])
+  @@map("rate_limit_log")
+}
+
+// 사진 업로드 (Railway 파일시스템이 휘발성이라 DB에 저장)
+model Upload {
+  id        String   @id @default(cuid())
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("uploads")
+}
