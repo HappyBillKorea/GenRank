@@ -4,8 +4,8 @@ import { LIMITS } from "../src/config/site";
 import { canSpend, startOfKstDay, type BudgetStatus } from "../src/lib/genrank/budget";
 
 const budget = (over: Partial<BudgetStatus> = {}): BudgetStatus => ({
-  usedToday: 0, usedBatch: 0, usedUser: 0, usedMonth: 0, usedLastMinute: 0,
-  remainingToday: 100, remainingBatch: 15, remainingUser: 80, remainingMonth: 1000, ...over,
+  usedToday: 0, usedBatch: 0, usedUser: 0, usedFav: 0, usedMonth: 0, usedLastMinute: 0,
+  remainingToday: 100, remainingBatch: 15, remainingUser: 80, remainingFav: 10, remainingMonth: 1000, ...over,
 });
 
 test("하루 예산은 한국 시간 자정에 넘어간다", () => {
@@ -35,4 +35,13 @@ test("초기 수집(seed)은 배치 몫을 넘겨 쓰되 방문자 몫은 남긴
   assert.equal(canSpend(budget({ remainingToday: LIMITS.genrankSeedReserve + 2 }), "seed", 3), false);
   // 분당 한도는 초기 수집에도 똑같이 적용된다
   assert.equal(canSpend(budget({ usedLastMinute: LIMITS.genrankPerMinute - 2 }), "seed", 3), false);
+});
+
+test("단골집 조회(fav)는 제 몫 안에서만 쓰고 사장님용 확인 몫을 남긴다", () => {
+  assert.equal(canSpend(budget(), "fav", 1), true);
+  assert.equal(canSpend(budget({ remainingFav: 0 }), "fav", 1), false); // 하루 몫을 다 씀
+  assert.equal(canSpend(budget({ remainingToday: LIMITS.genrankFavDayReserve }), "fav", 1), false); // 오늘 남은 것은 사장님용 몫
+  assert.equal(canSpend(budget({ remainingToday: LIMITS.genrankFavDayReserve + 1 }), "fav", 1), true);
+  assert.equal(canSpend(budget({ remainingMonth: LIMITS.genrankFavMonthReserve }), "fav", 1), false); // 이번 달 남은 것도 남겨 둔다
+  assert.equal(canSpend(budget({ remainingFav: 0 }), "user", 2), true); // 단골집 몫이 없어도 사장님용 확인은 그대로
 });

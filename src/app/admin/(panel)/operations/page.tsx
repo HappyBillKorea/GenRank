@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getPrefetchStatus, searchCategoryOptions } from "@/lib/categories";
 import { prisma } from "@/lib/db";
 import { getBudget, startOfKstDay } from "@/lib/genrank/budget";
+import type { OverviewShape } from "@/lib/genrank/shape";
 import { Notice, fmtDate } from "@/components/admin/Notice";
 import { ConfirmButton } from "@/components/admin/ui";
 
@@ -49,6 +50,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
   const cacheOf = new Map(caches.map((c) => [c.categoryKey, c]));
   const state = new Map(states.map((s) => [s.key, s.value]));
   const unresolved = (state.get("prefetch_unresolved") as string[] | undefined) ?? [];
+  const shape = (state.get("overview_shape") as OverviewShape | undefined) ?? null;
   const targetKeys = new Set(targets.map((t) => t.key));
 
   return (
@@ -57,10 +59,11 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
 
       <section>
         <h1 className="text-xl font-bold text-ink">오늘 GenRank 호출</h1>
-        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-6">
           <Stat label="오늘 호출 / 예산" value={`${budget.usedToday} / ${LIMITS.genrankDailyTotal}`} sub={`남은 예산 ${budget.remainingToday}건`} />
           <Stat label="카테고리 배치" value={`${budget.usedBatch} / ${LIMITS.genrankDailyBatch}`} sub={`남음 ${budget.remainingBatch}건`} />
           <Stat label="업체 검색(사용자)" value={`${budget.usedUser} / ${LIMITS.genrankDailyUser}`} sub={`남음 ${budget.remainingUser}건`} />
+          <Stat label="단골집 조회" value={`${budget.usedFav} / ${LIMITS.genrankDailyFav}`} sub={`남음 ${budget.remainingFav}건 (가게 이름 검색)`} />
           <Stat label="이번 달" value={`${budget.usedMonth} / ${LIMITS.genrankMonthlyTotal}`} sub={`남음 ${budget.remainingMonth}건`} />
           <Stat label="오늘 Claude 호출" value={`${claudeToday}`} sub="시안 문구 생성" />
         </div>
@@ -69,6 +72,21 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
           {prefetch.quota?.dayRemaining != null &&
             ` GenRank 응답 기준 오늘 남은 할당량: ${prefetch.quota.dayRemaining}${prefetch.quota.dayLimit != null ? ` / ${prefetch.quota.dayLimit}` : ""}건 (${fmtDate(new Date(prefetch.quota.at))} 확인).`}
         </p>
+      </section>
+
+      <section data-overview-shape>
+        <h2 className="text-xl font-bold text-ink">GenRank 가게 개요 응답 확인</h2>
+        {shape ? (
+          <div className="mt-2 space-y-1 text-sm text-ink">
+            <p>
+              실제로 받은 응답 {shape.checked}건 가운데 가게 설명(entity.description)이 채워져 온 것은 <strong>{shape.withDescription}건</strong>입니다. (마지막 확인 {fmtDate(new Date(shape.lastAt))})
+            </p>
+            <p className="text-xs text-sub">맨 위 필드: {shape.top.join(", ")}</p>
+            <p className="text-xs text-sub">entity 필드: {shape.entity.join(", ")}</p>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-sub">아직 받은 가게 개요 응답이 없습니다. 주간 수집(업종 1위 가게)이나 사장님용 상세 확인이 한 번 돌면 여기에 필드 이름이 기록됩니다.</p>
+        )}
       </section>
 
       <section>

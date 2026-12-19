@@ -18,11 +18,20 @@ export const LIMITS = {
   genrankDailyUser: envInt("GENRANK_DAILY_USER", 80), // 업체 검색(2단계 상세) 및 미캐시 카테고리 수집
   // 초기 수집(시드)은 배치 몫을 넘겨 쓸 수 있되, 하루 한도에서 이만큼은 방문자 몫으로 남긴다.
   genrankSeedReserve: envInt("GENRANK_SEED_RESERVE", 30),
+  // 단골집 조회(일반 방문자)의 가게 이름 검색. 사장님용 확인이 본체이므로 하루 몫을 작게 두고,
+  // 하루·월 한도에서 아래만큼은 사장님용 확인과 주간 수집 몫으로 남긴다.
+  genrankDailyFav: envInt("GENRANK_DAILY_FAV", 10),
+  genrankFavDayReserve: envInt("GENRANK_FAV_DAY_RESERVE", 30),
+  genrankFavMonthReserve: envInt("GENRANK_FAV_MONTH_RESERVE", 200),
   genrankPerMinute: envInt("GENRANK_PER_MINUTE", 9), // 분당 10회 제한에 1회 여유
   genrankMonthlyTotal: envInt("GENRANK_MONTHLY_LIMIT", 1000),
   ipDiagnosisPerDay: 5,
   ipDetailPerDay: 3,
   ipGeneratePerDay: 5,
+  // 단골집 조회의 접속 주소별 제한 (서버 메모리에서만 센다. 기록으로 남기지 않는다).
+  // 휴대폰은 여러 사람이 같은 접속 주소를 쓰는 일이 많아 넉넉히 둔다. 기기별 제한은 src/config/dangol.ts
+  ipDangolPerDay: envInt("DANGOL_IP_PER_DAY", 60),
+  ipDangolNewPer10Min: envInt("DANGOL_IP_NEW_PER_10MIN", 8), // 기기 표시가 없는 요청(첫 방문·자동 프로그램)
   entityCacheDays: 7,
   categoryCacheDays: 7,
   extractTimeoutMs: 10_000,

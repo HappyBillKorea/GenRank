@@ -1,7 +1,8 @@
-import { FileSearch, LayoutTemplate, Send } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, FileSearch, Heart, LayoutTemplate, Send } from "lucide-react";
 import { REGIONS } from "@/config/categories";
 import { prisma } from "@/lib/db";
-import { getCategoryView, searchCategoryOptions } from "@/lib/categories";
+import { getCategoryOption, getCategoryView, searchCategoryOptions } from "@/lib/categories";
 import { issueFormToken } from "@/lib/ratelimit";
 import { DiagnosisForm } from "@/components/DiagnosisForm";
 import { Podium } from "@/components/Podium";
@@ -18,12 +19,16 @@ const STEPS = [
   { icon: Send, title: "마음에 들면 신청", body: "시안을 보고 결정하세요. 신청하시면 확인 후 연락드립니다." },
 ];
 
-export default async function Home() {
-  const [presets, regionRows, exampleCache] = await Promise.all([
+export default async function Home({ searchParams }: { searchParams: Promise<{ name?: string; cat?: string }> }) {
+  const sp = await searchParams;
+  const [presets, regionRows, exampleCache, initialCategory] = await Promise.all([
     searchCategoryOptions(""),
     prisma.region.findMany({ where: { level: { in: ["sido", "sigungu"] } }, orderBy: { nameKo: "asc" } }),
     prisma.categoryCache.findFirst({ orderBy: { fetchedAt: "asc" } }),
+    // 단골집 화면의 "이 가게 사장님이신가요?"로 들어오면 가게 이름과 업종을 미리 채워 둔다
+    typeof sp.cat === "string" && sp.cat ? getCategoryOption(sp.cat.slice(0, 200)) : null,
   ]);
+  const initialName = typeof sp.name === "string" ? sp.name.trim().slice(0, 60) : "";
   // 순위표 예시: 프리페치된 대표 업종 중 첫 번째(없으면 가장 먼저 수집된 캐시)
   const exampleKey = presets.find((p) => p.weekStart)?.key ?? exampleCache?.categoryKey;
   const example = exampleKey ? await getCategoryView(exampleKey) : null;
@@ -41,10 +46,24 @@ export default async function Home() {
             </h1>
             <p className="mt-2.5 text-[15px] leading-relaxed text-sub sm:text-lg">ChatGPT가 추천하는 가게들 사이에 사장님 가게가 있는지, 무료로 확인해 보세요.</p>
           </div>
-          <div>
+          <div id="check" className="scroll-mt-4">
             {/* 입력 폼은 수집된 자료가 없어도 항상 보여준다. 자료가 없으면 순위표 자리만 "준비 중"으로 표시한다. */}
-            <DiagnosisForm presets={presets} regions={regions} fallbackRegions={REGIONS} token={issueFormToken()} />
+            <DiagnosisForm presets={presets} regions={regions} fallbackRegions={REGIONS} token={issueFormToken()} initialName={initialName} initialCategory={initialCategory} />
           </div>
+        </section>
+
+        {/* 일반 방문자용 입구: 단골집 지도 */}
+        <section className="mx-auto max-w-5xl px-5">
+          <Link href="/dangol" className="flex min-h-16 items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-card" data-dangol-entry>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+              <Heart size={22} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] font-extrabold text-ink">손님이신가요? AI는 내 단골집을 알까요?</span>
+              <span className="block text-[13px] text-sub">단골집 이름을 찍어 보고, 동네 단골집 지도도 구경해 보세요</span>
+            </span>
+            <ArrowRight size={18} className="shrink-0 text-brand" aria-hidden />
+          </Link>
         </section>
 
         <section className="mx-auto max-w-5xl px-5 py-12">

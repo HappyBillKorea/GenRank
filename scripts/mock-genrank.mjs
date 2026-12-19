@@ -187,6 +187,8 @@ const server = http.createServer(async (req, res) => {
     const q = (url.searchParams.get("q") || "").replace(/\s+/g, "");
     if (q.length < 2) return json(res, 400, { error: "q or domain is required", code: "VALIDATION_ERROR" });
     const all = Object.entries(brandNames).flatMap(([key, names]) => names.map((name, i) => ({ key, name, id: `ent_${key}_${i + 1}`, slug: `${key}-${i + 1}` })));
+    // 순위 목록에는 없지만 이름은 등록돼 있는 가게 (단골집 조회의 "이름은 아는 집" 확인용)
+    all.push({ key: "services-beauty-hair", name: "골목미용실", id: "ent_extra_1", slug: "extra-1" });
     const hits = all.filter((e) => e.name.replace(/\s+/g, "").includes(q));
     const entities = hits.map((e) => ({
       id: e.id, slug: e.slug, name: e.name, type: "business", aliases: [], website: null, region_id: null, parent_entity_id: null,

@@ -31,6 +31,18 @@ function check(name, ok, detail = "") {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const calls = async () => (await (await fetch(`${MOCK}/__stats`)).json()).total;
 const mockMode = (m) => fetch(`${MOCK}/__mode?m=${m}`);
+const PER_MINUTE = Number(process.env.GENRANK_PER_MINUTE || 9);
+/**
+ * 분당 한도에 n건의 자리가 날 때까지 기다린다. 서버는 분당 한도를 넘는 호출을 보내지 않으므로(재시도도 없음),
+ * 호출이 일어나야 하는 단계 앞에서는 테스트가 기다려야 한다. 서버가 예열돼 테스트가 빨리 돌 때 필요하다.
+ */
+async function roomFor(n) {
+  for (let i = 0; i < 70; i++) {
+    const used = await prisma.apiCallLog.count({ where: { provider: "genrank", createdAt: { gte: new Date(Date.now() - 61_000) } } });
+    if (used + n <= PER_MINUTE) return;
+    await sleep(1000);
+  }
+}
 const shot = async (page, name, fullPage = false) => {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -149,7 +161,8 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await page.waitForSelector("text=AI 답변 10개 확인 중");
   const loading = [];
   while (!/\/diagnosis\//.test(page.url()) && Date.now() - clickedAt < 15000) {
-    const t = await page.locator('[role="status"]').first().innerText().catch(() => "");
+    // 결과 화면으로 넘어가면 이 요소가 사라진다. 기본 대기(30초)를 쓰면 그 시간이 소요 시간에 섞인다.
+    const t = await page.locator('[role="status"]').first().innerText({ timeout: 300 }).catch(() => "");
     if (t && t !== loading[loading.length - 1]) loading.push(t);
     await sleep(120);
   }
@@ -376,6 +389,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await design(page, "시안 만들기");
 
   const gen = async (url) => { await page.fill('input[aria-label="홈페이지 또는 블로그 링크"]', url); await page.click('button:has-text("링크 내용 가져오기")'); await page.waitForSelector('p[role="status"]', { timeout: 30000 }); return page.locator('p[role="status"]').first().innerText(); };
+  await sleep(1700); // 봇 차단: 폼을 받은 직후의 제출은 거절된다
   let note = await gen(`${MOCK}/private/secret`);
   check("[A3] robots.txt 가 막은 페이지는 읽지 않고 직접 입력으로 안내", /직접 입력/.test(note) && (await page.locator("#d-tagline").count()) === 1, note.slice(0, 70));
   for (const [label, u] of [["로그인 필요 페이지", "/login-wall"], ["HTML 이 아닌 파일", "/file.pdf"]]) {
@@ -494,10 +508,12 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   check("[B2] 캐시 없는 업종도 상위 3곳(카테고리 목록의 leaders) 표시", (await ap.evaluate(() => document.body.innerText)).includes("가상플라워"));
 
   // 캐시 없는 업종은 선택 시 1회 조회(순위·질문·참고 사이트 3건 + 1위 가게 정보 1건), 업체 조회는 목록에 없으면 1건
+  await roomFor(4);
   before = await calls();
   await ap.click('button:has-text("업종 자료 수집")');
   await ap.waitForSelector('p[role="status"]');
   check("[캐시] 캐시에 없는 업종은 1회 조회 후 캐시에 저장 (4건)", (await calls()) - before === 4 && !!(await cacheOf("꽃집")), `호출 ${(await calls()) - before}건`);
+  await roomFor(2);
   before = await calls();
   await ap.click('button:has-text("업체 조회")');
   await ap.waitForSelector("text=아직 AI 답변에 없어요", { timeout: 30000 });

@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { INITIAL_PREFETCH_KEYWORDS } from "@/config/categories";
 import { LIMITS } from "@/config/site";
+import { noteOverviewShape } from "@/lib/genrank/shape";
 import { CategoryOption, keywordOption, pickCategoryByName } from "@/lib/category-key";
 import { Bucket, canSpend, getBudget, waitForMinuteWindow } from "@/lib/genrank/budget";
 import { genrankGet, GenRankNotFound, GenRankUnavailable } from "@/lib/genrank/client";
@@ -169,6 +170,7 @@ export async function fetchLeader(key: string, bucket: Bucket, strict = false): 
   try {
     const overview = await genrankGet(`/entities/${encodeURIComponent(first.id)}/overview`, {}, { bucket, purpose: `category_leader:${key}` });
     await save({ id: first.id, overview });
+    await noteOverviewShape(overview);
   } catch (e) {
     if (e instanceof GenRankNotFound) await save({ id: first.id, none: true });
     else if (strict || !(e instanceof GenRankUnavailable)) throw e;

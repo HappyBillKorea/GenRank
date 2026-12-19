@@ -10,6 +10,7 @@ const NAV = [
   ["/admin", "영업 대상"],
   ["/admin/drafts", "시안"],
   ["/admin/leads", "신청·리드"],
+  ["/admin/dangol", "단골집"],
   ["/admin/operations", "전환·운영"],
 ] as const;
 

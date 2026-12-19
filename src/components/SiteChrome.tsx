@@ -9,6 +9,9 @@ export function SiteHeader() {
         <Store size={20} strokeWidth={2.2} aria-hidden />
         {SITE.name}
       </Link>
+      <Link href="/dangol" className="ml-auto flex min-h-11 items-center rounded-full px-2 text-sm font-bold text-brand hover:underline">
+        단골집 지도
+      </Link>
     </header>
   );
 }
