@@ -18,8 +18,9 @@ export const LIMITS = {
   genrankDailyUser: envInt("GENRANK_DAILY_USER", 80), // 업체 검색(2단계 상세) 및 미캐시 카테고리 수집
   // 초기 수집(시드)은 배치 몫을 넘겨 쓸 수 있되, 하루 한도에서 이만큼은 방문자 몫으로 남긴다.
   genrankSeedReserve: envInt("GENRANK_SEED_RESERVE", 30),
-  // 단골집 조회(일반 방문자)의 가게 이름 검색. 사장님용 확인이 본체이므로 하루 몫을 작게 두고,
-  // 하루·월 한도에서 아래만큼은 사장님용 확인과 주간 수집 몫으로 남긴다.
+  // 단골집 조회(메인 화면)의 가게 이름 검색. 화면을 보는 것은 0건이고, 순위 목록에 없는 이름을 조회할 때만 1건을 쓴다.
+  // 무료 키의 월 한도(1,000건)를 사장님용 확인·주간 수집과 나눠 써야 하므로 하루 몫을 따로 두고,
+  // 하루·월 한도에서 아래만큼은 사장님용 확인과 주간 수집 몫으로 남긴다. 몫을 다 쓰면 순위 목록으로 확인된 만큼만 보여 준다.
   genrankDailyFav: envInt("GENRANK_DAILY_FAV", 10),
   genrankFavDayReserve: envInt("GENRANK_FAV_DAY_RESERVE", 30),
   genrankFavMonthReserve: envInt("GENRANK_FAV_MONTH_RESERVE", 200),
@@ -50,6 +51,10 @@ export function won(n: number): string {
   return n.toLocaleString("ko-KR") + "원";
 }
 
+/** 메인(일반 방문자용) 화면의 이름 */
+export const MAIN_NAME = "단골집 지도";
+
+/** 사장님용 가게 확인·시안 제작 서비스의 이름과 운영 정보 */
 export const SITE = {
   name: process.env.SITE_NAME || "우리가게 AI 점검",
   operator: process.env.SITE_OPERATOR || "운영자",

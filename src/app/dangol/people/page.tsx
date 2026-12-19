@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Bot, Gem, Heart, Trophy } from "lucide-react";
-import { GEM_MIN_LOOKUPS, RANKING_MIN_SHOPS } from "@/config/dangol";
+import { ArrowRight, Bot, Heart } from "lucide-react";
 import { categoryDuels, hiddenGems, topDangol } from "@/lib/dangol";
+import { FIND_HREF, OWNER_HREF } from "@/lib/dangol-core";
 import { feedItems } from "@/lib/dangol-feed";
 import { DangolNav } from "@/components/dangol/DangolNav";
-import { LiveFeed } from "@/components/dangol/LiveFeed";
-import { ShopList } from "@/components/dangol/ShopList";
+import { PeopleBoard } from "@/components/dangol/PeopleBoard";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { SourceNote } from "@/components/SourceNote";
 import { StickyCta } from "@/components/StickyCta";
@@ -20,9 +19,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true }, // 방문자가 입력한 가게 이름이 보이는 화면
 };
 
+/** 메인의 "다른 사람들 단골집"을 더 길게 보는 화면 + 업종별 "AI 1위 vs 단골 1위" */
 export default async function DangolPeople() {
   const [feed, top, gems, duels] = await Promise.all([feedItems(12), topDangol(10), hiddenGems(10), categoryDuels(6)]);
-  const hasRanking = feed.shops >= RANKING_MIN_SHOPS;
 
   return (
     <>
@@ -30,53 +29,9 @@ export default async function DangolPeople() {
       <DangolNav current="people" />
       <main className="mx-auto w-full max-w-xl px-5 pb-10 pt-5">
         <p className="eyebrow">단골집 지도</p>
-        <h1 className="mt-0.5 text-[26px] font-extrabold leading-snug tracking-tight text-ink">다른 사람들 단골집은 어디일까요?</h1>
-        <p className="mt-1.5 text-[15px] text-sub">누가 찍었는지는 저장하지 않아요. 가게 이름과 동네만 모여요.</p>
+        <h1 className="mt-0.5 text-[26px] font-extrabold leading-snug tracking-tight text-ink">다른 사람들 단골집은 어디일까?</h1>
 
-        <section className="mt-6" aria-labelledby="feed-title">
-          <h2 id="feed-title" className="text-xl font-extrabold text-ink">
-            방금 찍힌 단골집
-          </h2>
-          <div className="mt-3">
-            <LiveFeed initial={feed} ctaHref="/dangol#find" />
-          </div>
-        </section>
-
-        <section className="mt-9" aria-labelledby="rank-title" data-ranking={hasRanking ? "rank" : "list"}>
-          <h2 id="rank-title" className="flex items-center gap-2 text-xl font-extrabold text-ink">
-            <Trophy size={20} className="text-brand" aria-hidden />
-            {hasRanking ? "단골 랭킹" : `지금까지 찍힌 단골집 ${feed.shops}곳`}
-          </h2>
-          <p className="mt-0.5 text-[15px] text-sub">
-            {hasRanking
-              ? "사람들이 가장 많이 찍은 단골집이에요. (AI 순위와는 다른, 찍힌 횟수 순서예요)"
-              : feed.shops > 0
-                ? `단골집이 ${RANKING_MIN_SHOPS}곳 모이면 랭킹이 시작돼요.`
-                : `아직 1위 자리가 비어 있어요. 지금 찍으면 첫 번째 주인공이에요. ${RANKING_MIN_SHOPS}곳이 모이면 랭킹이 시작돼요.`}
-          </p>
-          {top.length > 0 && (
-            <div className="mt-3">
-              <ShopList shops={top} numbered={hasRanking} />
-            </div>
-          )}
-        </section>
-
-        <section className="mt-9" aria-labelledby="gem-title" data-gems={gems.length}>
-          <h2 id="gem-title" className="flex items-center gap-2 text-xl font-extrabold text-ink">
-            <Gem size={20} className="text-brand" aria-hidden />
-            숨은 보석
-          </h2>
-          <p className="mt-0.5 text-[15px] text-sub">AI 순위권(전국 10위 안)에는 없는데, 단골들이 여러 번 찍은 집이에요.</p>
-          {gems.length > 0 ? (
-            <div className="mt-3">
-              <ShopList shops={gems} />
-            </div>
-          ) : (
-            <p className="mt-3 rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-4 text-center text-[15px] text-sub">
-              아직 숨은 보석이 없어요. 같은 집을 {GEM_MIN_LOOKUPS}명 이상이 찍으면 여기에 올라와요.
-            </p>
-          )}
-        </section>
+        <PeopleBoard feed={feed} top={top} gems={gems} feedTake={12} level={2} ctaHref={FIND_HREF} />
 
         <section className="mt-9" aria-labelledby="duel-title">
           <h2 id="duel-title" className="text-xl font-extrabold text-ink">
@@ -129,14 +84,14 @@ export default async function DangolPeople() {
         </section>
 
         <p className="mt-8 rounded-[20px] bg-brand-soft p-4 text-[16px] font-bold leading-snug">
-          <Link href="/#check" className="link" data-owner-link>
+          <Link href={OWNER_HREF} className="link" data-owner-link>
             이 가게 사장님이신가요? AI가 모르는 단골집, 알리는 방법이 있어요
           </Link>
         </p>
       </main>
       <SiteFooter withCta />
       <StickyCta>
-        <Link href="/dangol#find" className="btn btn-primary w-full">
+        <Link href={FIND_HREF} className="btn btn-primary w-full">
           내 단골집 찍어보기
           <ArrowRight size={20} aria-hidden />
         </Link>

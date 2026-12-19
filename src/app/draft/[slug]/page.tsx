@@ -133,7 +133,7 @@ export default async function DraftPage({ params }: Props) {
           </section>
         </div>
       </aside>
-      <SiteFooter withCta={!applied} />
+      <SiteFooter withCta={!applied} owner />
 
       {!applied && (
         <StickyCta hideWhenVisible="#apply">

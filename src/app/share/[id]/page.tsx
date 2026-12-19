@@ -43,7 +43,7 @@ export default async function SharePage({ params }: { params: Promise<{ id: stri
   if (!card) notFound();
   return (
     <>
-      <SiteHeader />
+      <SiteHeader owner />
       <main className="mx-auto w-full max-w-xl px-5 pb-10 pt-3">
         <p className="eyebrow">{card.categoryName} · AI 추천 확인 결과</p>
         <h1 className="mt-0.5 text-[26px] font-extrabold leading-snug tracking-tight text-ink">
@@ -59,9 +59,9 @@ export default async function SharePage({ params }: { params: Promise<{ id: stri
           <p className="mt-1.5 text-[15px] text-brand-dark/80">가게 이름과 업종만 넣으면, AI가 추천하는 가게들을 바로 보여 드려요. 무료예요.</p>
         </section>
       </main>
-      <SiteFooter withCta />
+      <SiteFooter withCta owner />
       <StickyCta>
-        <Link href="/" className="btn btn-primary w-full">
+        <Link href="/owner" className="btn btn-primary w-full">
           내 가게도 무료로 확인하기
           <ArrowRight size={20} aria-hidden />
         </Link>

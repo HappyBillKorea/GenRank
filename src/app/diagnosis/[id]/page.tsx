@@ -75,7 +75,7 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <SiteHeader />
+      <SiteHeader owner />
       <main className="mx-auto w-full max-w-xl space-y-12 px-5 pb-10 pt-3">
         <div className="space-y-5">
         {standing && <TitleHero shopName={d.searchName} categoryName={rankCategoryName} standing={standing} change={shop.change} />}
@@ -236,7 +236,7 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
           <p className="mt-1.5 text-[15px] text-brand-dark/80">블로그나 기존 홈페이지 링크만 있으면 문구를 자동으로 정리해 드려요. 시안은 무료입니다.</p>
         </section>
       </main>
-      <SiteFooter withCta />
+      <SiteFooter withCta owner />
       <StickyCta>
         <a href={`/draft/new?d=${d.id}`} className="btn btn-primary w-full">
           내 가게 홈페이지 시안 만들어 보기

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { dangolStats } from "@/lib/dangol";
+import { EMPTY_DONG, FIND_HREF } from "@/lib/dangol-core";
 import { nationTiles, sidoTiles, sigunguDongTiles } from "@/lib/dangol-map";
 import { DONG_TOTAL, findSido, findSigungu, MAP_ATTRIBUTION, sigunguLabel } from "@/lib/regions";
 import { DangolNav } from "@/components/dangol/DangolNav";
@@ -47,8 +48,8 @@ export default async function DangolMap({ searchParams }: { searchParams: Promis
         <h1 className="mt-0.5 text-[26px] font-extrabold leading-snug tracking-tight text-ink">{here} 단골집 지도</h1>
         <p className="mt-1.5 text-[15px] text-sub" data-map-stats>
           {stats.shops > 0
-            ? `전국 ${DONG_TOTAL.toLocaleString("ko-KR")}개 동 가운데 ${stats.dongs.toLocaleString("ko-KR")}곳에 단골집이 찍혔어요. 아직 ${empty.toLocaleString("ko-KR")}개 동이 비어 있어요.`
-            : `전국 ${DONG_TOTAL.toLocaleString("ko-KR")}개 동이 아직 모두 비어 있어요. 우리 동네 첫 단골집을 찍어 보세요.`}
+            ? `전국 ${DONG_TOTAL.toLocaleString("ko-KR")}개 동 가운데 ${stats.dongs.toLocaleString("ko-KR")}곳에 단골집이 찍혔어요. 나머지 ${empty.toLocaleString("ko-KR")}개 동은 ‘${EMPTY_DONG}’예요.`
+            : `전국 ${DONG_TOTAL.toLocaleString("ko-KR")}개 동이 모두 ‘${EMPTY_DONG}’예요. 우리 동네 첫 단골집을 찍어 보세요.`}
         </p>
 
         <nav aria-label="보고 있는 지역" className="mt-3 flex flex-wrap items-center gap-1 text-[15px] font-bold" data-map-crumbs>
@@ -77,7 +78,6 @@ export default async function DangolMap({ searchParams }: { searchParams: Promis
                 tiles={dong.tiles}
                 label={`${here} 동별 단골집 지도`}
                 initial={dong.tiles.some((t) => t.code === sp.d) ? sp.d : null}
-                findHref="/dangol?dong="
               />
               {dong.shops > 0 && <SourceNote weekStart={dong.weekStart} national className="mt-3" />}
             </>
@@ -97,7 +97,7 @@ export default async function DangolMap({ searchParams }: { searchParams: Promis
       </main>
       <SiteFooter withCta />
       <StickyCta>
-        <Link href="/dangol#find" className="btn btn-primary w-full">
+        <Link href={FIND_HREF} className="btn btn-primary w-full">
           내 단골집 찍어보기
           <ArrowRight size={20} aria-hidden />
         </Link>

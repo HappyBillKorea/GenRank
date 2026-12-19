@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { statusLabel, type DangolView } from "@/lib/dangol-core";
+import type { DangolView } from "@/lib/dangol-core";
+import { AiBadge } from "@/components/dangol/AiBadge";
 
 /**
  * 단골집 목록 한 벌. numbered: 순위 번호를 붙인다(단골 랭킹).
@@ -21,9 +22,9 @@ export function ShopList({ shops, numbered = false }: { shops: DangolView[]; num
               <span className="block truncate text-[13px] text-sub">
                 {v.categoryName} · {v.regionName}
               </span>
-              <span className="block truncate text-[13px] text-sub">
-                {statusLabel(v)}
-                {v.rank != null ? ` · 전국 ${v.rank}위` : ""}
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-sub">
+                <AiBadge status={v.status} />
+                {v.rank != null && <span>전국 {v.rank}위</span>}
               </span>
             </span>
             <span className="shrink-0 text-right text-[13px] font-bold text-brand-dark">

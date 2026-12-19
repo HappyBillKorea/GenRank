@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { SITE, SOURCE_LABEL } from "@/config/site";
+import { MAIN_NAME, SOURCE_LABEL } from "@/config/site";
 import { getDangol } from "@/lib/dangol";
 import { dangolStory, dangolSummary, dangolTitle, firstBadge, tileLevel } from "@/lib/dangol-core";
 import { sigunguDongTiles } from "@/lib/dangol-map";
@@ -72,8 +72,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: C.canvas, padding: px(60), fontFamily: "Pretendard", fontWeight: 600 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ display: "flex", fontSize: px(34), fontWeight: 800, color: C.brand }}>{SITE.name}</div>
-          <div style={{ display: "flex", fontSize: px(28), color: C.sub }}>단골집 지도</div>
+          <div style={{ display: "flex", fontSize: px(36), fontWeight: 800, color: C.brand }}>{MAIN_NAME}</div>
+          <div style={{ display: "flex", fontSize: px(28), color: C.sub }}>{clip(v.categoryName, 14)}</div>
         </div>
 
         <div style={{ display: "flex", flexDirection: wide ? "row" : "column", flexGrow: 1, marginTop: px(32), marginBottom: px(28) }}>
@@ -108,7 +108,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         </div>
 
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", fontSize: px(34), fontWeight: 800, color: C.brand }}>AI는 내 단골집을 알까요?</div>
+          <div style={{ display: "flex", fontSize: px(34), fontWeight: 800, color: C.brand }}>AI는 내 단골집을 알까?</div>
           <div style={{ display: "flex", marginTop: px(8), fontSize: px(22), color: C.sub }}>
             출처: {SOURCE_LABEL} · {week}
             {v.rank != null ? " · 전국 기준 순위" : ""} · 지도는 동 단위(경계: 통계청 SGIS·admdongkor)

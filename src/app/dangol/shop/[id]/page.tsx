@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Award, Flag, Gem, Search, Share2, Sparkles, type LucideIcon } from "lucide-react";
 import { getDangol } from "@/lib/dangol";
-import { dangolStory, dangolTitle, firstBadge, isRanked, ownerLink, REVIEW_NOTE, type DangolView } from "@/lib/dangol-core";
+import { dangolStory, dangolTitle, FIND_HREF, firstBadge, isRanked, ownerLink, REVIEW_NOTE, type DangolView } from "@/lib/dangol-core";
 import { sigunguDongTiles } from "@/lib/dangol-map";
 import { findSigungu, MAP_ATTRIBUTION, sigunguLabel } from "@/lib/regions";
 import { DangolNav } from "@/components/dangol/DangolNav";
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!v) return { title: "단골집 지도", robots: { index: false, follow: false } };
   const base = await origin();
   const title = `‘${v.name}’ · ${dangolTitle(v)}`;
-  const description = "AI는 내 단골집을 알까요? 단골집 이름을 넣으면 바로 알려 드려요.";
+  const description = "AI는 내 단골집을 알까? 단골집 이름을 넣으면 바로 알려 드려요.";
   const image = base ? [{ url: `${base}/dangol/shop/${id}/card?wide=1`, width: 1200, height: 630, alt: title }] : undefined;
   return {
     title,
@@ -153,11 +153,11 @@ export default async function DangolShopPage({ params, searchParams }: { params:
               {sigunguLabel(sgg)} 지도예요. 굵은 테두리가 {v.dongName}이에요.
             </p>
             <div className="mt-3">
-              <DongTileMap box={map.box} tiles={map.tiles} label={`${sigunguLabel(sgg)} 단골집 지도`} mine={v.regionCode} mineShopId={v.id} findHref="/dangol?dong=" />
+              <DongTileMap box={map.box} tiles={map.tiles} label={`${sigunguLabel(sgg)} 단골집 지도`} mine={v.regionCode} mineShopId={v.id} />
             </div>
             <p className="mt-2 text-xs leading-relaxed text-sub">{MAP_ATTRIBUTION}</p>
             <Link href={`/dangol/map?r=${sgg.code}&d=${v.regionCode}`} className="link mt-2 inline-flex min-h-11 items-center text-[15px]">
-              전국 단골집 지도에서 보기
+              큰 지도에서 다른 동네 보기
             </Link>
           </section>
         )}
@@ -171,7 +171,7 @@ export default async function DangolShopPage({ params, searchParams }: { params:
             sharePath={`/dangol/shop/${v.id}`}
             imagePath={`/dangol/shop/${v.id}/card`}
             title={`‘${v.name}’ · ${title}`}
-            text="내 단골집이 지도에 떴어요. AI는 내 단골집을 알까요?"
+            text="내 단골집이 지도에 떴어요. AI는 내 단골집을 알까?"
             fileName="dangol-card.png"
           />
         </section>
@@ -190,7 +190,7 @@ export default async function DangolShopPage({ params, searchParams }: { params:
             내 단골집이 지도에 떴어요
           </a>
         ) : (
-          <Link href="/dangol#find" className="btn btn-primary w-full">
+          <Link href={FIND_HREF} className="btn btn-primary w-full">
             내 단골집도 찍어보기
             <ArrowRight size={20} aria-hidden />
           </Link>

@@ -12,7 +12,7 @@ import { countsAsNewVisit } from "@/lib/dangol-guard";
 import { compactName } from "@/lib/fun";
 import { DongRef, findDong } from "@/lib/regions-dong";
 
-// 단골집 지도 모드(일반 방문자용)의 조회·저장·목록.
+// 단골집 지도(메인, 일반 방문자용)의 조회·저장·목록.
 //
 // 저장하는 것: 가게 이름, 업종, 동 단위 지역, AI가 아는지와 그 근거(순위·업종·횟수), 조회 횟수. 그뿐이다.
 // 누가 조회했는지 알 수 있는 값은 어디에도 남기지 않는다. (중복 방지 표시는 src/lib/dangol-guard.ts)
@@ -267,10 +267,11 @@ export async function topDangol(take = 10): Promise<DangolView[]> {
   return toViews(await prisma.dangolShop.findMany({ where: visible, orderBy: [{ lookups: "desc" }, { firstSeenAt: "asc" }], take }));
 }
 
-/** 숨은 보석: AI 순위권(전국 10위 안) 밖인데 단골 조회가 많은 가게 */
+/** 숨은 보석: AI는 아직 모르는데(가게 이름을 찾아봐도 없음) 단골 조회가 많은 가게 */
 export async function hiddenGems(take = 10): Promise<DangolView[]> {
-  const rows = await prisma.dangolShop.findMany({ where: { ...visible, lookups: { gte: GEM_MIN_LOOKUPS } }, orderBy: [{ lookups: "desc" }, { firstSeenAt: "asc" }], take: take * 6 });
-  return (await toViews(rows)).filter((v) => !isRanked(v)).slice(0, take);
+  const rows = await prisma.dangolShop.findMany({ where: { ...visible, aiStatus: "unknown", lookups: { gte: GEM_MIN_LOOKUPS } }, orderBy: [{ lookups: "desc" }, { firstSeenAt: "asc" }], take: take * 3 });
+  // 저장한 뒤에 순위 목록에 오른 가게는 "아는 집"으로 바뀌므로 다시 거른다
+  return (await toViews(rows)).filter((v) => v.status === "unknown").slice(0, take);
 }
 
 export type CategoryDuel = {
@@ -331,6 +332,12 @@ export async function countsBySido(): Promise<Map<string, number>> {
 export async function countsBySigungu(sidoCode: string): Promise<Map<string, number>> {
   const rows = await prisma.dangolShop.groupBy({ by: ["sggCode"], where: { ...visible, sidoCode }, _count: { _all: true } });
   return new Map(rows.map((r) => [r.sggCode, r._count._all]));
+}
+
+/** 단골집이 많이 찍힌 시군구 (메인 지도가 처음에 보여 줄 동네를 고르는 데 쓴다) */
+export async function topSigungus(take = 8): Promise<{ code: string; count: number }[]> {
+  const rows = await prisma.dangolShop.groupBy({ by: ["sggCode"], where: visible, _count: { _all: true }, orderBy: [{ _count: { sggCode: "desc" } }, { sggCode: "asc" }], take });
+  return rows.map((r) => ({ code: r.sggCode, count: r._count._all }));
 }
 
 export type DongGroup = {

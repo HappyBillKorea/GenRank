@@ -88,7 +88,7 @@ async function design(page, label, { admin = false } = {}) {
 }
 
 async function startCheck(page, name, chip = "미용실") {
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/owner");
   await page.fill('input[name="name"]', name);
   await page.click(`button:text-is("${chip}")`);
   await page.waitForSelector("text=사장님 가게는 몇 위일까요?");
@@ -128,7 +128,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
 
   // ════ A1. 랜딩 ════
   let before = await calls();
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/owner");
   await page.waitForLoadState("networkidle");
   await shot(page, "01-landing-first-screen");
   const first = await page.evaluate(() => {
@@ -276,7 +276,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await page.waitForLoadState("networkidle");
   const og = await page.locator('meta[property="og:image"]').getAttribute("content");
   const shareText = await page.evaluate(() => document.body.innerText);
-  check("[공유 페이지] 카드 + 출처·기준 주차 + '내 가게도 무료로 확인하기'", /별빛미용실/.test(shareText) && /아직 발견 전인 가게/.test(shareText) && /출처: GenRank\.com · 기준 주차 2026-12-13 주 · 전국 기준 순위/.test(shareText) && (await page.locator('a.btn-primary:has-text("내 가게도 무료로 확인하기")').count()) === 1);
+  check("[공유 페이지] 카드 + 출처·기준 주차 + '내 가게도 무료로 확인하기'", /별빛미용실/.test(shareText) && /아직 발견 전인 가게/.test(shareText) && /출처: GenRank\.com · 기준 주차 2026-12-13 주 · 전국 기준 순위/.test(shareText) && (await page.locator('a.btn-primary[href="/owner"]:has-text("내 가게도 무료로 확인하기")').count()) === 1);
   check("[공유 페이지] 링크 미리보기 이미지(전체 주소, 1200×630)", og === `${BASE}/share/${shareId}/card?wide=1` && (await page.request.get(og)).status() === 200, og);
   check("[공유 페이지] 검색에 노출하지 않음 + 연락처 등 개인정보 없음", /noindex/.test(await page.locator('meta[name="robots"]').getAttribute("content")) && !/010-|@/.test(shareText));
   await design(page, "공유 페이지");
@@ -362,7 +362,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await mockMode("ok");
 
   // ════ IP 당 하루 5회 ════
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/owner");
   await page.fill('input[name="name"]', "여섯번째가게");
   await page.click('button:text-is("미용실")');
   await sleep(1700);

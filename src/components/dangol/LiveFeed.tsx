@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Radio, Sprout } from "lucide-react";
 import { feedLine } from "@/lib/dangol-core";
 import type { FeedData } from "@/lib/dangol-feed";
+import { AiBadge } from "@/components/dangol/AiBadge";
 
 /**
  * 실시간 피드: 방금 찍힌 단골집을 익명으로 보여 준다(누가 찍었는지는 저장하지 않는다).
@@ -67,8 +68,9 @@ export function LiveFeed({ initial, take = 12, ctaHref }: { initial: FeedData; t
               <span className="block truncate text-[17px] font-extrabold text-ink" data-feed-name>
                 {it.name}
               </span>
-              <span className="block truncate text-[13px] text-sub">
-                {it.categoryName} · {it.statusLabel}
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-sub">
+                <AiBadge status={it.status} />
+                <span className="truncate">{it.categoryName}</span>
               </span>
             </span>
           </Link>
