@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, MapPinned, Sprout } from "lucide-react";
-import { tileLegend, tileLevel } from "@/lib/dangol-core";
+import { EMPTY_DONG, findInDongHref, OWNER_HREF, tileLegend, tileLevel, type AiStatus } from "@/lib/dangol-core";
+import { AiBadge } from "@/components/dangol/AiBadge";
 
 // 단골집 지도: 행정구역 타일에 "찍힌 단골집 수"를 색으로 보여 준다.
 // 가게의 주소는 모르기 때문에 지도 위에 점(핀)은 찍지 않는다. 타일은 구역의 경계일 뿐이다.
@@ -66,7 +67,7 @@ function TileSvg({ box, tiles, selected, mine, onPick, label }: { box: [number, 
             role="button"
             tabIndex={0}
             aria-pressed={isSel}
-            aria-label={`${t.name}: 단골집 ${t.count}곳${t.ranked ? ", AI 순위권 가게 있음" : ""}`}
+            aria-label={t.count > 0 ? `${t.name}: 단골집 ${t.count}곳${t.ranked ? ", AI 순위권 가게 있음" : ""}` : `${t.name}: ${EMPTY_DONG}`}
             data-tile={t.code}
             data-count={t.count}
             data-level={level}
@@ -142,6 +143,7 @@ function Chips({ tiles, selected, onPick, hrefOf }: { tiles: MapTile[]; selected
       {t.ranked && <span className={`rounded-full px-1.5 text-xs ${t.code === selected ? "bg-white text-ink" : "bg-point-soft text-point-dark"}`}>AI 순위권</span>}
     </>
   );
+  if (sorted.length === 0) return null;
   return (
     <ul className="mt-3 flex flex-wrap gap-2" data-map-chips>
       {sorted.map((t) => (
@@ -162,8 +164,9 @@ function Chips({ tiles, selected, onPick, hrefOf }: { tiles: MapTile[]; selected
 }
 
 /** 전국(시도)·시도(시군구) 화면: 타일을 누르면 그 지역으로 들어간다 */
-export function RegionTileMap({ box, tiles, label, listTitle }: { box: [number, number, number, number]; tiles: MapTile[]; label: string; listTitle: string }) {
+export function RegionTileMap({ box, tiles, label, listTitle, headingLevel = 2 }: { box: [number, number, number, number]; tiles: MapTile[]; label: string; listTitle: string; headingLevel?: 2 | 3 }) {
   const router = useRouter();
+  const H = headingLevel === 2 ? "h2" : "h3";
   const hrefOf = (code: string) => `/dangol/map?r=${code}`;
   return (
     <div>
@@ -171,28 +174,28 @@ export function RegionTileMap({ box, tiles, label, listTitle }: { box: [number, 
         <TileSvg box={box} tiles={tiles} onPick={(code) => router.push(hrefOf(code))} label={label} />
       </div>
       <MapLegend />
-      <h2 className="mt-6 text-lg font-extrabold text-ink">{listTitle}</h2>
+      <H className={`mt-6 font-extrabold text-ink ${headingLevel === 2 ? "text-lg" : "text-[15px]"}`}>{listTitle}</H>
       <Chips tiles={tiles} hrefOf={hrefOf} />
     </div>
   );
 }
 
-export type TileShop = { id: string; name: string; categoryName: string; statusLabel: string; rank: number | null; lookups: number };
+export type TileShop = { id: string; name: string; categoryName: string; status: AiStatus; rank: number | null; lookups: number };
 export type DongTileData = MapTile & { shops: TileShop[] };
 
 /**
- * 시군구 화면: 동 타일을 누르면 그 동의 단골집 목록이 아래에 뜬다.
+ * 시군구 지도: 동 타일을 누르면 그 동의 단골집 목록과 AI 인식 상태가 아래에 뜬다.
  * mine: 방금 조회한 내 단골집의 동. 굵은 테두리로 강조하고 처음부터 골라 둔다.
+ * compact: 메인 화면용. 아래 글자 목록에는 단골집이 찍힌 동만 두고, 동마다 5곳까지만 보여 준다(나머지는 큰 지도로 보낸다).
  */
-export function DongTileMap({ box, tiles, label, initial = null, mine = null, mineShopId = null, findHref }: {
+export function DongTileMap({ box, tiles, label, initial = null, mine = null, mineShopId = null, compact = false }: {
   box: [number, number, number, number];
   tiles: DongTileData[];
   label: string;
   initial?: string | null;
   mine?: string | null;
   mineShopId?: string | null;
-  /** "이 동에 단골집 찍기"로 가는 주소 (동 코드를 뒤에 붙인다) */
-  findHref: string;
+  compact?: boolean;
 }) {
   const [selected, setSelected] = useState<string | null>(initial ?? mine);
   const panel = useRef<HTMLDivElement>(null);
@@ -215,20 +218,22 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
         <TileSvg box={box} tiles={tiles} selected={selected} mine={mine} onPick={pick} label={label} />
       </div>
       <MapLegend dong mine={mineName} />
-      <Chips tiles={tiles} selected={selected} onPick={pick} />
+      <Chips tiles={compact ? tiles.filter((t) => t.count > 0 || t.code === selected) : tiles} selected={selected} onPick={pick} />
 
       <div ref={panel} className="mt-5 scroll-mt-4" aria-live="polite" data-dong-panel={cur?.code ?? ""}>
         {!cur ? (
           <p className="rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-5 text-center text-[15px] text-sub">
             <MapPinned size={22} className="mx-auto mb-1.5 text-brand" aria-hidden />
-            동을 누르면 그 동네에 찍힌 단골집이 여기에 나와요.
+            지도에서 동을 누르면 그 동네 단골집과, AI가 아는 집인지가 여기에 나와요.
           </p>
         ) : cur.count === 0 ? (
           <div className="rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-5 text-center">
             <Sprout size={24} className="mx-auto text-brand" aria-hidden />
-            <h3 className="mt-1.5 text-lg font-extrabold text-ink">{cur.name}에는 아직 찍힌 단골집이 없어요</h3>
+            <h3 className="mt-1.5 text-lg font-extrabold text-ink" data-empty-dong>
+              {cur.name} · {EMPTY_DONG}
+            </h3>
             <p className="mt-1 text-[15px] text-sub">지금 찍으면 ‘{cur.name} 첫 단골 등록’ 배지를 받아요.</p>
-            <Link href={`${findHref}${cur.code}`} className="btn btn-secondary mt-3 w-full" data-first-cta>
+            <Link href={findInDongHref(cur.code)} className="btn btn-secondary mt-3 w-full" data-first-cta>
               {cur.name} 첫 단골집 찍기
               <ArrowRight size={19} aria-hidden />
             </Link>
@@ -239,7 +244,7 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
               {cur.name}에 찍힌 단골집 <span className="text-brand">{cur.count}곳</span>
             </h3>
             <ul className="mt-2 divide-y divide-line" data-dong-list>
-              {cur.shops.map((s) => (
+              {(compact ? cur.shops.slice(0, 5) : cur.shops).map((s) => (
                 <li key={s.id}>
                   <Link href={`/dangol/shop/${s.id}`} className="flex items-center gap-3 py-3">
                     <span className="min-w-0 flex-1">
@@ -247,9 +252,12 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
                         {s.name}
                         {s.id === mineShopId && <span className="ml-1.5 rounded-full bg-ink px-2 py-0.5 align-middle text-xs font-bold text-white">내 단골집</span>}
                       </span>
-                      <span className="block truncate text-[13px] text-sub">
-                        {s.categoryName} · {s.statusLabel}
-                        {s.rank != null ? ` · 전국 ${s.rank}위` : ""}
+                      <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-sub">
+                        <AiBadge status={s.status} />
+                        <span className="truncate">
+                          {s.categoryName}
+                          {s.rank != null ? ` · 전국 ${s.rank}위` : ""}
+                        </span>
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-[13px] font-bold text-brand-dark">
@@ -259,12 +267,18 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
                 </li>
               ))}
             </ul>
-            {cur.count > cur.shops.length && <p className="mt-1 text-[13px] text-sub">조회가 많은 {cur.shops.length}곳까지만 보여 드려요.</p>}
-            <Link href={`${findHref}${cur.code}`} className="link mt-3 inline-flex min-h-11 items-center text-[15px]">
+            {compact && cur.count > 5 ? (
+              <Link href={`/dangol/map?r=${cur.code.slice(0, 5)}&d=${cur.code}`} className="link mt-1 inline-flex min-h-11 items-center text-[15px]" data-dong-more>
+                {cur.name} 단골집 {cur.count}곳 모두 보기
+              </Link>
+            ) : (
+              cur.count > cur.shops.length && <p className="mt-1 text-[13px] text-sub">조회가 많은 {cur.shops.length}곳까지만 보여 드려요.</p>
+            )}
+            <Link href={findInDongHref(cur.code)} className="link mt-3 flex min-h-11 items-center text-[15px]">
               {cur.name}에 내 단골집도 찍기
             </Link>
             <p className="mt-2 border-t border-line pt-3 text-[15px]">
-              <Link href="/#check" className="link" data-owner-link>
+              <Link href={OWNER_HREF} className="link" data-owner-link>
                 이 가게 사장님이신가요? AI가 모르는 단골집, 알리는 방법이 있어요
               </Link>
             </p>

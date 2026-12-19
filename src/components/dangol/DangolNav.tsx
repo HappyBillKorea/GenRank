@@ -2,12 +2,12 @@ import Link from "next/link";
 import { Heart, Map, Users } from "lucide-react";
 
 const TABS = [
-  { key: "find", href: "/dangol", label: "내 단골집", Icon: Heart },
+  { key: "find", href: "/", label: "내 단골집", Icon: Heart },
   { key: "people", href: "/dangol/people", label: "다른 사람들", Icon: Users },
   { key: "map", href: "/dangol/map", label: "단골집 지도", Icon: Map },
 ] as const;
 
-/** 단골집 모드의 세 화면을 오가는 탭 */
+/** 단골집 지도의 세 화면을 오가는 탭 (메인 / 다른 사람들 단골집 / 큰 지도). 메인에서는 쓰지 않는다. */
 export function DangolNav({ current }: { current: (typeof TABS)[number]["key"] | null }) {
   return (
     <nav aria-label="단골집 지도 메뉴" className="mx-auto w-full max-w-xl px-5 pt-1">

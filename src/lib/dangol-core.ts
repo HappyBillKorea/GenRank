@@ -1,11 +1,11 @@
-// 단골집 지도 모드의 판단과 문구. 화면·서버·테스트가 함께 쓴다(DB·API 접근 없음).
+// 단골집 지도(메인)의 판단과 문구. 화면·서버·테스트가 함께 쓴다(DB·API 접근 없음).
 // 모든 문구는 저장된 GenRank 자료에서만 나온다. 자료가 없는 것은 만들어 내지 않는다.
 //
 // "AI는 이 가게를 ○○로 알고 있어요" 같은 문장은 쓰지 않는다. 단골집 조회가 받는 자료(가게 이름 검색 결과와
 // 저장된 순위 목록)에는 가게를 설명하는 글이 없기 때문이다. 한줄평은 순위와 횟수를 보고 우리가 붙인 풀이이고,
 // 화면에도 그렇게 적는다(AI가 한 말처럼 보이게 하지 않는다).
 import { AD_WORDS, BLOCKED_WORDS, RANKED_MAX, TILE_STEPS } from "@/config/dangol";
-import { compactName, TITLE_LABEL, titleTier } from "@/lib/fun";
+import { compactName } from "@/lib/fun";
 import { outOfTen } from "@/lib/plain";
 
 // ── 가게 이름 확인 ──
@@ -122,12 +122,14 @@ export function statusLabel(v: { status: AiStatus }): string {
   return v.status === "known" ? "AI가 아는 집" : v.status === "unknown" ? "AI가 아직 모르는 집" : "아직 확인 전인 집";
 }
 
-/** 칭호. 순위가 있을 때는 사장님용 화면과 같은 기준(1~3위 / 4~10위)을 쓴다. */
+/**
+ * 칭호 (단골집 화면 전용. 사장님용 화면의 칭호와는 따로 둔다).
+ * - AI 순위권(전국 10위 안): "AI도 인정한 단골집"
+ * - AI가 이름은 알지만 순위권 밖: "아는 사람은 아는 집"
+ * - AI가 모름: "나만 아는 단골집" / 아직 확인 전: "아직 확인 전인 단골집"
+ */
 export function dangolTitle(v: { status: AiStatus; rank: number | null }): string {
-  if (v.status === "known") {
-    const tier = titleTier(v.rank);
-    return tier === "undiscovered" ? "AI가 이름을 아는 가게" : TITLE_LABEL[tier];
-  }
+  if (v.status === "known") return isRanked(v) ? "AI도 인정한 단골집" : "아는 사람은 아는 집";
   return v.status === "unknown" ? "나만 아는 단골집" : "아직 확인 전인 단골집";
 }
 
@@ -175,7 +177,7 @@ export function dangolStory(v: Pick<DangolView, "status" | "rank" | "coverage" |
       headline: "AI는 이 가게를 아직 몰라요.",
       brag: "당신만 아는 집이에요.",
       rankLine: null,
-      review: "아는 사람만 아는, 진짜 단골집",
+      review: "AI보다 내가 먼저 알아본 집",
       facts: ["이번에 모은 AI 답변에는 이 가게 이름이 없었어요."],
     };
   return {
@@ -217,10 +219,12 @@ export function tileLevel(count: number): number {
   for (const step of TILE_STEPS) if (count >= step) level++;
   return level;
 }
+/** 단골집이 하나도 찍히지 않은 동네를 부르는 말 */
+export const EMPTY_DONG = "아직 아무도 안 찍은 동네";
 /** 색 단계의 설명 (범례용) */
 export function tileLegend(): string[] {
   return [
-    "아직 없음",
+    EMPTY_DONG,
     ...TILE_STEPS.map((from, i) => {
       const next = TILE_STEPS[i + 1];
       if (next == null) return `${from}곳 이상`;
@@ -229,7 +233,15 @@ export function tileLegend(): string[] {
   ];
 }
 
+// ── 화면 사이의 길 ──
+// 단골집 지도가 메인(/)이고, 사장님용 가게 확인은 /owner 아래에 있다.
+/** 메인 화면의 단골집 입력칸 */
+export const FIND_HREF = "/#find";
+/** 지도에서 "이 동에 단골집 찍기": 메인 입력칸에 그 동을 미리 골라 둔다 */
+export const findInDongHref = (dongCode: string) => `/?dong=${dongCode}#find`;
+/** 사장님용 확인 화면 */
+export const OWNER_HREF = "/owner#check";
 /** 사장님용 확인 화면으로 가는 주소 (가게 이름과 업종을 미리 채운다) */
 export function ownerLink(v: { name: string; categoryKey: string }): string {
-  return `/?name=${encodeURIComponent(v.name)}&cat=${encodeURIComponent(v.categoryKey)}#check`;
+  return `/owner?name=${encodeURIComponent(v.name)}&cat=${encodeURIComponent(v.categoryKey)}#check`;
 }

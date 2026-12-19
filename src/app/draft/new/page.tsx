@@ -22,7 +22,7 @@ export default async function NewDraftPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <SiteHeader />
+      <SiteHeader owner />
       <main className="mx-auto w-full max-w-xl px-5 pb-10 pt-3">
         <h1 className="text-[26px] font-extrabold leading-snug tracking-tight text-ink">내 가게 홈페이지 시안 만들기</h1>
         <p className="mb-5 mt-1.5 text-[15px] text-sub">시안은 무료예요. 먼저 보시고, 제작은 그다음에 결정하세요.</p>
@@ -38,7 +38,7 @@ export default async function NewDraftPage({ searchParams }: { searchParams: Pro
           save={createSelfDraft}
         />
       </main>
-      <SiteFooter withCta />
+      <SiteFooter withCta owner />
     </>
   );
 }

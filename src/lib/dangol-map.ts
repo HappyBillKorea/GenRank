@@ -2,7 +2,6 @@ import "server-only";
 import sidoPaths from "@/data/kr-sido-paths.json";
 import sggPaths from "@/data/kr-sgg-paths.json";
 import { countsBySido, countsBySigungu, dongGroups } from "@/lib/dangol";
-import { statusLabel } from "@/lib/dangol-core";
 import { MAP_HEIGHT, MAP_WIDTH, SIDOS, SIGUNGUS, type Sido, type Sigungu } from "@/lib/regions";
 import { sigunguTiles } from "@/lib/regions-dong";
 import type { DongTileData, MapTile } from "@/components/dangol/TileMap";
@@ -45,7 +44,7 @@ export async function sigunguDongTiles(sgg: Sigungu): Promise<{ box: Box; tiles:
     shops += g?.count ?? 0;
     return {
       code: d.code, name: d.name, d: d.d, c: d.c, s: d.s, count: g?.count ?? 0, ranked: g?.ranked ?? false,
-      shops: (g?.shops ?? []).map((v) => ({ id: v.id, name: v.name, categoryName: v.categoryName, statusLabel: statusLabel(v), rank: v.rank, lookups: v.lookups })),
+      shops: (g?.shops ?? []).map((v) => ({ id: v.id, name: v.name, categoryName: v.categoryName, status: v.status, rank: v.rank, lookups: v.lookups })),
     };
   });
   return { box: geo.box, tiles, weekStart: data.weekStart, shops };

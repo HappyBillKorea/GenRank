@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  cleanShopName, dangolStory, dangolSummary, dangolTitle, feedLine, firstBadge, isRanked, ownerLink, REVIEW_NOTE,
+  cleanShopName, dangolStory, dangolSummary, dangolTitle, feedLine, FIND_HREF, findInDongHref, firstBadge, isRanked, OWNER_HREF, ownerLink, REVIEW_NOTE,
   similarInRanking, sortFound, statusLabel, tileLegend, tileLevel, timeAgo, type FoundEntity,
 } from "../src/lib/dangol-core";
 
@@ -82,13 +82,13 @@ test("순위 목록에서 이름이 겹치는 가게만 후보로 본다(똑같�
   assert.deepEqual(similarInRanking("가", rows), []);
 });
 
-test("칭호: 순위가 있으면 사장님용과 같은 기준, 없으면 아는 만큼만", () => {
-  assert.equal(dangolTitle({ status: "known", rank: 1 }), "AI 단골 가게");
-  assert.equal(dangolTitle({ status: "known", rank: 3 }), "AI 단골 가게");
-  assert.equal(dangolTitle({ status: "known", rank: 4 }), "AI가 알아보는 가게");
-  assert.equal(dangolTitle({ status: "known", rank: 10 }), "AI가 알아보는 가게");
-  assert.equal(dangolTitle({ status: "known", rank: 11 }), "AI가 이름을 아는 가게");
-  assert.equal(dangolTitle({ status: "known", rank: null }), "AI가 이름을 아는 가게");
+test("칭호: 순위권이면 'AI도 인정한 단골집', 이름만 알면 '아는 사람은 아는 집', 모르면 '나만 아는 단골집'", () => {
+  // AI 순위권(전국 10위 안)이면 "AI도 인정한 단골집", 이름은 알지만 순위권 밖이면 "아는 사람은 아는 집"
+  assert.equal(dangolTitle({ status: "known", rank: 1 }), "AI도 인정한 단골집");
+  assert.equal(dangolTitle({ status: "known", rank: 3 }), "AI도 인정한 단골집");
+  assert.equal(dangolTitle({ status: "known", rank: 10 }), "AI도 인정한 단골집");
+  assert.equal(dangolTitle({ status: "known", rank: 11 }), "아는 사람은 아는 집");
+  assert.equal(dangolTitle({ status: "known", rank: null }), "아는 사람은 아는 집");
   assert.equal(dangolTitle({ status: "unknown", rank: null }), "나만 아는 단골집");
   assert.equal(dangolTitle({ status: "unchecked", rank: null }), "아직 확인 전인 단골집");
   assert.equal(isRanked({ rank: 10 }), true);
@@ -175,9 +175,13 @@ test("피드 한 줄: 처음이면 '등록됐어요', 다시 찍히면 '또 찍�
 
 test("지도 타일: 단골집이 많을수록 진한 단계, 범례는 단계와 맞는다", () => {
   assert.deepEqual([0, 1, 2, 3, 4, 9, 10, 250].map(tileLevel), [0, 1, 2, 2, 3, 3, 4, 4]);
-  assert.deepEqual(tileLegend(), ["아직 없음", "1곳", "2~3곳", "4~9곳", "10곳 이상"]);
+  assert.deepEqual(tileLegend(), ["아직 아무도 안 찍은 동네", "1곳", "2~3곳", "4~9곳", "10곳 이상"]);
 });
 
 test("사장님용 확인 화면 주소에는 가게 이름과 업종만 싣는다", () => {
-  assert.equal(ownerLink({ name: "달빛 머리방", categoryKey: "services-beauty-hair" }), "/?name=%EB%8B%AC%EB%B9%9B%20%EB%A8%B8%EB%A6%AC%EB%B0%A9&cat=services-beauty-hair#check");
+  assert.equal(ownerLink({ name: "달빛 머리방", categoryKey: "services-beauty-hair" }), "/owner?name=%EB%8B%AC%EB%B9%9B%20%EB%A8%B8%EB%A6%AC%EB%B0%A9&cat=services-beauty-hair#check");
+  // 메인은 단골집 지도, 사장님용 확인은 /owner
+  assert.equal(FIND_HREF, "/#find");
+  assert.equal(findInDongHref("1168064000"), "/?dong=1168064000#find");
+  assert.equal(OWNER_HREF, "/owner#check");
 });

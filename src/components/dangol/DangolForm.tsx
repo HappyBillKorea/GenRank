@@ -25,6 +25,7 @@ function Select({ children, ...props }: React.SelectHTMLAttributes<HTMLSelectEle
  * 내 단골집 조회 폼: 가게 이름, 업종, 지역(시/도 → 시/군/구 → 동).
  * 같은 이름의 다른 가게가 있으면 "혹시 이 가게인가요?" 후보를 보여 주고, 고르면 다시 보낸다.
  * initial: 지도에서 "이 동에 단골집 찍기"로 들어온 경우 지역을 미리 골라 둔다.
+ * 조회 버튼은 화면 아래에 고정해, 메인 첫 화면에서 스크롤 없이 입력칸과 함께 보이게 한다.
  */
 export function DangolForm({ presets, regions, token, initial }: {
   presets: CategoryOption[];
@@ -40,6 +41,16 @@ export function DangolForm({ presets, regions, token, initial }: {
   const [dong, setDong] = useState(initial?.dong ?? "");
   const [dongs, setDongs] = useState<Dong[]>(initial?.dongs ?? []);
   const [loadingDongs, setLoadingDongs] = useState(false);
+  // 지도에서 "이 동에 단골집 찍기"를 누르면 같은 화면에서 주소(?dong=)만 바뀐다. 그때 지역 칸을 그 동으로 맞춘다.
+  // (이미 입력한 가게 이름과 업종은 그대로 둔다)
+  const [appliedDong, setAppliedDong] = useState(initial?.dong ?? null);
+  if (initial && initial.dong !== appliedDong) {
+    setAppliedDong(initial.dong);
+    setSido(initial.sido);
+    setSgg(initial.sgg);
+    setDong(initial.dong);
+    setDongs(initial.dongs);
+  }
   // 폼 발급 표시는 처음 받은 것을 계속 쓴다. 조회 도중 화면이 새로 그려지면 방금 만든 표시로 바뀌는데,
   // 그러면 후보를 바로 골랐을 때 "너무 빨리 보낸 요청"으로 걸러지기 때문이다.
   const [formToken] = useState(token);
@@ -160,7 +171,7 @@ export function DangolForm({ presets, regions, token, initial }: {
             {state.error}
           </p>
         )}
-        <p className="text-[13px] leading-relaxed text-sub">가게 이름·업종·동만 저장해요. 누가 조회했는지는 저장하지 않아요.</p>
+        <p className="text-[13px] leading-snug text-sub" data-dangol-privacy>가게 이름·업종·동만 저장해요. 누가 찍었는지는 저장 안 해요.</p>
       </form>
 
       {candidates && (

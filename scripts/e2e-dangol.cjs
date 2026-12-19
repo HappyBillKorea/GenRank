@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-// 단골집 지도 모드 E2E. 모의 서버(scripts/mock-genrank.mjs)와 로컬 DB 를 상대로만 실행한다.
+// 메인 화면(단골집 지도) E2E. 모의 서버(scripts/mock-genrank.mjs)와 로컬 DB 를 상대로만 실행한다.
 //   1) npm run mock      2) npm run seed (모의 서버 대상. 끝나고 1분 뒤에 시작)
 //   3) DANGOL_IP_PER_DAY=5000 DANGOL_IP_NEW_PER_10MIN=500 npm run dev   ← 한 PC 에서 여러 기기를 흉내 내므로 IP 제한을 넉넉히 둔다
 //   4) node --env-file=.env scripts/e2e-dangol.cjs
 // 단골집·기기 확인 표·가게 이름 검색 캐시·오늘의 단골집 호출 기록을 비우고 시작한다(운영 DB 에는 쓰지 않도록 아래에서 막는다).
 // 확인하는 것: 아는 집/모르는 집/헷갈리는 집, 익명 저장과 24시간 중복 방지, 첫 등록 배지, 빈 상태, 피드·랭킹·숨은 보석·비교 카드,
-//   동 타일 지도(가짜 핀 없음), 이름 걸러내기·연속 등록 제한·관리자 숨김, 사장님 연결, GenRank 호출 수(화면 조회 0건)
+//   동 타일 지도(가짜 핀 없음), 이름 걸러내기·연속 등록 제한·관리자 숨김, 사장님 연결, GenRank 호출 수(화면 조회 0건),
+//   메인 구성(첫 화면에 입력칸·조회 버튼·세 질문, 지도 → 다른 사람들 → 사장님 카드 순서, 사장님용 입구는 아래쪽에만)
 const { chromium } = require("playwright");
 const { PrismaClient } = require("@prisma/client");
 const fs = require("node:fs");
@@ -73,6 +74,29 @@ async function shot(page, name, selector) {
   else await page.screenshot({ path: file, fullPage: true });
 }
 
+/** 지금 보이는 화면만 캡처한다(하단 고정 버튼 포함). 첫 화면에 무엇이 들어오는지 보여 줄 때 쓴다. */
+async function shotView(page, name) {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.addStyleTag({ content: `nextjs-portal{display:none!important}` });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sleep(300);
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+}
+/** 첫 화면(스크롤 전)에 무엇이 들어오는지 잰다 */
+const firstScreen = (page) => page.evaluate(() => {
+  const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
+  const btn = document.querySelector('button[form="dangol-form"]');
+  const bar = btn?.closest(".fixed")?.getBoundingClientRect();
+  return {
+    scrollY: window.scrollY, height: window.innerHeight, barTop: bar ? Math.round(bar.top) : null,
+    h1: box("h1"), name: box('input[name="name"]'), cat: box('input[aria-label="업종 검색"]'), dong: box('select[name="dong"]'), button: box('button[form="dangol-form"]'),
+    q2: box("[data-questions] a"), q3: box("#map-title"), map: box("#map svg"),
+    order: ["#find", "#map", "#people", "[data-owner-entry]"].map((sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().top ?? -1)),
+  };
+});
+
 /** 디자인 방향 검증: 쉬운 말, 주 버튼 하나·56px, 가로 넘침, 배경·글꼴, 빨간색 없음 */
 async function design(page, label) {
   const r = await page.evaluate(() => {
@@ -96,7 +120,7 @@ async function design(page, label) {
 
 /** 내 단골집 조회. "saved" | "candidates" | "error" */
 async function lookup(page, { name, cat = "미용실", sido = "11", sgg = GANGNAM, dong = "역삼1동" }) {
-  await page.goto(BASE + "/dangol");
+  await page.goto(BASE + "/");
   await page.fill('input[name="name"]', name);
   await page.getByRole("button", { name: cat, exact: true }).first().click();
   await page.selectOption('select[aria-label="지역 (시/도)"]', sido);
@@ -151,19 +175,36 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
 
   // ════ 0. 빈 상태: 지어낸 자료 없이, 비어 있는 대로 보여 준다 ════
   let before = await calls();
-  await page.goto(BASE + "/dangol");
+  await page.goto(BASE + "/");
   await page.waitForLoadState("networkidle");
   let body = await text(page);
+  check("[메인] 헤드라인 'AI는 내 단골집을 알까?' + 입력 폼(가게 이름·업종·시/도·시/군/구·동)", (await page.innerText("h1")) === "AI는 내 단골집을 알까?" && (await page.locator('input[name="name"]').count()) === 1 && (await page.locator('select[name="dong"]').count()) === 1);
+  let fs0 = await firstScreen(page);
+  check("[메인] 첫 화면에서 스크롤 없이 입력칸(이름·업종·지역)과 조회 버튼이 보임", fs0.scrollY === 0 && fs0.h1.top >= 0 && fs0.name.top > 0 && fs0.dong.bottom <= fs0.barTop && fs0.button.bottom <= fs0.height && (await page.innerText('button[form="dangol-form"]')).trim() === "내 단골집 찍어보기", `동 선택칸 하단 ${fs0.dong.bottom}px / 버튼 ${fs0.button.top}~${fs0.button.bottom}px / 화면 ${fs0.height}px`);
+  check("[메인] 세 가지 질문이 첫 화면에 보임 (내 단골집 / 다른 사람들 / 지도)", /안다면 뭐라고 알까\?/.test(await page.innerText("[data-main-sub]")) && (await page.innerText("[data-questions]")).trim() === "다른 사람들 단골집은 어디일까?" && fs0.q2.bottom <= fs0.barTop && (await page.innerText("#map-title")) === "단골집은 어디에 모여 있을까?" && fs0.q3.bottom <= fs0.barTop, `질문2 ${fs0.q2.top}px / 질문3 ${fs0.q3.top}px / 고정 버튼 ${fs0.barTop}px`);
+  check("[메인] 첫 화면에 지도가 걸쳐 보임", fs0.map.top < fs0.barTop - 60, `지도 시작 ${fs0.map.top}px / 고정 버튼 ${fs0.barTop}px`);
+  await page.setViewportSize({ width: 360, height: 640 });
+  const small = await firstScreen(page);
+  check("[메인] 작은 휴대폰(360×640)에서도 스크롤 없이 입력칸과 조회 버튼이 보임", small.dong.bottom <= small.barTop && small.button.bottom <= small.height && (await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `동 선택칸 하단 ${small.dong.bottom}px / 고정 버튼 ${small.barTop}px`);
+  await page.setViewportSize(VIEW);
+  check("[메인] 구성 순서: 입력 → 지도 → 다른 사람들 단골집 → 사장님 카드", fs0.order.every((y, i) => y >= 0 && (i === 0 || y > fs0.order[i - 1])), fs0.order.join(" < "));
+  check("[메인] 사장님용 입구는 위쪽에 없고 맨 아래 카드에만 있음", (await page.locator('header a[href^="/owner"]').count()) === 0 && (await page.locator("[data-owner-entry]").count()) === 1);
+  const ownerCard = (await page.innerText("[data-owner-entry]")).replace(/\s+/g, " ");
+  check("[메인] 사장님 카드: '가게 사장님이신가요?' + 기존 문구 그대로 + 확인 시작 버튼", /가게 사장님이신가요\?/.test(ownerCard) && /AI에게 추천을 물으면, 사장님 가게 대신 다른 가게 이름이 나옵니다\./.test(ownerCard) && (await page.getAttribute("[data-owner-start]", "href")) === "/owner#check", ownerCard.slice(0, 80));
   check("[빈 상태] 피드: '아직 아무도 단골집을 안 찍었어요. 첫 번째로 찍어보세요'", (await page.locator('[data-feed="empty"]').count()) === 1 && /아직 아무도 단골집을 안 찍었어요\.\s*첫 번째로 찍어보세요/.test(body));
-  check("[빈 상태] 타이틀 'AI는 내 단골집을 알까요?' + 입력 폼(가게 이름·업종·시/도·시/군/구·동)", /AI는 내 단골집을 알까요\?/.test(body) && (await page.locator('input[name="name"]').count()) === 1 && (await page.locator('select[name="dong"]').count()) === 1);
-  check("[빈 상태] 저장 안내: 가게 이름·업종·동만 저장, 누가 조회했는지는 저장하지 않음", /가게 이름·업종·동만 저장해요\. 누가 조회했는지는 저장하지\s*않아요/.test(body));
-  await design(page, "단골집 첫 화면(빈 상태)");
-  await shot(page, "dangol-01-hub-empty");
-  await shot(page, "dangol-02-feed-empty", '[data-feed="empty"]');
+  check("[빈 상태] 저장 안내: 가게 이름·업종·동만 저장, 누가 찍었는지는 저장하지 않음", (await page.innerText("[data-dangol-privacy]")) === "가게 이름·업종·동만 저장해요. 누가 찍었는지는 저장 안 해요.");
+  let t = await tiles(page);
+  check("[빈 상태] 메인 지도: 전국 시·도 타일 16개, 전부 '아직 아무도 안 찍은 동네'", (await page.getAttribute("[data-main-map]", "data-main-map")) === "nation" && Object.keys(t).length === 16 && Object.values(t).every((x) => x.count === 0 && x.level === 0) && /전국 3,559개 동 · 아직 아무도 안 찍은 동네/.test(await page.innerText("[data-main-map-note]")) && /아직 아무도 안 찍은 동네/.test(await page.innerText("[data-map-legend]")), (await page.innerText("[data-main-map-note]")).trim());
+  check("[빈 상태] 메인 지도: 첫 조회자 배지 안내", /우리 동네 첫 단골집을 찍으면 ‘○○동 첫 단골 등록’ 배지를 받아요/.test(await page.innerText("[data-main-map-empty]")));
+  check("[빈 상태] 메인 랭킹·숨은 보석: 가짜 항목 없이 비어 있다고 안내", (await page.getAttribute("[data-ranking]", "data-ranking")) === "empty" && /아직 1위 자리가 비어 있어요/.test(await page.innerText("[data-ranking]")) && (await page.locator("[data-shop-list]").count()) === 0 && (await page.getAttribute("[data-gems]", "data-gems")) === "0" && /아직 숨은 보석이 없어요/.test(body));
+  await design(page, "메인(빈 상태)");
+  await shotView(page, "main-01-empty-first-screen");
+  await shot(page, "main-02-empty-full");
+  await shot(page, "main-03-empty-people", "#people");
 
   await page.goto(BASE + "/dangol/people");
   body = await text(page);
-  check("[빈 상태] 랭킹 대신 '지금까지 찍힌 단골집 0곳'", (await page.getAttribute("[data-ranking]", "data-ranking")) === "list" && /지금까지 찍힌 단골집 0곳/.test(body) && (await page.locator("[data-shop-list]").count()) === 0);
+  check("[빈 상태] 다른 사람들 화면: 랭킹 자리는 비어 있다고 안내", (await page.getAttribute("[data-ranking]", "data-ranking")) === "empty" && /아직 1위 자리가 비어 있어요/.test(body) && (await page.locator("[data-shop-list]").count()) === 0);
   check("[빈 상태] 숨은 보석: 비어 있다고 안내", (await page.getAttribute("[data-gems]", "data-gems")) === "0" && /아직 숨은 보석이 없어요/.test(body));
   const emptyDuels = await page.$$eval("[data-duel]", (ds) => ds.map((d) => ({ dangol: d.getAttribute("data-duel-dangol"), text: d.innerText })));
   check("[빈 상태] 비교 카드: AI 1위만 보여 주고 '사람들 단골 1위는 아직 정해지지 않았어요'", emptyDuels.length >= 1 && emptyDuels.every((d) => d.dangol === "0" && /AI 1위/.test(d.text) && /사람들 단골 1위는 아직 정해지지 않았어요/.test(d.text) && /출처: GenRank\.com/.test(d.text) && /전국 기준/.test(d.text)), `${emptyDuels.length}개 업종`);
@@ -172,29 +213,39 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   await shot(page, "dangol-03-people-empty");
 
   await page.goto(BASE + "/dangol/map");
-  let t = await tiles(page);
-  check("[빈 상태] 전국 지도: 시·도 타일 16개, 전부 '아직 없음'", Object.keys(t).length === 16 && Object.values(t).every((x) => x.count === 0 && x.level === 0), `${Object.keys(t).length}개`);
-  check("[빈 상태] 지도 안내: '3,559개 동 가운데 0곳'", /3,559개 동/.test(await page.innerText("[data-map-stats]")), (await page.innerText("[data-map-stats]")).replace(/\s+/g, " "));
+  t = await tiles(page);
+  check("[빈 상태] 큰 지도(전국): 시·도 타일 16개, 전부 비어 있음", Object.keys(t).length === 16 && Object.values(t).every((x) => x.count === 0 && x.level === 0), `${Object.keys(t).length}개`);
+  check("[빈 상태] 지도 안내: '3,559개 동이 모두 아직 아무도 안 찍은 동네'", /3,559개 동이 모두 ‘아직 아무도 안 찍은 동네’예요/.test(await page.innerText("[data-map-stats]")), (await page.innerText("[data-map-stats]")).replace(/\s+/g, " "));
   await page.goto(BASE + `/dangol/map?r=${GANGNAM}`);
   t = await tiles(page);
-  check("[빈 상태] 강남구 동 타일 22개, 전부 '아직 없음'", Object.keys(t).length === 22 && Object.values(t).every((x) => x.count === 0));
+  check("[빈 상태] 강남구 동 타일 22개, 전부 비어 있음", Object.keys(t).length === 22 && Object.values(t).every((x) => x.count === 0));
   await page.click(`[data-tile="${DONG.청담동}"]`);
   await page.waitForSelector(`[data-dong-panel="${DONG.청담동}"]`);
   const emptyPanel = await page.innerText("[data-dong-panel]");
-  check("[빈 상태] 빈 동을 누르면 '첫 단골 등록' 안내와 찍기 버튼", /청담동에는 아직 찍힌 단골집이 없어요/.test(emptyPanel) && /청담동 첫 단골 등록/.test(emptyPanel) && (await page.getAttribute("[data-first-cta]", "href")) === `/dangol?dong=${DONG.청담동}`);
+  check("[빈 상태] 빈 동을 누르면 '아직 아무도 안 찍은 동네' + '첫 단골 등록' 안내와 찍기 버튼", /청담동 · 아직 아무도 안 찍은 동네/.test(emptyPanel) && /청담동 첫 단골 등록/.test(emptyPanel) && (await page.getAttribute("[data-first-cta]", "href")) === `/?dong=${DONG.청담동}#find`);
   await shot(page, "dangol-04-map-dong-empty");
   await page.click("[data-first-cta]");
-  await page.waitForURL(/\/dangol\?dong=/);
+  await page.waitForURL(/\/\?dong=/);
   await page.waitForFunction(() => document.querySelector('select[name="dong"]')?.value?.length === 10);
-  check("[빈 상태] '첫 단골집 찍기' → 폼에 그 동이 미리 선택됨", (await page.inputValue('select[name="dong"]')) === DONG.청담동 && (await page.inputValue('select[aria-label="시/군/구"]')) === GANGNAM);
-  check("[호출] 화면을 보는 것만으로는 GenRank 를 호출하지 않음 (빈 상태 6개 화면)", (await calls()) === before, `호출 ${(await calls()) - before}건`);
+  check("[빈 상태] '첫 단골집 찍기' → 메인 입력칸에 그 동이 미리 선택됨", (await page.inputValue('select[name="dong"]')) === DONG.청담동 && (await page.inputValue('select[aria-label="시/군/구"]')) === GANGNAM && /서울 강남구 청담동에 찍으려는 중/.test(await page.innerText("[data-main-sub]")));
+  check("[빈 상태] 그때 메인 지도는 그 동네(강남구 동 타일)를 보여 주고 그 동을 골라 둠", (await page.getAttribute("[data-main-map]", "data-main-map")) === GANGNAM && (await page.getAttribute("[data-dong-panel]", "data-dong-panel")) === DONG.청담동 && Object.keys(await tiles(page)).length === 22);
+  // 같은 화면 안에서 다른 동을 고르면(주소만 바뀜) 입력칸도 따라 바뀐다
+  await page.click(`[data-tile="${DONG.세곡동}"]`);
+  await page.waitForSelector(`[data-dong-panel="${DONG.세곡동}"] [data-first-cta]`);
+  await page.fill('input[name="name"]', "입력해 둔 이름");
+  await page.click("[data-first-cta]");
+  await page.waitForFunction((code) => document.querySelector('select[name="dong"]')?.value === code, DONG.세곡동);
+  check("[메인] 지도에서 다른 동의 '첫 단골집 찍기'를 누르면 지역만 바뀌고 입력한 이름은 그대로", (await page.inputValue('select[name="dong"]')) === DONG.세곡동 && (await page.inputValue('input[name="name"]')) === "입력해 둔 이름");
+  await page.goto(BASE + `/dangol?dong=${DONG.청담동}`);
+  check("[주소] 예전 주소 /dangol 은 메인으로 보냄 (고른 동은 유지)", new URL(page.url()).pathname === "/" && new URL(page.url()).searchParams.get("dong") === DONG.청담동, page.url().replace(BASE, ""));
+  check("[호출] 화면을 보는 것만으로는 GenRank 를 호출하지 않음 (빈 상태 화면들)", (await calls()) === before, `호출 ${(await calls()) - before}건`);
 
   // ════ 1. 아는 집 (순위 목록에 있는 이름: 호출 0건) ════
   before = await calls();
   check("[아는 집] 조회 결과가 저장되고 결과 화면으로 이동", (await lookup(page, { name: "모의 살롱", dong: "역삼1동" })) === "saved");
   let r = await result(page);
   const knownId = r.id;
-  check("[아는 집] 순위·칭호·한줄평", r.status === "known" && r.title === "AI 단골 가게" && r.headline === "AI가 아는 집이에요." && r.rank === "미용실 전국 2위" && /AI가 미용실 추천에서 손꼽는 집/.test(r.review || ""), `${r.title} / ${r.rank} / ${r.review}`);
+  check("[아는 집] 순위·칭호·한줄평", r.status === "known" && r.title === "AI도 인정한 단골집" && r.headline === "AI가 아는 집이에요." && r.rank === "미용실 전국 2위" && /AI가 미용실 추천에서 손꼽는 집/.test(r.review || ""), `${r.title} / ${r.rank} / ${r.review}`);
   check("[아는 집] 한줄평은 '저희가 붙인 풀이'라고 밝히고, AI가 한 말처럼 쓰지 않음", /한줄평은 GenRank 순위와 횟수를 보고 저희가 붙인 풀이예요\. AI가 직접 한 말이 아니에요\./.test(r.text) && !/로 알고 있어요|라고 (말|소개|설명)/.test(r.text));
   check("[아는 집] 출처 GenRank.com · 기준 주차 · 전국 기준 표기", /출처: GenRank\.com/.test(r.text) && /기준 주차 2026-12-13/.test(r.text) && /전국 기준/.test(r.text));
   check("[아는 집] 순위 목록의 이름이면 GenRank 호출 0건", (await calls()) === before);
@@ -217,15 +268,26 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   check("[모르는 집] 순위를 지어내지 않음", r.rank === null && !/전국 \d+위/.test(r.text.split("다른 사람들")[0].split("내 단골집이 지도에 떴어요")[0]));
   check("[모르는 집] 첫 등록 배지: '청담동 첫 단골 등록'", r.badge === "청담동 첫 단골 등록");
   check("[호출] 순위 목록에 없는 이름은 가게 이름 검색 1회만", (await calls()) - before === 1, `호출 ${(await calls()) - before}건`);
-  check("[사장님 연결] 결과 하단 링크 문구", /이 가게 사장님이신가요\? AI가 모르는 단골집, 알리는 방법이 있어요/.test(r.text) && r.owner === `/?name=${encodeURIComponent("달빛머리방")}&cat=${hairCat.key}#check`, r.owner);
+  check("[사장님 연결] 결과 하단 링크 문구", /이 가게 사장님이신가요\? AI가 모르는 단골집, 알리는 방법이 있어요/.test(r.text) && r.owner === `/owner?name=${encodeURIComponent("달빛머리방")}&cat=${hairCat.key}#check`, r.owner);
   await design(page, "단골집 결과(모르는 집)");
   await shot(page, "dangol-06-result-unknown-first-badge");
   if (SHOTS) fs.writeFileSync(path.join(SHOTS, "dangol-share-card-first-badge.png"), await (await page.request.get(`${BASE}/dangol/shop/${unknownId}/card`)).body());
 
-  // 5곳 미만: 랭킹 대신 목록
+  // 5곳 미만: 랭킹 대신 "지금 막 등록된 단골집"
+  await page.goto(BASE + "/");
+  await page.waitForLoadState("networkidle");
+  const freshMain = await page.evaluate(() => ({
+    fresh: document.querySelector('[data-people="feed"]')?.getAttribute("data-fresh"), title: document.querySelector("#feed-title")?.textContent.trim(),
+    ranking: document.querySelector("[data-ranking]")?.getAttribute("data-ranking"), note: document.querySelector("[data-ranking-note]")?.textContent.trim() ?? "",
+    feed: [...document.querySelectorAll('[data-feed="list"] [data-feed-name]')].map((e) => e.textContent.trim()), ranked: document.querySelectorAll("[data-ranking] [data-shop-list]").length,
+    map: document.querySelector("[data-main-map]")?.getAttribute("data-main-map"), mapNote: document.querySelector("[data-main-map-note]")?.textContent.trim(), panel: document.querySelector("[data-dong-panel]")?.getAttribute("data-dong-panel"),
+  }));
+  check("[랭킹] 5곳 미만이면 랭킹 대신 '지금 막 등록된 단골집'을 보여 줌 (순위는 매기지 않음)", freshMain.fresh === "1" && freshMain.title === "지금 막 등록된 단골집" && freshMain.ranking === "fresh" && freshMain.ranked === 0 && /아직 2곳이라 순위는 매기지 않았어요/.test(freshMain.note) && freshMain.feed.join(",") === "달빛머리방,모의살롱", `${freshMain.title} / ${freshMain.feed.join(", ")} / ${freshMain.note}`);
+  check("[메인 지도] 단골집이 찍히면 가장 많이 찍힌 동네(서울 강남구)를 동 타일로 보여 줌", freshMain.map === GANGNAM && /지금 가장 많이 찍힌 동네 · 서울 강남구/.test(freshMain.mapNote || "") && [DONG.역삼1동, DONG.청담동].includes(freshMain.panel), `${freshMain.mapNote} / 고른 동 ${freshMain.panel}`);
+  await shot(page, "main-04-fresh-people", "#people");
   await page.goto(BASE + "/dangol/people");
   body = await text(page);
-  check("[랭킹] 5곳 미만이면 랭킹 대신 '지금까지 찍힌 단골집 2곳'과 목록", (await page.getAttribute("[data-ranking]", "data-ranking")) === "list" && /지금까지 찍힌 단골집 2곳/.test(body) && (await page.locator("[data-ranking] [data-shop-list] li").count()) === 2 && (await page.locator('[data-ranking] [aria-label^="단골"]').count()) === 0);
+  check("[랭킹] 다른 사람들 화면도 같은 규칙: '지금 막 등록된 단골집' 2곳, 순위 번호 없음", (await page.getAttribute("[data-ranking]", "data-ranking")) === "fresh" && /지금 막 등록된 단골집/.test(body) && (await page.locator('[data-feed="list"] li').count()) === 2 && (await page.locator('[aria-label^="단골 "]').count()) === 0);
 
   // ════ 3. 중복 방지 ════
   before = await calls();
@@ -274,7 +336,7 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   // 이름은 등록돼 있지만 순위 목록에는 없는 가게
   await lookup(b.page, { name: "골목미용실", dong: "역삼2동" });
   r = await result(b.page);
-  check("[아는 집] 순위에는 없지만 이름은 아는 집: 순위를 지어내지 않고 받은 횟수만 보여 줌", r.status === "known" && r.title === "AI가 이름을 아는 가게" && r.rank === "미용실 상위 5곳 안에는 아직 없어요" && /10번 중 3번/.test(r.facts || "") && /질문은 6개/.test(r.facts || ""), `${r.title} / ${r.rank} / ${r.facts}`);
+  check("[아는 집] 순위에는 없지만 이름은 아는 집: 순위를 지어내지 않고 받은 횟수만 보여 줌", r.status === "known" && r.title === "아는 사람은 아는 집" && r.rank === "미용실 상위 5곳 안에는 아직 없어요" && /10번 중 3번/.test(r.facts || "") && /질문은 6개/.test(r.facts || ""), `${r.title} / ${r.rank} / ${r.facts}`);
 
   // ════ 5. 장난·조작 방지 ════
   before = await calls();
@@ -315,16 +377,44 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   check("[방지] 막힌 등록은 저장되지 않음", (await prisma.dangolShop.count({ where: { regionCode: DONG.세곡동 } })) === 5, `세곡동 ${await prisma.dangolShop.count({ where: { regionCode: DONG.세곡동 } })}곳`);
   check("[방지] 다른 기기는 계속 찍을 수 있음", (await lookup(b.page, { name: "샘플헤어", dong: "역삼2동" })) === "saved");
 
-  // ════ 7. 다른 사람들 단골집 (자료 있음) ════
+  // ════ 7. 메인: 다른 사람들 단골집 (자료 있음) ════
   before = await calls();
   const total = await prisma.dangolShop.count();
-  await page.goto(BASE + "/dangol");
+  await page.goto(BASE + "/");
   await page.waitForLoadState("networkidle");
-  const feed = await page.$$eval('[data-feed="list"] li', (lis) => lis.map((li) => ({ line: li.querySelector("[data-feed-line]")?.textContent.trim(), name: li.querySelector("[data-feed-name]")?.textContent.trim() })));
-  check("[피드] 방금 찍힌 순서로, '방금 서울 강남구 역삼2동에서 단골집이 등록됐어요' + 가게 이름", feed.length === 5 && feed[0].name === "샘플헤어" && feed[0].line === "방금 서울 강남구 역삼2동에서 단골집이 등록됐어요", `${feed[0]?.line} · ${feed[0]?.name}`);
-  check("[피드] 누가 찍었는지는 보이지 않음(지역·가게 이름·업종·AI 상태만)", !/님|회원|아이디|\d{2,3}\.\d{1,3}\.\d{1,3}/.test(await page.innerText('[data-feed="list"]')));
-  check("[첫 화면] 지금까지 찍힌 곳 수 표시", new RegExp(`지금까지 ${total}곳`).test(await page.innerText("[data-dangol-stats]")), await page.innerText("[data-dangol-stats]"));
-  await shot(page, "dangol-09-hub-feed");
+  const feed = await page.$$eval('[data-feed="list"] li', (lis) => lis.map((li) => ({ line: li.querySelector("[data-feed-line]")?.textContent.trim(), name: li.querySelector("[data-feed-name]")?.textContent.trim(), ai: li.querySelector("[data-ai]")?.textContent.trim() })));
+  check("[피드] 방금 찍힌 순서로, '방금 서울 강남구 역삼2동에서 단골집이 등록됐어요' + 가게 이름 + AI 인식 상태", feed.length === 5 && feed[0].name === "샘플헤어" && feed[0].line === "방금 서울 강남구 역삼2동에서 단골집이 등록됐어요" && feed.every((f) => /AI가 아는 집|AI가 아직 모르는 집|아직 확인 전인 집/.test(f.ai || "")), `${feed[0]?.line} · ${feed[0]?.name} · ${feed[0]?.ai}`);
+  check("[피드] 누가 찍었는지는 보이지 않음(지역·가게 이름·업종·AI 상태만)", !/님|회원|아이디|\d{2,3}\.\d{1,3}\.\d{1,3}/.test(await page.innerText('[data-feed="list"]')) && (await page.innerText("#feed-title")) === "방금 찍힌 단골집");
+  check("[메인] 지금까지 찍힌 곳 수 표시", new RegExp(`지금까지 ${total}곳`).test(await page.innerText("[data-dangol-stats]")), await page.innerText("[data-dangol-stats]"));
+  const mainRank = await page.$$eval("[data-ranking] [data-shop-list] li", (lis) => lis.map((li) => li.innerText.replace(/\s+/g, " ").trim()));
+  check("[메인] 단골 랭킹: 조회 횟수가 많은 순서로 5곳", (await page.getAttribute("[data-ranking]", "data-ranking")) === "rank" && mainRank.length === 5 && /^1 달빛머리방 .*2 번 찍힘$/.test(mainRank[0]), mainRank[0]);
+  const mainGems = await page.$$eval("[data-gems] [data-shop-list] li", (lis) => lis.map((li) => li.innerText.replace(/\s+/g, " ").trim()));
+  check("[메인] 숨은 보석: AI는 모르는데 여러 번 찍힌 집", mainGems.length === 1 && /달빛머리방/.test(mainGems[0]) && /AI가 아직 모르는 집/.test(mainGems[0]) && /AI는 아직 모르는데, 단골들이 여러 번 찍은 집이에요/.test(await page.innerText("[data-gems]")), mainGems.join(" | "));
+  check("[메인] '더 보기'는 다른 사람들 화면으로", (await page.getAttribute("[data-people-more]", "href")) === "/dangol/people");
+  fs0 = await firstScreen(page);
+  check("[메인] 자료가 쌓여도 첫 화면에 입력칸·조회 버튼·세 질문·지도가 보임", fs0.dong.bottom <= fs0.barTop && fs0.button.bottom <= fs0.height && fs0.q2.bottom <= fs0.barTop && fs0.q3.bottom <= fs0.barTop && fs0.map.top < fs0.barTop - 60, `동 선택칸 하단 ${fs0.dong.bottom}px / 지도 시작 ${fs0.map.top}px / 고정 버튼 ${fs0.barTop}px`);
+  // 메인 지도: 가장 많이 찍힌 시군구의 동 타일
+  t = await tiles(page);
+  const byDongMain = Object.fromEntries((await prisma.dangolShop.groupBy({ by: ["regionCode"], _count: true })).map((g) => [g.regionCode, g._count]));
+  check("[메인 지도] 동 단위 타일: 찍힌 단골집 수가 DB 와 같고, 많을수록 진한 색", (await page.getAttribute("[data-main-map]", "data-main-map")) === GANGNAM && Object.keys(t).length === 22 && Object.entries(t).every(([k, v]) => v.count === (byDongMain[k] || 0)) && t[DONG.세곡동].level > t[DONG.청담동].level && t[DONG.청담동].level > t[DONG.역삼1동].level && t["1168051000"].level === 0);
+  check("[메인 지도] AI 순위권 가게가 찍힌 동은 주황 테두리 + 범례", t[DONG.역삼1동].ranked && t[DONG.역삼1동].stroke === "rgb(238, 108, 47)" && !t[DONG.청담동].ranked && /주황 테두리: AI 순위권\(전국 10위 안\) 가게가 찍힌 동/.test(await page.innerText("#map [data-map-legend]")) && /아직 아무도 안 찍은 동네/.test(await page.innerText("#map [data-map-legend]")));
+  check("[메인 지도] 가짜 핀이 없음 (타일은 경계 도형뿐) + 위치는 표시하지 않는다는 안내", (await page.locator("#map svg circle, #map svg image, #map svg use").count()) === 0 && /가게의 정확한 위치는 표시하지 않아요/.test(await page.innerText("#map [data-map-legend]")));
+  check("[메인 지도] 처음에는 가장 많이 찍힌 동(세곡동)의 목록을 보여 줌", (await page.getAttribute("[data-dong-panel]", "data-dong-panel")) === DONG.세곡동 && (await page.locator("[data-dong-list] li").count()) === 5);
+  await page.click(`#map [data-tile="${DONG.청담동}"]`);
+  await page.waitForSelector(`[data-dong-panel="${DONG.청담동}"] [data-dong-list]`);
+  const mainList = await page.$$eval("[data-dong-list] li", (lis) => lis.map((li) => ({ text: li.innerText.replace(/\s+/g, " ").trim(), ai: li.querySelector("[data-ai]")?.getAttribute("data-ai") })));
+  check("[메인 지도] 타일을 누르면 그 동네 단골집 목록과 AI 인식 상태(안다/모른다)", mainList.length === 2 && /달빛머리방/.test(mainList[0].text) && mainList[0].ai === "unknown" && /AI가 아직 모르는 집/.test(mainList[0].text), mainList.map((x) => x.text).join(" | "));
+  await page.click(`#map [data-tile="${DONG.역삼1동}"]`);
+  await page.waitForSelector(`[data-dong-panel="${DONG.역삼1동}"] [data-dong-list]`);
+  check("[메인 지도] 아는 집은 'AI가 아는 집' + 전국 순위, 출처·기준 주차 표기", (await page.getAttribute("[data-dong-list] [data-ai]", "data-ai")) === "known" && /모의살롱 AI가 아는 집 미용실 · 전국 2위/.test((await page.innerText("[data-dong-list]")).replace(/\s+/g, " ")) && /출처: GenRank\.com · 기준 주차 2026-12-13/.test(await page.innerText("#map")) && /전국 기준/.test(await page.innerText("#map")));
+  check("[메인 지도] 글자 목록에는 단골집이 찍힌 동만 + 큰 지도로 가는 길", (await page.locator("#map [data-chip]").count()) === Object.keys(byDongMain).length && (await page.getAttribute("[data-main-map-more]", "href")) === `/dangol/map?r=${GANGNAM}`, `${await page.locator("#map [data-chip]").count()}개 동`);
+  await design(page, "메인(자료 있음)");
+  await page.goto(BASE + "/");
+  await shotView(page, "main-05-first-screen");
+  await shot(page, "main-06-full");
+  await shot(page, "main-07-map", "#map");
+  await shot(page, "main-08-people-feed-ranking", "#people");
+  await shot(page, "main-09-owner-card", "[data-owner-entry]");
   await shot(page, "dangol-10-feed-list", '[data-feed="list"]');
   const api = await (await page.request.get(`${BASE}/api/dangol/feed`)).json();
   check("[피드] 응답에는 가게 이름·업종·지역·상태·횟수만 들어 있음", api.items.length > 0 && api.items.every((i) => Object.keys(i).every((k) => !/ip|device|token|contact|user/i.test(k))), Object.keys(api.items[0] || {}).join(", "));
@@ -333,19 +423,19 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   body = await text(page);
   const ranking = await page.$$eval("[data-ranking] [data-shop-list] li", (lis) => lis.map((li) => li.innerText.replace(/\s+/g, " ").trim()));
   check("[랭킹] 5곳 이상이면 '단골 랭킹': 조회 횟수가 많은 순서", (await page.getAttribute("[data-ranking]", "data-ranking")) === "rank" && /단골 랭킹/.test(body) && /^1 달빛머리방 .*2 번 찍힘$/.test(ranking[0]) && ranking.length === Math.min(10, total), ranking[0]);
-  check("[랭킹] 단골 순서와 AI 순위를 구분해 적음", /AI 순위와는 다른, 찍힌 횟수 순서예요/.test(body) && ranking.some((x) => /모의살롱/.test(x) && /AI가 아는 집 · 전국 2위/.test(x)));
+  check("[랭킹] 단골 순서와 AI 순위를 구분해 적음", /AI 순위와는 다른, 찍힌 횟수 순서예요/.test(body) && ranking.some((x) => /모의살롱/.test(x) && /AI가 아는 집 전국 2위/.test(x)));
   const gems = await page.$$eval("[data-gems] [data-shop-list] li", (lis) => lis.map((li) => li.innerText.replace(/\s+/g, " ").trim()));
-  check("[숨은 보석] AI 순위권 밖인데 여러 번 찍힌 집만", (await page.getAttribute("[data-gems]", "data-gems")) === "1" && /달빛머리방/.test(gems[0]) && /AI가 아직 모르는 집/.test(gems[0]), gems.join(" | "));
+  check("[숨은 보석] AI는 모르는데 여러 번 찍힌 집만 (아는 집·확인 전인 집은 빠짐)", (await page.getAttribute("[data-gems]", "data-gems")) === "1" && /달빛머리방/.test(gems[0]) && /AI가 아직 모르는 집/.test(gems[0]), gems.join(" | "));
   const duel = await page.$eval(`[data-duel="${hairCat.key}"]`, (d) => ({ dangol: d.getAttribute("data-duel-dangol"), text: d.innerText.replace(/\s+/g, " ") }));
   const others = await page.$$eval("[data-duel]", (ds) => ds.slice(1).map((d) => d.getAttribute("data-duel-dangol") + d.innerText));
   check("[비교 카드] 미용실: AI 1위 '가상헤어 본점' vs 단골 1위 '달빛머리방'", duel.dangol === "1" && /AI 1위 가상헤어 본점 전국 1위/.test(duel.text) && /단골 1위 달빛머리방 2번 찍힘/.test(duel.text) && /AI와 단골의 선택이 달라요/.test(duel.text), duel.text.slice(0, 90));
   check("[비교 카드] 단골 자료가 없는 업종은 AI 1위만", others.length >= 1 && others.every((x) => x.startsWith("0") && /사람들 단골 1위는 아직 정해지지 않았어요/.test(x)));
-  check("[사장님 연결] 목록 하단 링크", (await page.getAttribute("main [data-owner-link]", "href")) === "/#check" && /이 가게 사장님이신가요\? AI가 모르는 단골집, 알리는 방법이 있어요/.test(body));
+  check("[사장님 연결] 목록 하단 링크", (await page.getAttribute("main [data-owner-link]", "href")) === "/owner#check" && /이 가게 사장님이신가요\? AI가 모르는 단골집, 알리는 방법이 있어요/.test(body));
   await design(page, "다른 사람들(자료 있음)");
   await shot(page, "dangol-11-people");
   await shot(page, "dangol-12-ranking", "[data-ranking]");
 
-  // ════ 8. 단골집 지도 ════
+  // ════ 8. 큰 지도 (전국 → 시·도 → 시·군·구 → 동) ════
   await page.goto(BASE + "/dangol/map");
   t = await tiles(page);
   check("[지도] 전국: 서울 타일에만 단골집 수가 쌓임", t["11"].count === total && Object.entries(t).every(([k, v]) => k === "11" || v.count === 0), `서울 ${t["11"].count}곳`);
@@ -371,13 +461,13 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   await page.click(`[data-tile="${DONG.청담동}"]`);
   await page.waitForSelector(`[data-dong-panel="${DONG.청담동}"] [data-dong-list]`);
   const list = await page.$$eval("[data-dong-list] li", (lis) => lis.map((li) => li.innerText.replace(/\s+/g, " ").trim()));
-  check("[지도] 타일을 누르면 그 동의 단골집 목록(이름·업종·AI 상태·조회 횟수)", list.length === 2 && /달빛머리방 미용실 · AI가 아직 모르는 집 2 번 찍힘/.test(list[0]) && /우리동네가위 미용실 · AI가 아직 모르는 집 1 번 찍힘/.test(list[1]), list.join(" | "));
-  check("[사장님 연결] 동 목록 하단 링크", /이 가게 사장님이신가요\? AI가 모르는 단골집, 알리는 방법이 있어요/.test(await page.innerText("[data-dong-panel]")) && (await page.getAttribute("[data-dong-panel] [data-owner-link]", "href")) === "/#check");
+  check("[지도] 타일을 누르면 그 동의 단골집 목록(이름·업종·AI 상태·조회 횟수)", list.length === 2 && /달빛머리방 AI가 아직 모르는 집 미용실 2 번 찍힘/.test(list[0]) && /우리동네가위 AI가 아직 모르는 집 미용실 1 번 찍힘/.test(list[1]), list.join(" | "));
+  check("[사장님 연결] 동 목록 하단 링크", /이 가게 사장님이신가요\? AI가 모르는 단골집, 알리는 방법이 있어요/.test(await page.innerText("[data-dong-panel]")) && (await page.getAttribute("[data-dong-panel] [data-owner-link]", "href")) === "/owner#check");
   await shot(page, "dangol-16-map-dong-tap");
   await shot(page, "dangol-17-dong-list", "[data-dong-panel]");
   await page.click(`[data-chip="${DONG.역삼1동}"]`);
   await page.waitForSelector(`[data-dong-panel="${DONG.역삼1동}"] [data-dong-list]`);
-  check("[지도] 순위가 있는 가게는 목록에 '전국 2위' + 출처 표기", /모의살롱 미용실 · AI가 아는 집 · 전국 2위/.test((await page.innerText("[data-dong-list]")).replace(/\s+/g, " ")) && /출처: GenRank\.com · 기준 주차 2026-12-13/.test(await page.innerText("main")) && /전국 기준/.test(await page.innerText("main")));
+  check("[지도] 순위가 있는 가게는 목록에 '전국 2위' + 출처 표기", /모의살롱 AI가 아는 집 미용실 · 전국 2위/.test((await page.innerText("[data-dong-list]")).replace(/\s+/g, " ")) && /출처: GenRank\.com · 기준 주차 2026-12-13/.test(await page.innerText("main")) && /전국 기준/.test(await page.innerText("main")));
   check("[지도] 경계 자료 출처 표기", /통계청/.test(await text(page)) && /admdongkor/.test(await text(page)) && /CC BY 4\.0/.test(await text(page)));
   check("[호출] 피드·랭킹·지도를 보는 동안 GenRank 호출 0건", (await calls()) === before, `호출 ${(await calls()) - before}건`);
 
@@ -388,15 +478,32 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   check("[공유] '내 단골집이 지도에 떴어요' 버튼 → 공유 카드로 이동, 카드 이미지 표시", (await page.locator("#share img").first().evaluate((img) => img.complete && img.naturalWidth > 0).catch(() => false)) && /자랑하기/.test(await page.innerText("#share")));
   check("[공유] 결과 화면은 검색에 걸리지 않게 함(noindex)", /noindex/.test((await page.getAttribute('meta[name="robots"]', "content")) || ""));
 
-  // ════ 9. 사장님 전환 ════
+  // ════ 8-2. 다른 동네에도 단골집이 찍히면 메인 지도에서 오갈 수 있다 ════
+  const d = await device(browser); // 기기 D
+  check("[메인 지도] 다른 시·군·구(마포구)에도 등록", (await lookup(d.page, { name: "모의살롱", sgg: "11440", dong: "서교동" })) === "saved" && (await calls()) === before, `호출 ${(await calls()) - before}건`);
+  await page.goto(BASE + "/");
+  const otherChips = await page.$$eval("[data-main-map-other]", (as) => as.map((a) => ({ code: a.getAttribute("data-main-map-other"), text: a.innerText.replace(/\s+/g, " ").trim(), href: a.getAttribute("href") })));
+  check("[메인 지도] '단골집이 찍힌 다른 동네'에 서울 마포구 1", (await page.getAttribute("[data-main-map]", "data-main-map")) === GANGNAM && otherChips.length === 1 && otherChips[0].text === "서울 마포구 1" && otherChips[0].href === "/?g=11440#map", otherChips.map((x) => x.text).join(", "));
+  await page.click('[data-main-map-other="11440"]');
+  await page.waitForFunction(() => document.querySelector("[data-main-map]")?.getAttribute("data-main-map") === "11440");
+  t = await tiles(page);
+  check("[메인 지도] 다른 동네를 누르면 그 동네 동 타일로 바뀜 (서교동 1곳)", /서울 마포구/.test(await page.innerText("[data-main-map-note]")) && Object.values(t).filter((x) => x.count > 0).length === 1 && (await page.locator("[data-dong-list] li").count()) === 1 && /모의살롱/.test(await page.innerText("[data-dong-list]")));
+
+  // ════ 9. 사장님 전환: 입구는 메인 아래쪽 카드와 결과 화면 링크 ════
   await page.goto(BASE + `/dangol/shop/${unknownId}`);
   await page.locator("main [data-owner-link]").last().click();
-  await page.waitForURL(/\/\?name=/);
+  await page.waitForURL(/\/owner\?name=/);
   await page.waitForSelector("text=사장님 가게는 몇 위일까요?");
-  check("[사장님 연결] 사장님용 확인 화면으로 이동, 가게 이름과 업종이 미리 채워짐", (await page.inputValue('input[name="name"]')) === "달빛머리방" && /미용실/.test(await page.innerText("#check-form")));
+  check("[사장님 연결] 결과 화면 링크 → 사장님용 확인 화면, 가게 이름과 업종이 미리 채워짐", (await page.inputValue('input[name="name"]')) === "달빛머리방" && /미용실/.test(await page.innerText("#check-form")));
   await page.goto(BASE + "/");
-  check("[랜딩] 단골집 지도 입구가 있고, 주 버튼은 여전히 하나", (await page.getAttribute("[data-dangol-entry]", "href")) === "/dangol" && (await page.locator(".btn-primary:visible").count()) === 1);
-  check("[랜딩] 타이틀 문구 유지", (await page.innerText("h1")) === "AI에게 추천을 물으면, 사장님 가게 대신 다른 가게 이름이 나옵니다.");
+  await page.click("[data-owner-start]");
+  await page.waitForURL(/\/owner#check$/);
+  await page.waitForSelector("#check-form");
+  check("[사장님 연결] 메인 아래 카드의 버튼 → 사장님용 확인 화면(기존 타이틀·입력 폼 그대로)", (await page.innerText("h1")) === "AI에게 추천을 물으면, 사장님 가게 대신 다른 가게 이름이 나옵니다." && (await page.locator("#check-form").count()) === 1 && (await page.locator(".btn-primary:visible").count()) === 1);
+  check("[사장님 화면] 가격 안내 그대로 (제작 100,000원 · 호스팅 2년 200,000원 · 합계 300,000원)", /100,000원/.test(await text(page)) && /200,000원/.test(await text(page)) && /300,000원/.test(await text(page)));
+  check("[사장님 화면] 단골집 지도로 돌아가는 길", (await page.getAttribute("[data-dangol-entry]", "href")) === "/" && (await page.locator('header a[href="/"]').count()) === 1 && (await page.getAttribute("header a", "href")) === "/owner");
+  const oldLink = await page.goto(BASE + `/?name=${encodeURIComponent("달빛머리방")}&cat=${hairCat.key}`);
+  check("[주소] 예전 사장님용 주소(/?name=…)는 /owner 로 보냄", new URL(page.url()).pathname === "/owner" && (await page.inputValue('input[name="name"]')) === "달빛머리방", `${oldLink.status()} ${page.url().replace(BASE, "")}`);
   await page.goto(BASE + "/privacy");
   check("[안내] 개인정보 처리 안내에 단골집 지도 항목", /단골집 지도/.test(await text(page)) && /누가 조회했는지/.test(await text(page)));
 
@@ -416,7 +523,8 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   await shot(ap, "dangol-18-admin-targets");
   await ap.goto(BASE + "/admin/dangol?view=all");
   rows = await rowsOf();
-  check("[관리자] 전체 목록", rows.length === total && rows.some((x) => /모의살롱/.test(x.name) && /AI가 아는 집 · 전국 2위/.test(x.status)), `${rows.length}곳`);
+  const totalNow = await prisma.dangolShop.count();
+  check("[관리자] 전체 목록", rows.length === totalNow && rows.some((x) => /모의살롱/.test(x.name) && /AI가 아는 집 · 전국 2위/.test(x.status)), `${rows.length}곳`);
   await ap.locator(`[data-row="${unknownId}"] [data-hide-toggle]`).click();
   await ap.waitForFunction((id) => document.querySelector(`[data-row="${id}"]`)?.getAttribute("data-hidden") === "1", unknownId);
   const fa = await (await fetch(`${BASE}/api/dangol/feed`)).json();
@@ -426,12 +534,12 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   t = await tiles(page);
   const goneShop = await page.request.get(`${BASE}/dangol/shop/${unknownId}`);
   const goneCard = await page.request.get(`${BASE}/dangol/shop/${unknownId}/card`);
-  check("[관리자] 숨긴 항목은 피드·랭킹·숨은 보석·비교 카드에서 빠짐", !fa.items.some((i) => i.name === "달빛머리방") && fa.shops === total - 1 && !/달빛머리방/.test(peopleAfter));
+  check("[관리자] 숨긴 항목은 피드·랭킹·숨은 보석·비교 카드에서 빠짐", !fa.items.some((i) => i.name === "달빛머리방") && fa.shops === totalNow - 1 && !/달빛머리방/.test(peopleAfter));
   check("[관리자] 숨긴 항목은 지도에서도 빠짐 (청담동 2곳 → 1곳)", t[DONG.청담동].count === 1);
   check("[관리자] 숨긴 항목은 결과 화면·공유 카드도 열리지 않고, 다시 찍어도 올라가지 않음", goneShop.status() === 404 && goneCard.status() === 404 && (await lookup(a.page, { name: "달빛머리방", dong: "청담동" })) === "error", `${goneShop.status()} / ${goneCard.status()}`);
   await ap.locator(`[data-row="${unknownId}"] [data-hide-toggle]`).click();
   await ap.waitForFunction((id) => document.querySelector(`[data-row="${id}"]`)?.getAttribute("data-hidden") === "0", unknownId);
-  check("[관리자] 숨김 해제하면 다시 보임", (await (await fetch(`${BASE}/api/dangol/feed`)).json()).shops === total);
+  check("[관리자] 숨김 해제하면 다시 보임", (await (await fetch(`${BASE}/api/dangol/feed`)).json()).shops === totalNow);
   await ap.goto(BASE + "/admin/dangol");
   await ap.locator(`[data-row="${unknownId}"]`).getByRole("button", { name: "영업 대상에 추가" }).click();
   await ap.waitForURL(/\/admin\/prospects\//);
@@ -444,7 +552,7 @@ const tiles = (page) => page.$$eval("[data-tile]", (ts) => Object.fromEntries(ts
   check("브라우저 콘솔 오류 없음", consoleErrors.length === 0, [...new Set(consoleErrors)].slice(0, 3).join(" / "));
   check("[보안] API 키·비밀값이 화면 응답에 노출되지 않음", leaked.length === 0, leaked.slice(0, 3).join("; "));
   const favCalls = await prisma.apiCallLog.findMany({ where: { purpose: { startsWith: "fav:" } }, select: { endpoint: true } });
-  check("[호출] 단골집 모드가 부른 GenRank 는 가게 이름 검색뿐 (가게 개요는 부르지 않음)", favCalls.length > 0 && favCalls.every((x) => /\/entities\/search/.test(x.endpoint)), `${favCalls.length}건: ${[...new Set(favCalls.map((x) => x.endpoint))].join(", ")}`);
+  check("[호출] 단골집 조회가 부른 GenRank 는 가게 이름 검색뿐 (가게 개요는 부르지 않음)", favCalls.length > 0 && favCalls.every((x) => /\/entities\/search/.test(x.endpoint)), `${favCalls.length}건: ${[...new Set(favCalls.map((x) => x.endpoint))].join(", ")}`);
 
   await browser.close();
   await prisma.$disconnect();

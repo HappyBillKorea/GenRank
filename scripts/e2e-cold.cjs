@@ -48,7 +48,7 @@ const shot = async (page, name, fullPage = false) => {
 };
 
 async function submitCheck(page, name, pick) {
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/owner");
   await page.fill('input[name="name"]', name);
   await pick();
   await sleep(1700); // 봇 차단: 폼을 받은 직후의 제출은 거절된다
@@ -77,7 +77,7 @@ async function submitCheck(page, name, pick) {
   page.on("pageerror", (e) => check(`페이지 오류 없음 (${page.url()})`, false, e.message));
 
   // ════ 1. 자료가 없는 랜딩: 폼은 항상 보인다 ════
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/owner");
   await page.waitForLoadState("networkidle");
   await shot(page, "cold-01-landing");
   let body = await text(page);
@@ -176,7 +176,7 @@ async function submitCheck(page, name, pick) {
 
   // ════ 6. 랜딩: 수집된 업종은 고르는 즉시 순위표 (호출 0건) ════
   before = await calls();
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/owner");
   await page.click('button:text-is("미용실")');
   await page.waitForSelector("text=사장님 가게는 몇 위일까요?");
   body = await text(page);
@@ -226,7 +226,7 @@ async function submitCheck(page, name, pick) {
 
   // ════ 9. 시드 뒤 랜딩: 대표 업종마다 고르는 즉시 순위표 ════
   before = await calls();
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/owner");
   await page.waitForLoadState("networkidle");
   const chips2 = await page.locator("#check-form button.rounded-full").allInnerTexts();
   check("[시드 뒤] 대표 업종 칩 8개가 정해 둔 순서대로", chips2.join("|") === SEED_CATEGORIES.join("|"), chips2.join(", "));
