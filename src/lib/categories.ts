@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { INITIAL_PREFETCH_KEYWORDS } from "@/config/categories";
 import { LIMITS } from "@/config/site";
@@ -7,9 +8,10 @@ import { CategoryOption, keywordOption, pickCategoryByName } from "@/lib/categor
 import { Bucket, canSpend, getBudget, waitForMinuteWindow } from "@/lib/genrank/budget";
 import { genrankGet, GenRankNotFound, GenRankUnavailable } from "@/lib/genrank/client";
 import {
-  CategoriesResponse, CitationSummary, normalizeCitations, normalizeQuestions, normalizeRankings,
+  CategoriesResponse, CitationSummary, normalizeCitations, normalizeOverview, normalizeQuestions, normalizeRankings,
   QuestionRow, RankingRow, RegionsResponse,
 } from "@/lib/genrank/normalize";
+import type { ShopFacts } from "@/lib/fun";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -144,12 +146,41 @@ export async function seedPrefetchTargets(bucket: Bucket): Promise<string[]> {
   return unresolved;
 }
 
-// ── 카테고리 캐시: rankings / questions / citations (3회 호출) ──
+// ── 카테고리 캐시: rankings / questions / citations (3회 호출) + 1위 가게 공개 정보(1회, 선택) ──
+/** 순위는 한 번의 호출로 상위 100곳까지 받는다(문서상 limit 최대값). 호출 수는 그대로다. */
+const RANKINGS_LIMIT = "100";
+
+/** category_cache.leader 에 저장하는 형태. id 는 그 주 1위 가게의 id */
+type StoredLeader = { id: string | null; overview?: unknown; none?: boolean };
+
+/**
+ * 그 주 1위 가게의 공개 정보(GET /entities/{id}/overview)를 1회 받아 캐시에 붙인다. "대결 카드"의 1위 쪽 자료다.
+ * 없어도 화면은 "확인 안 됨"으로 그려지므로, 예산이 없거나 실패하면 그냥 비워 두고 다음 수집 때 다시 본다.
+ * strict 이면 429·오류를 그대로 던진다(배치가 재시도 없이 멈추도록).
+ * @returns 호출했으면 true
+ */
+export async function fetchLeader(key: string, bucket: Bucket, strict = false): Promise<boolean> {
+  const cache = await prisma.categoryCache.findUnique({ where: { categoryKey: key }, select: { rankings: true } });
+  const first = cache ? normalizeRankings(cache.rankings).rows[0] : null;
+  if (!first) return false;
+  const save = (leader: StoredLeader) => prisma.categoryCache.update({ where: { categoryKey: key }, data: { leader: leader as object } });
+  if (!first.id) { await save({ id: null, none: true }); return false; }
+  if (!canSpend(await getBudget(), bucket, 1)) return false;
+  try {
+    const overview = await genrankGet(`/entities/${encodeURIComponent(first.id)}/overview`, {}, { bucket, purpose: `category_leader:${key}` });
+    await save({ id: first.id, overview });
+  } catch (e) {
+    if (e instanceof GenRankNotFound) await save({ id: first.id, none: true });
+    else if (strict || !(e instanceof GenRankUnavailable)) throw e;
+  }
+  return true;
+}
+
 /** @returns 저장한 순위 행 수 (0이면 응답에서 순위를 읽지 못한 것) */
 export async function fetchCategoryCache(key: string, bucket: Bucket): Promise<number> {
   if (!canSpend(await getBudget(), bucket, 3)) throw new GenRankUnavailable("budget");
   const enc = encodeURIComponent(key);
-  const rankings = await genrankGet(`/categories/${enc}/rankings`, { limit: "20" }, { bucket, purpose: `category_rankings:${key}` });
+  const rankings = await genrankGet(`/categories/${enc}/rankings`, { limit: RANKINGS_LIMIT }, { bucket, purpose: `category_rankings:${key}` });
   const optional = async (path: string, params: Record<string, string>, purpose: string) => {
     try {
       return await genrankGet(path, params, { bucket, purpose });
@@ -163,7 +194,10 @@ export async function fetchCategoryCache(key: string, bucket: Bucket): Promise<n
   const ranked = normalizeRankings(rankings);
   const weekStart = ranked.weekStart ?? normalizeCitations(citations).weekStart;
   const data = { rankings: rankings as object, questions: questions as object, citations: citations as object, weekStart, fetchedAt: new Date() };
-  await prisma.categoryCache.upsert({ where: { categoryKey: key }, create: { categoryKey: key, ...data }, update: data });
+  // 순위가 바뀌면 1위 가게도 바뀔 수 있으므로, 예전 1위 정보는 지우고 다시 받는다.
+  await prisma.categoryCache.upsert({ where: { categoryKey: key }, create: { categoryKey: key, ...data }, update: { ...data, leader: Prisma.DbNull } });
+  // 방문자·관리자 요청 중에는 1위 가게 정보를 못 받아도 넘어간다. 배치는 429 를 만나면 거기서 멈춘다.
+  if (ranked.rows.length > 0) await fetchLeader(key, bucket, bucket === "batch" || bucket === "seed");
   return ranked.rows.length;
 }
 
@@ -175,9 +209,21 @@ export type CategoryView = {
   weekStart: string | null;
   top3: { rank: number; name: string }[];
   rankings: RankingRow[];
+  /** 이 업종에서 순위가 매겨진 가게 수 (모르면 null) */
+  total: number | null;
+  /** 그 주 1위 가게의 공개 정보. 받지 못했으면 null → 화면에는 "확인 안 됨" */
+  leader: { name: string; facts: ShopFacts } | null;
   questions: QuestionRow[];
   citations: CitationSummary;
 };
+
+function leaderOf(stored: unknown, first: RankingRow | undefined): CategoryView["leader"] {
+  const l = stored as StoredLeader | null;
+  if (!l || !first || l.none || !l.overview || l.id !== first.id) return null;
+  const ov = normalizeOverview(l.overview, "", new Set());
+  if (!ov) return null;
+  return { name: first.name, facts: { website: ov.website, sourceCount: ov.sourceCount, mentions4w: ov.mentions4w, trials4w: ov.trials4w } };
+}
 
 /** 화면용 카테고리 데이터. 항상 DB(캐시)에서만 읽는다. GenRank 호출 0건. */
 export async function getCategoryView(key: string): Promise<CategoryView | null> {
@@ -194,21 +240,27 @@ export async function getCategoryView(key: string): Promise<CategoryView | null>
       return {
         key, name, source: "cache", weekStart: cache.weekStart ?? r.weekStart,
         top3: r.rows.slice(0, 3).map((x) => ({ rank: x.rank, name: x.name })),
-        rankings: r.rows, questions: normalizeQuestions(cache.questions), citations,
+        rankings: r.rows, total: r.total, leader: leaderOf(cache.leader, r.rows[0]),
+        questions: normalizeQuestions(cache.questions), citations,
       };
   }
   const leaders = ((cat?.leaders as { name: string }[] | null) ?? []).slice(0, 3);
   return {
     key, name, source: "leaders", weekStart: null,
     top3: leaders.map((l, i) => ({ rank: i + 1, name: l.name })),
-    rankings: [], questions: [], citations: { weekStart: null, types: [], domains: [] },
+    rankings: [], total: null, leader: null, questions: [], citations: { weekStart: null, types: [], domains: [] },
   };
 }
 
-/** 캐시에 없는 카테고리는 이때 1회 수집한다. 예산 소진/429 등으로 못 가져오면 있는 데이터로 대체한다. */
+/**
+ * 캐시에 없는 카테고리는 이때 1회 수집한다. 예산 소진/429 등으로 못 가져오면 있는 데이터로 대체한다.
+ * 자동 수집 대상이 아닌 업종은 배치가 새로 받지 않으므로, 캐시가 일주일 넘게 묵었으면 이때 한 번 새로 받는다
+ * (지난주와 이번 주 순위를 비교하려면 주마다 새 자료가 있어야 한다). 실패하면 묵은 캐시를 그대로 쓴다.
+ */
 export async function ensureCategoryView(key: string, bucket: Bucket): Promise<CategoryView | null> {
-  const cached = await prisma.categoryCache.findUnique({ where: { categoryKey: key }, select: { categoryKey: true } });
-  if (!cached && (await prisma.category.findUnique({ where: { key } }))) {
+  const cached = await prisma.categoryCache.findUnique({ where: { categoryKey: key }, select: { fetchedAt: true } });
+  const old = !!cached && Date.now() - cached.fetchedAt.getTime() > LIMITS.categoryCacheDays * DAY;
+  if ((!cached || old) && (await prisma.category.findUnique({ where: { key } }))) {
     try {
       await fetchCategoryCache(key, bucket);
     } catch (e) {
@@ -217,6 +269,9 @@ export async function ensureCategoryView(key: string, bucket: Bucket): Promise<C
   }
   return getCategoryView(key);
 }
+
+/** 1위 가게 정보를 아직 받지 않은 캐시 */
+const leaderMissing = { leader: { equals: Prisma.DbNull } };
 
 /** 선택 업종 + 하위 + 상위 카테고리 key 집합 (업체의 소속 카테고리 대조용) */
 export async function categoryFamily(key: string): Promise<Set<string>> {
@@ -317,7 +372,7 @@ export type PrefetchRun = { at: string; trigger: string; bucket: Bucket; fetched
 /**
  * 수집 배치.
  * - 카테고리·지역 목록이 없거나 오래됐으면 동기화하고, 초기 대표 업종을 수집 대상으로 표시한다.
- * - 수집 대상 업종 중 캐시가 없거나 6일 넘은 것을 오래된 순으로 수집한다(업종마다 주 1회 새로고침).
+ * - 수집 대상 업종 중 캐시가 없거나 6일 넘은 것을 오래된 순으로 수집한다(업종마다 주 1회 새로고침, 4회 호출).
  * - 캐시가 하나도 없을 때는 초기 수집(seed)으로 보고 배치 몫을 넘겨 쓰되 방문자 몫은 남긴다.
  * - 분당 한도는 넘기지 않도록 기다리며 보내고, 429·예산 소진이면 재시도 없이 멈춘다(다음 실행에서 이어서 수집).
  */
@@ -361,7 +416,7 @@ export async function runPrefetchBatch(opts: { bucket?: Bucket; force?: boolean;
         const cur = await prisma.categoryCache.findUnique({ where: { categoryKey: t.key }, select: { fetchedAt: true } });
         if (cur && Date.now() - cur.fetchedAt.getTime() < DAY) continue;
       }
-      await room(3);
+      await room(4);
       const rows = await fetchCategoryCache(t.key, bucket);
       fetched += 1;
       log.push(rows > 0 ? `수집 완료: ${t.nameKo} (${t.key}) · 순위 ${rows}곳` : `수집했지만 순위가 비어 있음: ${t.nameKo} (${t.key})`);
@@ -371,6 +426,15 @@ export async function runPrefetchBatch(opts: { bucket?: Bucket; force?: boolean;
       await sleep(pause * 3);
     }
     if (due.length === 0) log.push("새로고침할 카테고리가 없습니다.");
+    // 1위 가게 정보가 비어 있는 캐시(이 기능 이전에 수집됐거나 지난번에 받지 못한 것)는 1건씩 채운다.
+    const noLeader = await prisma.categoryCache.findMany({ where: leaderMissing, select: { categoryKey: true }, orderBy: { fetchedAt: "desc" } });
+    let leaders = 0;
+    for (const c of noLeader) {
+      if (!canSpend(await getBudget(), bucket, 1)) break;
+      await room(1);
+      if (await fetchLeader(c.categoryKey, bucket, true)) { leaders += 1; await sleep(pause); }
+    }
+    if (leaders > 0) log.push(`1위 가게 정보 보충: ${leaders}개 업종`);
   } catch (e) {
     ok = false;
     if (e instanceof GenRankUnavailable)

@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useActionState, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRight, ChevronDown, Store } from "lucide-react";
 import { startDiagnosis, type FormState } from "@/app/actions";
 import type { CategoryOption } from "@/lib/category-key";
 import { CategoryPicker } from "./CategoryPicker";
-import { keepValues } from "./keepValues";
+import { CheckingOverlay } from "./CheckingOverlay";
 import { Podium } from "./Podium";
 import { SourceNote } from "./SourceNote";
 import { StickyCta } from "./StickyCta";
@@ -40,6 +41,26 @@ export function DiagnosisForm({
   const [sido, setSido] = useState("");
   const [sigungu, setSigungu] = useState("");
   const previewRef = useRef<HTMLElement>(null);
+  const router = useRouter();
+  // 제출하면 "확인 중" 화면을 띄우고, 연출이 끝난 뒤 결과 화면으로 넘어간다. 오류가 오면 바로 닫는다.
+  const [checking, setChecking] = useState(false);
+  const [sentState, setSentState] = useState<FormState | null>(null);
+  const answered = checking && state !== sentState;
+  const failed = answered && !state.redirectTo;
+  const showOverlay = checking && !failed;
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    // 서버가 오류를 돌려줘도 입력값이 지워지지 않게 직접 넘긴다(keepValues 와 같은 방식).
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    fd.set("anim", "1");
+    setSentState(state);
+    setChecking(true);
+    startTransition(() => action(fd));
+  };
+  const goResult = useCallback(() => {
+    if (state.redirectTo) router.push(state.redirectTo);
+  }, [router, state.redirectTo]);
 
   const sidos = useMemo(() => regions.filter((r) => r.level === "sido"), [regions]);
   const sigungus = useMemo(() => regions.filter((r) => r.level === "sigungu" && r.parentId === sido), [regions, sido]);
@@ -52,7 +73,7 @@ export function DiagnosisForm({
 
   return (
     <div>
-      <form id="check-form" action={action} onSubmit={keepValues(action)} className="card space-y-2.5 p-4 sm:p-5">
+      <form id="check-form" action={action} onSubmit={submit} className="card space-y-2.5 p-4 sm:p-5">
         <div className="relative">
           <Store size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sub" aria-hidden />
           <input
@@ -106,12 +127,15 @@ export function DiagnosisForm({
           </label>
         </div>
         <input type="hidden" name="token" value={token} />
-        {state.error && (
+        {state.error && !showOverlay && (
           <p role="alert" className="note-warn">
             {state.error}
           </p>
         )}
       </form>
+      {showOverlay && (
+        <CheckingOverlay categoryName={category?.name} result={answered ? { found: state.found } : null} onDone={goResult} />
+      )}
 
       {category && (
         <section ref={previewRef} className="mt-6 scroll-mt-4" aria-live="polite">
@@ -135,9 +159,9 @@ export function DiagnosisForm({
       )}
 
       <StickyCta>
-        <button type="submit" form="check-form" className="btn btn-primary w-full" disabled={pending}>
-          {pending ? "확인하는 중…" : "무료로 확인하기"}
-          {!pending && <ArrowRight size={20} aria-hidden />}
+        <button type="submit" form="check-form" className="btn btn-primary w-full" disabled={pending || showOverlay}>
+          {pending || showOverlay ? "확인하는 중…" : "무료로 확인하기"}
+          {!(pending || showOverlay) && <ArrowRight size={20} aria-hidden />}
         </button>
       </StickyCta>
     </div>

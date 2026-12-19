@@ -133,7 +133,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
           </div>
         </div>
         <p className="mt-1 text-sm text-sub">
-          자동 수집: 서버가 시작할 때와 이후 6시간마다 확인해, 아래 업종 중 자료가 없거나 6일 넘은 것만 순위·질문·참고 사이트 자료를 수집합니다(업종마다 주 1회, 3회 호출).
+          자동 수집: 서버가 시작할 때와 이후 6시간마다 확인해, 아래 업종 중 자료가 없거나 6일 넘은 것만 순위·질문·참고 사이트 자료와 1위 가게 정보를 수집합니다(업종마다 주 1회, 4회 호출).
           화면은 항상 이 캐시에서 읽습니다.
           {state.get("categories_synced_at") ? ` 목록 동기화: ${fmtDate(new Date(String(state.get("categories_synced_at"))))}` : " 아직 카테고리 목록을 동기화하지 않았습니다."}
         </p>
@@ -187,7 +187,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
                         <form action={adminFetchCategory}>
                           <input type="hidden" name="key" value={t.key} />
                           <input type="hidden" name="back" value="/admin/operations" />
-                          <button type="submit" className="btn btn-ghost btn-sm">새로고침 (3회 호출)</button>
+                          <button type="submit" className="btn btn-ghost btn-sm">새로고침 (최대 4회 호출)</button>
                         </form>
                         <form action={togglePrefetch}>
                           <input type="hidden" name="key" value={t.key} />

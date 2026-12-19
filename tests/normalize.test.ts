@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeCitations, normalizeQuestions, normalizeRankings, pickEntity } from "../src/lib/genrank/normalize";
+import { cleanWebsite, normalizeCitations, normalizeOverview, normalizeQuestions, normalizeRankings, pickEntity } from "../src/lib/genrank/normalize";
 import { outOfTen } from "../src/lib/plain";
 
 const cat = (key: string) => ({ key, name_ko: key });
@@ -60,4 +60,28 @@ test("쉬운 말 변환: 10번 중 ○번", () => {
   assert.equal(outOfTen(0, 100), "10번 중 0번");
   assert.equal(outOfTen(5, 0), "10번 중 0번");
   assert.equal(outOfTen(120, 100), "10번 중 10번");
+});
+
+test("순위 응답의 total(순위가 매겨진 가게 수)을 읽는다", () => {
+  assert.equal(normalizeRankings({ week_start: "2026-12-13", total: 87, rankings: [{ name: "첫째", rank: 1 }] }).total, 87);
+  assert.equal(normalizeRankings({ week_start: "2026-12-13", rankings: [] }).total, null);
+});
+
+test("업체 개요: 홈페이지 주소와 참고 사이트 수는 응답에 있을 때만 읽는다", () => {
+  const base = { entity: { id: "e1", name: "가게", score_summary: { trials_4w: 96, mentions_4w: 24 } } };
+  const full = normalizeOverview({ ...base, entity: { ...base.entity, website: "https://shop.example.test" }, sources: [{ domain: "a.test" }, { domain: "b.test" }], partial: [] }, "k", new Set(["k"]))!;
+  assert.equal(full.website, "https://shop.example.test");
+  assert.equal(full.sourceCount, 2);
+  // 주소가 비어 있으면 "없다"가 아니라 "모른다"(null)
+  assert.equal(normalizeOverview({ ...base, entity: { ...base.entity, website: null }, sources: [] }, "k", new Set(["k"]))!.website, null);
+  assert.equal(normalizeOverview({ ...base, sources: [] }, "k", new Set(["k"]))!.sourceCount, 0);
+  // 이번 응답에서 읽지 못한 부분(partial)과 아예 없는 필드는 0 이 아니라 null
+  assert.equal(normalizeOverview({ ...base, sources: [], partial: ["sources"] }, "k", new Set(["k"]))!.sourceCount, null);
+  assert.equal(normalizeOverview(base, "k", new Set(["k"]))!.sourceCount, null);
+});
+
+test("홈페이지 주소: 주소처럼 생긴 값만 인정한다", () => {
+  assert.equal(cleanWebsite("https://www.shop.example.test/main"), "https://www.shop.example.test/main");
+  assert.equal(cleanWebsite(" shop.example.test "), "shop.example.test");
+  for (const v of ["", "  ", "없음", "http://", "가게 홈페이지", null, undefined]) assert.equal(cleanWebsite(v), null);
 });

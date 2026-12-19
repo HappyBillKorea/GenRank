@@ -27,14 +27,17 @@ export type Leader = { name: string };
 // ── GET /categories/{key}/rankings ──
 const RankingsResponse = z.object({
   week_start: str,
+  total: num,
   rankings: z.array(z.object({ id: str, slug: str, name: z.string(), rank: z.number(), score: num, previous_rank: num })),
 });
 export type RankingRow = { id: string | null; name: string; rank: number; previousRank: number | null };
-export function normalizeRankings(raw: unknown): { weekStart: string | null; rows: RankingRow[] } {
+/** total: 이 업종에서 순위가 매겨진 가게 수(응답의 total). rows 는 그중 받아 온 상위 목록. */
+export function normalizeRankings(raw: unknown): { weekStart: string | null; total: number | null; rows: RankingRow[] } {
   const p = RankingsResponse.safeParse(raw);
-  if (!p.success) return { weekStart: null, rows: [] };
+  if (!p.success) return { weekStart: null, total: null, rows: [] };
   return {
     weekStart: p.data.week_start ?? null,
+    total: p.data.total ?? null,
     rows: p.data.rankings
       .map((r) => ({ id: r.id ?? null, name: r.name, rank: r.rank, previousRank: r.previous_rank ?? null }))
       .sort((a, b) => a.rank - b.rank),
@@ -119,6 +122,7 @@ export const EntitySearchResponse = z.object({
       slug: str,
       name: z.string(),
       aliases: z.array(z.string()).nullish(),
+      website: str,
       region_id: str,
       categories: z.array(CatRef).nullish(),
       score_summary: ScoreSummary.nullish(),
@@ -149,9 +153,10 @@ export function pickEntity(raw: unknown, name: string, categoryKeys: Set<string>
 
 // ── GET /entities/{id}/overview ──
 const OverviewResponse = z.object({
-  entity: z.object({ id: z.string(), name: z.string(), score_summary: ScoreSummary.nullish(), region: z.object({ name_ko: str }).nullish() }),
+  entity: z.object({ id: z.string(), name: z.string(), website: str, score_summary: ScoreSummary.nullish(), region: z.object({ name_ko: str }).nullish() }),
   categories: z.array(z.object({ key: z.string(), name_ko: str, rank: num, total: num, mentions_4w: num, questions: num })).nullish(),
   questions: z.array(z.object({ text: z.string(), status: str })).nullish(),
+  sources: z.array(z.object({ domain: z.string(), type: str, answers: num })).nullish(),
   regions: z.array(z.object({ region_id: str, region_slug: str, category_key: str, rank: num, week_start: str })).nullish(),
   partial: z.array(z.string()).nullish(),
 });
@@ -165,7 +170,16 @@ export type OverviewSummary = {
   /** overview 에서 확인된 지역 순위만 */
   regionRanks: { regionId: string | null; regionSlug: string | null; categoryKey: string | null; rank: number; weekStart: string | null }[];
   mentionedQuestions: string[];
+  /** 공개 정보에 적힌 홈페이지 주소. 적혀 있지 않으면 null (홈페이지가 없다는 뜻은 아니다) */
+  website: string | null;
+  /** 이 가게를 답한 AI 답변이 참고한 사이트 수. 이번 응답에서 읽지 못했으면(partial) null */
+  sourceCount: number | null;
 };
+/** 주소처럼 생긴 값(공백 없이 점이 들어간 문자열)만 홈페이지로 인정한다. */
+export function cleanWebsite(v: string | null | undefined): string | null {
+  const s = (v ?? "").trim();
+  return /^(https?:\/\/)?[^\s./]+(\.[^\s./]+)+(\/\S*)?$/i.test(s) ? s : null;
+}
 export function normalizeOverview(raw: unknown, categoryKey: string, categoryKeys: Set<string>): OverviewSummary | null {
   const p = OverviewResponse.safeParse(raw);
   if (!p.success) return null;
@@ -182,5 +196,7 @@ export function normalizeOverview(raw: unknown, categoryKey: string, categoryKey
       .filter((r) => typeof r.rank === "number" && (!r.category_key || categoryKeys.has(r.category_key)))
       .map((r) => ({ regionId: r.region_id ?? null, regionSlug: r.region_slug ?? null, categoryKey: r.category_key ?? null, rank: r.rank as number, weekStart: r.week_start ?? null })),
     mentionedQuestions: (p.data.questions ?? []).filter((q) => (q.status ?? "active") === "active").map((q) => q.text).slice(0, 5),
+    website: cleanWebsite(p.data.entity.website),
+    sourceCount: !p.data.sources || (p.data.partial ?? []).includes("sources") ? null : p.data.sources.length,
   };
 }
