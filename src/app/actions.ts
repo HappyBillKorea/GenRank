@@ -5,11 +5,16 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { checkBot, consumeIpLimit } from "@/lib/ratelimit";
+import { getCategoryView } from "@/lib/categories";
 import { createDiagnosis, runDetail } from "@/lib/diagnosis";
 import { createBusiness } from "@/lib/drafts";
 import { ContactSchema, SelfDraftSchema } from "@/lib/draft-schema";
 
-export type FormState = { error?: string; ok?: boolean; slug?: string; deferred?: boolean; redirectTo?: string };
+export type FormState = {
+  error?: string; ok?: boolean; slug?: string; deferred?: boolean; redirectTo?: string;
+  /** 확인 중 화면의 카운트업에 쓰는 값: 이 업종에서 AI 답변에 이름이 나온 가게 수(저장된 순위 자료 기준). 자료가 없으면 비운다. */
+  found?: number;
+};
 
 const firstError = (e: z.ZodError) => e.issues[0]?.message ?? "입력값을 확인해 주세요.";
 
@@ -42,7 +47,12 @@ export async function startDiagnosis(_prev: FormState, fd: FormData): Promise<Fo
   }
   const d = await createDiagnosis({ name: parsed.data.name, categoryKey: parsed.data.categoryKey, region, regionId });
   if (!d) return { error: "선택한 업종을 찾을 수 없습니다. 업종을 다시 선택해 주세요." };
-  redirect(`/diagnosis/${d.id}`);
+  // 화면에서 "확인 중" 연출을 보여 주는 경우(anim=1)에는 연출이 끝난 뒤 브라우저가 이동한다.
+  // 스크립트 없이 폼이 그대로 제출된 경우에는 서버가 바로 결과 화면으로 보낸다.
+  if (fd.get("anim") !== "1") redirect(`/diagnosis/${d.id}`);
+  const view = await getCategoryView(d.categoryKey);
+  const found = view?.source === "cache" ? (view.total ?? view.rankings.length) : undefined;
+  return { redirectTo: `/diagnosis/${d.id}`, found };
 }
 
 // ── A2: 2단계 상세 (연락처 입력 후에만 업체 검색) ──

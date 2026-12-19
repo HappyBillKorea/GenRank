@@ -98,6 +98,9 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await prisma.apiCallLog.deleteMany({ where: { purpose: "user:e2e-fill" } });
   await prisma.entitySearchCache.deleteMany({});
   await prisma.extractedPage.deleteMany({ where: { url: { startsWith: MOCK } } });
+  // 가게별 순위 기록은 비우고, "모의살롱"의 지난주 기록(4위)만 넣어 둔다 → 이번 주 2위와 비교해 "2계단 올랐어요"
+  await prisma.shopRank.deleteMany({});
+  await prisma.shopRank.create({ data: { nameKey: "모의살롱", name: "모의살롱", categoryKey: "services-beauty-hair", weekStart: "2026-12-06", rank: 4, coverage: 5 } });
   await mockMode("ok");
   const cacheOf = async (nameKo) => {
     const c = await prisma.category.findFirst({ where: { nameKo } });
@@ -140,8 +143,24 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await design(page, "랜딩");
   check("[A1] 가격 블록: 총액·월 환산·VAT 안내", await page.evaluate(() => /300,000원/.test(document.body.innerText) && /12,500원/.test(document.body.innerText) && /VAT 별도, 도메인 구입비 별도/.test(document.body.innerText)));
   await sleep(1000);
+  const clickedAt = Date.now();
   await page.click('button:has-text("무료로 확인하기")');
+  // 확인 중 연출: 말풍선 10개가 차오르고, 찾은 가게 수가 올라간다(스피너만 보여주지 않는다)
+  await page.waitForSelector("text=AI 답변 10개 확인 중");
+  const loading = [];
+  while (!/\/diagnosis\//.test(page.url()) && Date.now() - clickedAt < 15000) {
+    const t = await page.locator('[role="status"]').first().innerText().catch(() => "");
+    if (t && t !== loading[loading.length - 1]) loading.push(t);
+    await sleep(120);
+  }
   await page.waitForURL(/\/diagnosis\//, { timeout: 30000 });
+  const took = Date.now() - clickedAt;
+  const steps = loading.map((t) => Number(/(\d+)\s*\/\s*10/.exec(t)?.[1] ?? -1));
+  const counts = loading.map((t) => Number(/가게 이름 (\d+)곳 발견/.exec(t)?.[1] ?? -1)).filter((n) => n >= 0);
+  check("[확인 중] 'AI 답변 10개 확인 중' 말풍선이 1→10으로 차오른다", steps.some((n) => n > 0 && n < 10) && steps.includes(10) && steps.every((n, i) => i === 0 || n >= steps[i - 1]), steps.join(","));
+  check("[확인 중] 찾은 가게 수가 올라가 실제 순위 자료의 가게 수(5곳)에서 멈춘다", counts.length > 1 && counts[counts.length - 1] === 5 && counts.every((n, i) => i === 0 || n >= counts[i - 1]), counts.join(","));
+  check("[확인 중] 가게 수에 출처 표기", loading.some((t) => /출처: GenRank\.com/.test(t)));
+  check("[확인 중] 2~3초 안에 끝난다 (실제 처리 시간과 무관)", took >= 2000 && took <= 4500, `${took}ms`);
   const diag1 = page.url();
   check("[완료기준] 1단계 확인: GenRank API 호출 0건", (await calls()) - before === 0, `호출 ${(await calls()) - before}건`);
 
@@ -165,6 +184,94 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await design(page, "결과 화면");
   await shot(page, "04-result-full", true);
 
+  // ════ 재미 요소 (모두 저장된 자료로만 그린다: GenRank 호출 0건) ════
+  const funBefore = await calls();
+  // 1) 가게 칭호: 순위 목록에 없는 가게 → "아직 발견 전인 가게" (화면 맨 위, 응원 문구)
+  const hero = await page.evaluate(() => {
+    const el = document.querySelector('[aria-label="가게 칭호"]');
+    return el ? { text: el.innerText, top: el.getBoundingClientRect().top + window.scrollY, h1: document.querySelector("h1").getBoundingClientRect().top + window.scrollY, tier: el.querySelector("[data-title-tier]")?.dataset.titleTier, size: parseFloat(getComputedStyle(el.querySelector("[data-title-tier]")).fontSize) } : null;
+  });
+  check("[칭호] 순위권 밖 가게: '아직 발견 전인 가게'를 결과 화면 맨 위에 크게", !!hero && hero.tier === "undiscovered" && /아직 발견 전인 가게/.test(hero.text) && hero.top < hero.h1 && hero.size >= 24, hero ? hero.text.replace(/\n+/g, " | ") : "칭호 없음");
+  check("[칭호] 근거(상위 5곳에 이름 없음)를 함께 적고, 놀리는 말 없이 응원", !!hero && /상위 5곳에 아직 이름이 없어요/.test(hero.text) && /알려 나가면 돼요/.test(hero.text) && !/꼴찌|실패|망/.test(hero.text));
+  check("[순위 변동] 지난 기록이 없으면 영역을 숨긴다", (await page.locator("[data-rank-change]").count()) === 0);
+
+  // 3) AI 답변 체험: 버튼 → 질문·답변이 한 글자씩. 실제 순위의 가게 이름만, 내 가게는 없는 그대로
+  await page.click('button:has-text("AI에게 직접 물어보기")');
+  await page.waitForSelector('[data-ask-ai="typing"]');
+  const typed = [];
+  for (let i = 0; i < 80 && !(await page.locator('[data-ask-ai="done"]').count()); i++) {
+    typed.push((await page.locator("[data-ask-ai] p[aria-label] >> nth=-1").innerText().catch(() => "")).length);
+    await sleep(100);
+  }
+  await page.waitForSelector('[data-ask-ai="done"]', { timeout: 20000 });
+  const ask = await page.locator("[data-ask-ai]").innerText();
+  const answer = await page.locator("[data-ask-ai] p[aria-label] >> nth=1").getAttribute("aria-label");
+  check("[AI 답변 체험] 한 글자씩 타이핑되듯 나타난다", new Set(typed).size >= 8, `표시 글자 수 변화 ${new Set(typed).size}단계`);
+  check("[AI 답변 체험] 질문은 '[업종] 추천해줘'", (await page.locator("[data-ask-ai] p[aria-label] >> nth=0").getAttribute("aria-label")) === "미용실 추천해줘");
+  check("[AI 답변 체험] 답변은 실제 순위의 상위 가게 이름으로 구성", [...TOP3, "샘플헤어", "예시미용실"].every((n) => answer.includes(n)), answer);
+  check("[AI 답변 체험] 내 가게가 순위에 없으면 답변에 넣지 않고, 없다고 그대로 알린다", !answer.includes("별빛미용실") && (await page.locator('[data-ask-ai-result="out"]').count()) === 1 && /‘별빛미용실’ 이름은 아직 없어요/.test(ask));
+  check("[AI 답변 체험] 'AI 답변 예시' 표기 + 전국 기준·출처·기준 주차", /AI 답변 예시/.test(ask) && /^전국 기준으로/.test(answer) && /출처: GenRank\.com · 기준 주차 2026-12-13 주/.test(ask) && !/지역 순위/.test(ask));
+  await page.locator("[data-ask-ai]").scrollIntoViewIfNeeded();
+  await shot(page, "04b-ask-ai");
+
+  // 2) 대결 카드: 내 가게 칸은 아직 조회 전이라 전부 "확인 안 됨", 1위 가게 칸은 저장된 자료
+  const marks = () => page.locator("section[aria-labelledby=s5] [data-mark]").evaluateAll((els) => els.map((e) => e.dataset.mark).join(","));
+  const duel1 = await page.locator("section[aria-labelledby=s5]").innerText();
+  check("[대결 카드] 사장님 가게 vs 1위 가게, 세 항목(홈페이지·온라인 정보량·AI 답변 등장 횟수)", /별빛미용실/.test(duel1) && /가상헤어 본점/.test(duel1) && ["홈페이지", "온라인 정보량", "AI 답변 등장 횟수"].every((t) => duel1.includes(t)));
+  check("[대결 카드] 자료가 없는 칸은 지어내지 않고 '확인 안 됨'", (await marks()) === "unknown,yes,unknown,yes,unknown,yes" && (duel1.match(/확인 안 됨/g) || []).length >= 3, await marks());
+  check("[대결 카드] 1위 가게 칸은 저장된 자료 + 출처 표기", /AI가 참고한 사이트 4곳/.test(duel1) && /10번 중 7번/.test(duel1) && /출처: GenRank\.com/.test(duel1));
+
+  // 6) 미션 체크리스트: 직접 체크 → 게이지가 차오른다. 1번은 시안 신청으로 연결
+  const mission = async () => ({ n: await page.locator("[data-mission-count]").getAttribute("data-mission-count"), g: await page.locator("[data-mission-gauge]").getAttribute("data-mission-gauge") });
+  const m0 = await mission();
+  await page.click('button[aria-label="가게 정보 채우기 완료 표시"]');
+  const m1 = await mission();
+  await page.click('button[aria-label="후기 모으기 완료 표시"]');
+  const m2 = await mission();
+  check("[미션] 3단계(홈페이지 만들기 → 가게 정보 채우기 → 후기 모으기)", /1\. 홈페이지 만들기[\s\S]*2\. 가게 정보 채우기[\s\S]*3\. 후기 모으기/.test(await page.locator("section[aria-labelledby=s6]").innerText()));
+  check("[미션] 체크할 때마다 진행 게이지가 차오른다", m0.n === "0" && m0.g === "0" && m1.n === "1" && m1.g === "33" && m2.n === "2" && m2.g === "67", `${m0.g}% → ${m1.g}% → ${m2.g}%`);
+  check("[미션] 1번 미션은 기존 시안 신청 화면으로 연결", (await page.locator("[data-mission-link]").getAttribute("href")) === `/draft/new?d=${diag1.split("/").pop()}`);
+  await page.locator("section[aria-labelledby=s6]").scrollIntoViewIfNeeded();
+  await sleep(800);
+  await shot(page, "04c-missions");
+  await page.reload();
+  await page.waitForSelector('[data-mission-count="2"]', { timeout: 10000 }).then(() => check("[미션] 체크 상태가 유지된다 (다시 열어도 2/3)", true), () => check("[미션] 체크 상태가 유지된다 (다시 열어도 2/3)", false));
+  await page.click('button[aria-label="후기 모으기 완료 표시"]');
+  check("[미션] 다시 누르면 체크가 풀린다", (await mission()).n === "1");
+
+  // 7) 공유 카드: 이미지 카드 + 카카오톡·인스타 공유 버튼
+  const shareId = diag1.split("/").pop();
+  const cardRes = await page.request.get(`${BASE}/share/${shareId}/card`);
+  const cardBody = await cardRes.body();
+  check("[공유 카드] 결과를 이미지(PNG 1080×1080)로 만든다", cardRes.status() === 200 && cardRes.headers()["content-type"] === "image/png" && cardBody.readUInt32BE(16) === 1080 && cardBody.readUInt32BE(20) === 1080, `${cardRes.status()} ${cardRes.headers()["content-type"]} ${cardBody.length}B`);
+  await page.locator("section[aria-labelledby=s7]").scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => { const i = document.querySelector("section[aria-labelledby=s7] img"); return i && i.complete && i.naturalWidth === 1080; }, null, { timeout: 15000 }).then(() => check("[공유 카드] 결과 화면에 카드 미리보기", true), () => check("[공유 카드] 결과 화면에 카드 미리보기", false));
+  check("[공유 카드] 카카오톡·인스타 공유 버튼 (주 버튼은 여전히 하나)", (await page.locator('[data-share="kakao"]').count()) === 1 && (await page.locator('[data-share="instagram"]').count()) === 1 && (await page.locator(".btn-primary").count()) === 1);
+  await sleep(500);
+  await shot(page, "04d-share");
+  await page.click('[data-share="kakao"]');
+  await page.waitForSelector("section[aria-labelledby=s7] [role=status]");
+  check("[공유 카드] 공유 창이 없는 브라우저에서는 공유 링크를 복사한다", (await page.evaluate(() => navigator.clipboard.readText())) === `${BASE}/share/${shareId}`, await page.locator("section[aria-labelledby=s7] [role=status]").innerText());
+  const dl = page.waitForEvent("download", { timeout: 15000 }).catch(() => null);
+  await page.click('[data-share="instagram"]');
+  const file = await dl;
+  check("[공유 카드] 이미지 공유가 안 되는 브라우저에서는 이미지를 저장한다", !!file && /\.png$/.test(file.suggestedFilename()), file ? file.suggestedFilename() : "다운로드 없음");
+  check("[재미 요소] 칭호·AI 답변 예시·대결 카드·미션·공유 카드 모두 GenRank 호출 0건", (await calls()) === funBefore, `호출 ${(await calls()) - funBefore}건`);
+
+  // 공유 링크를 받은 사람이 보는 화면
+  await page.goto(`${BASE}/share/${shareId}`);
+  await page.waitForLoadState("networkidle");
+  const og = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const shareText = await page.evaluate(() => document.body.innerText);
+  check("[공유 페이지] 카드 + 출처·기준 주차 + '내 가게도 무료로 확인하기'", /별빛미용실/.test(shareText) && /아직 발견 전인 가게/.test(shareText) && /출처: GenRank\.com · 기준 주차 2026-12-13 주 · 전국 기준 순위/.test(shareText) && (await page.locator('a.btn-primary:has-text("내 가게도 무료로 확인하기")').count()) === 1);
+  check("[공유 페이지] 링크 미리보기 이미지(전체 주소, 1200×630)", og === `${BASE}/share/${shareId}/card?wide=1` && (await page.request.get(og)).status() === 200, og);
+  check("[공유 페이지] 검색에 노출하지 않음 + 연락처 등 개인정보 없음", /noindex/.test(await page.locator('meta[name="robots"]').getAttribute("content")) && !/010-|@/.test(shareText));
+  await design(page, "공유 페이지");
+  await shot(page, "04e-share-page", true);
+  check("[공유 카드] 없는 결과는 404", (await page.request.get(`${BASE}/share/nope/card`)).status() === 404 && (await page.request.get(`${BASE}/share/nope`)).status() === 404);
+  await page.goto(diag1);
+  await page.waitForSelector("text=AI가 추천하는 가게들");
+
   // 동의 없이는 접수되지 않는다 (브라우저 검증을 우회해도 서버가 거절)
   before = await calls();
   const leads0 = await prisma.lead.count();
@@ -182,14 +289,28 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await shot(page, "05-result-absent", true);
 
   // 순위가 있는 가게: 검색 + 개요 2건, 같은 가게 재조회는 캐시(0건)
+  before = await calls();
   await startCheck(page, "모의살롱");
   await page.waitForURL(/\/diagnosis\//);
+  await page.waitForSelector('[aria-label="가게 칭호"]');
+  const hero2 = await page.locator('[aria-label="가게 칭호"]').innerText();
+  check("[칭호] 1~3위 가게: 'AI 단골 가게' (실제 순위 2위에 근거, 호출 0건)", /AI 단골 가게/.test(hero2) && /미용실 전국 2위/.test(hero2) && (await calls()) === before, hero2.replace(/\n+/g, " | "));
+  check("[순위 변동] 지난주 기록(4위)과 비교: '지난주보다 2계단 올랐어요'", (await page.locator('[data-rank-change="up"]').innerText().catch(() => "")) === "지난주보다 2계단 올랐어요", await page.locator("[data-rank-change]").innerText().catch(() => "없음"));
+  check("[순위 변동] 가게 이름+업종 기준으로 이번 주 기록 저장", (await prisma.shopRank.count({ where: { nameKey: "모의살롱", categoryKey: "services-beauty-hair", weekStart: "2026-12-13", rank: 2 } })) === 1);
+  check("[A2] 순위 목록에 있는 가게는 조회 전에도 그 순위를 보여준다", /전국 2위/.test(await page.locator("section[aria-labelledby=s4]").innerText()));
+  await page.click('button:has-text("AI에게 직접 물어보기")');
+  await page.waitForSelector('[data-ask-ai-result="in"]', { timeout: 20000 }).then(() => check("[AI 답변 체험] 순위에 있는 가게는 답변에 이름이 들어 있다", true), () => check("[AI 답변 체험] 순위에 있는 가게는 답변에 이름이 들어 있다", false));
+  await shot(page, "06a-result-listed-top");
   before = await calls();
   await requestDetail(page, "owner@example.com");
-  await page.waitForSelector("text=전국 2위", { timeout: 30000 });
+  await page.waitForSelector("text=AI 답변 10번 중", { timeout: 30000 });
   const found = await page.locator("section[aria-labelledby=s4]").innerText();
   check("[A2] 순위가 있는 가게: 전국 순위 + 'AI 답변 10번 중 ○번 등장'", /전국 2위/.test(found) && /AI 답변 10번 중 \d+번 등장/.test(found) && (await calls()) - before === 2, found.replace(/\n+/g, " | ").slice(0, 120));
   check("[A2] 지역 순위는 업체 조회로 확인된 경우에만 표시", /지역 순위/.test(found));
+  check("[확인 중] 조회 결과: AI 답변 10개 중 이름이 나온 만큼 점이 채워진다 (실제 값 3)", (await page.locator('[data-answer-dots="3"]').count()) === 1);
+  const duel2 = await page.locator("section[aria-labelledby=s5]").innerText();
+  check("[대결 카드] 조회 뒤에는 내 가게 칸이 채워진다 (체크/엑스, 모르는 칸은 '확인 안 됨')", (await page.locator("section[aria-labelledby=s5] [data-mark]").evaluateAll((els) => els.map((e) => e.dataset.mark).join(","))) === "unknown,yes,no,yes,yes,yes" && /10번 중 3번/.test(duel2) && /확인 안 됨/.test(duel2), duel2.replace(/\n+/g, " | ").slice(0, 160));
+  await sleep(1300);
   await shot(page, "06-result-found", true);
   await design(page, "결과 화면(순위 있음)");
 
@@ -197,7 +318,7 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await page.waitForURL(/\/diagnosis\//);
   before = await calls();
   await requestDetail(page, "010-3333-4444");
-  await page.waitForSelector("text=전국 2위", { timeout: 30000 });
+  await page.waitForSelector("text=AI 답변 10번 중", { timeout: 30000 });
   check("[완료기준] 같은 가게 재조회는 캐시 사용 (API 0건)", (await calls()) - before === 0, `호출 ${(await calls()) - before}건`);
 
   // ════ 예산 소진 ════
@@ -234,6 +355,15 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   await sleep(1700);
   await page.click('button:has-text("무료로 확인하기")');
   await page.waitForSelector("text=횟수(5회)", { timeout: 15000 }).then(() => check("[남용 방지] IP 당 하루 5회 초과 시 안내", true), () => check("[남용 방지] IP 당 하루 5회 초과 시 안내", false));
+  check("[확인 중] 확인할 수 없을 때는 연출을 닫고 안내를 보여준다", (await page.locator("text=AI 답변 10개 확인 중").count()) === 0 && (await page.inputValue('input[name="name"]')) === "여섯번째가게");
+  await prisma.rateLimitLog.deleteMany({});
+
+  // 4~10위 가게의 칭호
+  await startCheck(page, "샘플헤어");
+  await page.waitForURL(/\/diagnosis\//);
+  await page.waitForSelector('[aria-label="가게 칭호"]');
+  const hero3 = await page.locator('[aria-label="가게 칭호"]').innerText();
+  check("[칭호] 4~10위 가게: 'AI가 알아보는 가게'", /AI가 알아보는 가게/.test(hero3) && /미용실 전국 4위/.test(hero3), hero3.replace(/\n+/g, " | "));
   await prisma.rateLimitLog.deleteMany({});
 
   // ════ A3. 시안 만들기 (링크 → 문구 생성 → 수정 → 시안) ════
@@ -363,11 +493,11 @@ async function requestDetail(page, contact, { consent = true, open = "내 가게
   check("[B1] 영업 대상 등록 → 상세", (await prisma.prospect.count({ where: { name: pname, status: "candidate" } })) === 1);
   check("[B2] 캐시 없는 업종도 상위 3곳(카테고리 목록의 leaders) 표시", (await ap.evaluate(() => document.body.innerText)).includes("가상플라워"));
 
-  // 캐시 없는 업종은 선택 시 1회 조회(3건), 업체 조회는 목록에 없으면 1건
+  // 캐시 없는 업종은 선택 시 1회 조회(순위·질문·참고 사이트 3건 + 1위 가게 정보 1건), 업체 조회는 목록에 없으면 1건
   before = await calls();
   await ap.click('button:has-text("업종 자료 수집")');
   await ap.waitForSelector('p[role="status"]');
-  check("[캐시] 캐시에 없는 업종은 1회 조회 후 캐시에 저장 (3건)", (await calls()) - before === 3 && !!(await cacheOf("꽃집")), `호출 ${(await calls()) - before}건`);
+  check("[캐시] 캐시에 없는 업종은 1회 조회 후 캐시에 저장 (4건)", (await calls()) - before === 4 && !!(await cacheOf("꽃집")), `호출 ${(await calls()) - before}건`);
   before = await calls();
   await ap.click('button:has-text("업체 조회")');
   await ap.waitForSelector("text=아직 AI 답변에 없어요", { timeout: 30000 });

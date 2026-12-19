@@ -61,10 +61,29 @@ model CategoryCache {
   rankings    Json
   questions   Json
   citations   Json
+  // 그 주 1위 가게의 공개 정보: { id, overview }(GET /entities/{id}/overview 원본). 아직 받지 않았으면 null, 받을 수 없으면 { id, none: true }
+  leader      Json?
   weekStart   String?  @map("week_start")
   fetchedAt   DateTime @default(now()) @map("fetched_at")
 
   @@map("category_cache")
+}
+
+// 가게 이름+업종별 주간 순위 기록. 같은 가게를 다시 확인했을 때 지난 기록과 비교한다.
+model ShopRank {
+  id          String   @id @default(cuid())
+  nameKey     String   @map("name_key") // 공백을 빼고 소문자로 바꾼 가게 이름
+  name        String
+  categoryKey String   @map("category_key")
+  weekStart   String   @map("week_start")
+  rank        Int?
+  // 순위를 확인한 범위(상위 몇 곳까지 봤는지). null 이면 업체 조회로 전체를 확인한 것
+  coverage    Int?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([nameKey, categoryKey, weekStart])
+  @@map("shop_ranks")
 }
 
 // GenRank 카테고리 목록 (GET /categories 1회 호출로 전체 동기화, 상위 3곳 leaders 포함)

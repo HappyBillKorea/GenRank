@@ -41,6 +41,16 @@ export function DetailRequest({ diagnosisId, token, instant }: { diagnosisId: st
           {state.error}
         </p>
       )}
+      {pending && instant && (
+        <p role="status" className="flex items-center justify-center gap-2 text-[15px] font-bold text-brand">
+          AI 답변 10개 확인 중
+          <span className="typing-dots" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+        </p>
+      )}
       <button type="submit" className="btn btn-secondary w-full" disabled={pending}>
         {pending ? "확인하는 중…" : instant ? "내 가게 순위 확인하기" : "상세 결과지 신청하기"}
       </button>

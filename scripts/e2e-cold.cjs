@@ -60,6 +60,7 @@ async function submitCheck(page, name, pick) {
 (async () => {
   // ── 운영 첫 배포와 같은 상태로: 업종 자료·호출 기록이 하나도 없다 ──
   await prisma.categoryCache.deleteMany({});
+  await prisma.shopRank.deleteMany({});
   await prisma.category.deleteMany({});
   await prisma.region.deleteMany({});
   await prisma.appState.deleteMany({});
@@ -123,6 +124,7 @@ async function submitCheck(page, name, pick) {
   await shot(page, "cold-03-result-pending", true);
   body = await text(page);
   check("[수집 실패] 429 에 재시도하지 않는다 (호출 1건)", (await calls()) - before === 1, `호출 ${(await calls()) - before}건`);
+  check("[수집 실패] 순위 자료가 없으면 칭호·AI 답변 예시·대결 카드·공유 카드를 만들지 않는다", (await page.locator('[aria-label="가게 칭호"]').count()) === 0 && (await page.locator('button:has-text("AI에게 직접 물어보기")').count()) === 0 && (await page.locator("section[aria-labelledby=s5]").count()) === 0 && (await page.locator("[data-share]").count()) === 0 && (await page.request.get(page.url().replace("/diagnosis/", "/share/") + "/card")).status() === 404);
   check("[수집 실패] 결과 화면이 깨지지 않고 '순위 자료를 준비하고 있어요'", /순위 자료를 준비하고 있어요/.test(body));
   check("[수집 실패] '잠시 후 다시 시도해 주세요' 안내", /잠시 후 다시 시도해 주세요/.test(body));
   check("[수집 실패] 고른 업종 이름이 보인다", /미용실/.test(body));
@@ -148,7 +150,8 @@ async function submitCheck(page, name, pick) {
   await submitCheck(page, "달빛가위 미용실", () => page.click('button:text-is("미용실")'));
   body = await text(page);
   const used = (await calls()) - before;
-  check("[1회 수집] 카테고리 확인 1건 + 순위·질문·참고 사이트 3건", used === 4, `호출 ${used}건`);
+  check("[1회 수집] 카테고리 확인 1건 + 순위·질문·참고 사이트 3건 + 1위 가게 정보 1건", used === 5, `호출 ${used}건`);
+  check("[1회 수집] 수집한 자료로 칭호·AI 답변 예시·대결 카드(1위 가게 칸)가 만들어진다", /아직 발견 전인 가게/.test(body) && (await page.locator('button:has-text("AI에게 직접 물어보기")').count()) === 1 && (await page.locator("section[aria-labelledby=s5] [data-mark=yes]").count()) === 3);
   check("[1회 수집] 결과에 상위 3곳 실명", TOP3.every((n) => body.includes(n)));
   check("[1회 수집] 출처·기준 주차·전국 기준 표기", /출처: GenRank\.com · 기준 주차 2026-12-13 주 · 전국 기준 순위/.test(body));
   check("[1회 수집] category_cache 에 저장", (await prisma.categoryCache.count()) === 1);
@@ -212,7 +215,8 @@ async function submitCheck(page, name, pick) {
   }
   check(`[시드] 어느 1분에도 ${PER_MINUTE}건을 넘지 않는다`, worst <= PER_MINUTE, `최대 ${worst}건/분, 전체 ${log.length}건, ${Math.round((Date.now() - t0) / 1000)}초`);
   const seedCalls = log.filter((l) => l.purpose.startsWith("seed:"));
-  check("[시드] 이미 캐시된 미용실은 다시 받지 않는다 (목록 1 + 지역 1 + 7업종×3 = 23건)", seedCalls.length === 23, `seed 호출 ${seedCalls.length}건`);
+  check("[시드] 이미 캐시된 미용실은 다시 받지 않는다 (목록 1 + 지역 1 + 7업종×4 = 30건)", seedCalls.length === 30, `seed 호출 ${seedCalls.length}건`);
+  check("[시드] 8개 모두 1위 가게 정보까지 저장", caches.every((c) => c.leader && c.leader.overview));
   check("[시드] 모든 호출이 기록되고 200 응답", seedCalls.every((l) => l.status === 200));
   before = await calls();
   const again = run();
@@ -245,7 +249,7 @@ async function submitCheck(page, name, pick) {
   let now = await flagged();
   check("[목록 변경] 예전 목록으로 자동 지정한 업종(네일 케어)은 대상에서 빠진다", changed.status === 0 && !now.includes("네일 케어"), now.join(", "));
   check("[목록 변경] 관리자가 고른 업종(꽃집)은 그대로, 새 목록 8개는 다시 지정", now.includes("꽃집") && SEED_CATEGORIES.every((n) => now.includes(n)) && now.length === 9);
-  check("[목록 변경] 새로 필요한 자료만 받는다 (꽃집 3건)", (await calls()) - before === 3, `호출 ${(await calls()) - before}건`);
+  check("[목록 변경] 새로 필요한 자료만 받는다 (꽃집 4건)", (await calls()) - before === 4, `호출 ${(await calls()) - before}건`);
   // 자동 지정 기록을 남기지 않던 이전 버전에서 넘어온 DB
   await prisma.appState.delete({ where: { key: "prefetch_seed" } });
   await prisma.appState.upsert({ where: { key: "prefetch_seeded" }, create: { key: "prefetch_seeded", value: true }, update: { value: true } });

@@ -205,12 +205,18 @@ const server = http.createServer(async (req, res) => {
     const mm = /^ent_(.+)_(\d+)$/.exec(id);
     if (!mm || !brandNames[mm[1]]) return json(res, 404, { error: "no such entity", code: "NOT_FOUND" });
     const key = mm[1], rank = Number(mm[2]);
+    // 1위 가게만 홈페이지·참고 사이트가 알려져 있고, 나머지는 비어 있다("확인 안 됨"·"찾지 못함" 표시 확인용).
+    const first = rank === 1;
+    const summary = first ? { inclusion_rate_4w: 0.71, trials_4w: 96, mentions_4w: 68, questions: 9 } : { inclusion_rate_4w: 0.25, trials_4w: 96, mentions_4w: 24, questions: 6 };
+    const sources = first
+      ? ["place.example-map.test", "blog.example-portal.test", "example-sns.test", `www.example-${rank}.test`].map((domain, i) => ({ domain, type: ["directory", "portal", "social", "other"][i], answers: 20 - i * 4, questions: 6 - i, surfaces: 2 }))
+      : [];
     return json(res, 200, {
       meta,
-      entity: { id, slug: id, name: brandNames[key][rank - 1], type: "business", aliases: [], website: null, region_id: null, parent_entity_id: null, categories: [catRef(key)], description: null, region: null, parent: null, score_summary: { inclusion_rate_4w: 0.25, trials_4w: 96, mentions_4w: 24, questions: 6 } },
-      categories: [{ ...catRef(key), rank, total: brandNames[key].length, score: 100 - (rank - 1) * 12.5, mentions_4w: 24, questions: 6 }],
+      entity: { id, slug: id, name: brandNames[key][rank - 1], type: "business", aliases: [], website: first ? `https://www.example-${key}.test` : null, region_id: null, parent_entity_id: null, categories: [catRef(key)], description: null, region: null, parent: null, score_summary: summary },
+      categories: [{ ...catRef(key), rank, total: brandNames[key].length, score: 100 - (rank - 1) * 12.5, mentions_4w: summary.mentions_4w, questions: summary.questions }],
       questions: [{ slug: `${key}-q1`, text: `${catRef(key).name_ko} 추천`, status: "active", from_week: WEEK, to_week: WEEK, inclusion_rate_4w: 0.4, mean_rank: 2.1, models: [] }],
-      co_mentions: [], sources: [],
+      co_mentions: [], sources,
       regions: key === "services-beauty-hair" ? [{ region_id: "reg_seoul_mapo", region_slug: "seoul-mapo", category_key: key, question_id: "rq1", rank: 2, score: 40, week_start: WEEK }] : [],
       trend: [], runs: [], partial: [],
     });

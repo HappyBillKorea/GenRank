@@ -75,7 +75,7 @@ export default async function ProspectPage({ params, searchParams }: { params: P
                   <input type="hidden" name="key" value={p.categoryKey} />
                   <input type="hidden" name="back" value={back} />
                   <p className="mb-2 text-xs text-sub">이 업종은 아직 주간 캐시(질문·참고 사이트)가 없습니다.</p>
-                  <button type="submit" className="btn btn-ghost btn-sm">업종 자료 수집 (GenRank 3회 호출)</button>
+                  <button type="submit" className="btn btn-ghost btn-sm">업종 자료 수집 (GenRank 최대 4회 호출)</button>
                 </form>
               )}
             </div>

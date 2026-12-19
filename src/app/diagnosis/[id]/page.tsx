@@ -6,15 +6,21 @@ import {
 import { prisma } from "@/lib/db";
 import { getCategoryView } from "@/lib/categories";
 import { isKeywordKey, keywordOf } from "@/lib/category-key";
-import { fillDiagnosisFromCache, getDetailView } from "@/lib/diagnosis";
+import { fillDiagnosisFromCache, getDetailView, getShopStanding } from "@/lib/diagnosis";
+import { composeAnswer, duelCells, TITLE_LABEL, titleTier, type ShopFacts } from "@/lib/fun";
 import { canSpend, getBudget } from "@/lib/genrank/budget";
 import { issueFormToken } from "@/lib/ratelimit";
+import { AskAi } from "@/components/AskAi";
 import { DetailRequest } from "@/components/DetailRequest";
+import { DuelCard } from "@/components/DuelCard";
+import { Missions } from "@/components/Missions";
 import { MyShopStatus, outOfTen } from "@/components/MyShopStatus";
 import { Podium } from "@/components/Podium";
+import { ShareCard } from "@/components/ShareCard";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { SourceNote } from "@/components/SourceNote";
 import { StickyCta } from "@/components/StickyCta";
+import { TitleHero } from "@/components/TitleHero";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "AI 추천 확인 결과", robots: { index: false, follow: false } };
@@ -32,11 +38,12 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
   const d = await fillDiagnosisFromCache(found);
 
   // 저장된 데이터만으로 그린다. 업종에 캐시가 없어도(예산 소진 등) 화면은 깨지지 않는다.
-  const [view, detail, pendingLead, budget] = await Promise.all([
+  const [view, detail, pendingLead, budget, shop] = await Promise.all([
     getCategoryView(d.categoryKey),
     getDetailView(d),
     d.stage === 1 ? prisma.lead.findFirst({ where: { type: "diagnosis_detail", refId: d.id } }) : null,
     d.stage === 1 ? getBudget() : null,
+    getShopStanding(d),
   ]);
   const stored = (d.topCompetitors as { rank: number; name: string }[] | null) ?? [];
   const top3 = stored.length > 0 ? stored : (view?.top3 ?? []);
@@ -48,10 +55,30 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
   const sourceWeek = view?.citations.weekStart ?? weekStart;
   const instant = ready && !!budget && !!process.env.GENRANK_API_KEY && canSpend(budget, "user", 2);
 
+  // ── 재미 요소: 모두 저장된 자료로만 만든다(GenRank·AI 호출 0건). 근거 자료가 없으면 그 영역은 그리지 않는다. ──
+  // 칭호: 확인된 순위로만 붙인다. 업체 조회로 확인한 순위는 그 순위가 매겨진 업종 이름으로 적는다.
+  const standing = ready ? shop.standing : null;
+  const rankCategoryName = (d.stage === 2 && detail?.overview?.categoryRank?.name) || categoryName;
+  // 이 확인과 같은 주차의 순위 자료가 캐시에 남아 있을 때만, 4위 이하와 1위 가게 정보를 함께 쓴다.
+  const sameWeek = view?.source === "cache" && view.weekStart === weekStart ? view : null;
+  // AI 답변 예시: 상위 가게 이름으로 만든 문장. 사장님 가게는 순위에 있을 때만 들어간다.
+  const demo = ready ? composeAnswer({ categoryName, region: d.region, top: sameWeek ? sameWeek.rankings : top3, shopName: d.searchName }) : null;
+  // 대결 카드: 사장님 가게 칸은 업체 조회(자세히 보기) 결과가 있을 때만 채워진다.
+  const leader = sameWeek?.leader && sameWeek.leader.name === top3[0]?.name ? sameWeek.leader : null;
+  const myFacts: ShopFacts | null =
+    d.stage === 2 && detail?.found
+      ? { website: detail.website, sourceCount: detail.overview?.sourceCount ?? null, mentions4w: detail.mentions4w, trials4w: detail.trials4w }
+      : null;
+  const iAmFirst = standing?.rank === 1 && rankCategoryName === categoryName;
+  const showDuel = ready && !!top3[0] && (!!leader || !!myFacts || d.stage === 2);
+  const shareVersion = `${d.stage}-${standing?.rank ?? "x"}`;
+
   return (
     <>
       <SiteHeader />
       <main className="mx-auto w-full max-w-xl space-y-12 px-5 pb-10 pt-3">
+        <div className="space-y-5">
+        {standing && <TitleHero shopName={d.searchName} categoryName={rankCategoryName} standing={standing} change={shop.change} />}
         <section aria-labelledby="s1">
           <p className="eyebrow">
             {categoryName}
@@ -71,7 +98,13 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
               다시 불러오기
             </a>
           )}
+          {demo && (
+            <div className="mt-5">
+              <AskAi demo={demo} shopName={d.searchName} weekStart={weekStart} />
+            </div>
+          )}
         </section>
+        </div>
 
         {ready && (
           <>
@@ -137,12 +170,66 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
             그리고 사장님 가게는
           </h2>
           <div className="mt-4">
-            <MyShopStatus name={d.searchName} categoryName={categoryName} stage={d.stage} detail={detail} deferred={!!pendingLead} dataPending={!ready}>
+            <MyShopStatus name={d.searchName} categoryName={categoryName} stage={d.stage} detail={detail} deferred={!!pendingLead} dataPending={!ready} standing={standing}>
               {d.stage === 1 && !pendingLead ? <DetailRequest diagnosisId={d.id} token={issueFormToken()} instant={instant} /> : null}
             </MyShopStatus>
           </div>
           {ready && <SourceNote weekStart={weekStart} className="mt-3" />}
         </section>
+
+        {showDuel && (
+          <section aria-labelledby="s5">
+            <h2 id="s5" className="text-[22px] font-extrabold leading-snug text-ink">
+              사장님 가게 vs 1위 가게
+            </h2>
+            <div className="mt-4">
+              {iAmFirst ? (
+                <p className="card text-base font-bold text-ink">
+                  지금 {categoryName} 전국 1위가 바로 사장님 가게예요. 겨룰 상대가 없어요.
+                </p>
+              ) : (
+                <DuelCard
+                  mineName={d.searchName}
+                  leaderName={top3[0].name}
+                  mine={duelCells(myFacts, { absent: d.stage === 2 && detail?.found === false && standing?.rank == null })}
+                  leader={duelCells(leader?.facts ?? null)}
+                  weekStart={weekStart}
+                  hint={d.stage === 1 && !pendingLead ? "위의 ‘내 가게 순위 자세히 보기’로 확인하면 사장님 가게 칸이 채워져요." : undefined}
+                />
+              )}
+            </div>
+          </section>
+        )}
+
+        {ready && (
+          <section aria-labelledby="s6">
+            <h2 id="s6" className="text-[22px] font-extrabold leading-snug text-ink">
+              오늘부터 하나씩,
+              <br />
+              미션 3가지
+            </h2>
+            <div className="mt-4">
+              <Missions shopName={d.searchName} categoryKey={d.categoryKey} draftHref={`/draft/new?d=${d.id}`} />
+            </div>
+          </section>
+        )}
+
+        {standing && (
+          <section aria-labelledby="s7">
+            <h2 id="s7" className="text-[22px] font-extrabold leading-snug text-ink">
+              결과를 카드로 공유해 보세요
+            </h2>
+            <div className="mt-4">
+              <ShareCard
+                sharePath={`/share/${d.id}`}
+                imagePath={`/share/${d.id}/card?v=${shareVersion}`}
+                title={`‘${d.searchName}’ · ${TITLE_LABEL[titleTier(standing.rank)]}`}
+                text="AI에게 추천을 물으면, 우리 가게 이름이 나올까요? 무료로 확인해 보세요."
+                fileName="ai-check-card.png"
+              />
+            </div>
+          </section>
+        )}
 
         <section className="rounded-[20px] bg-brand-soft p-5">
           <h2 className="text-xl font-extrabold leading-snug text-brand-dark">AI가 받는 질문에 답하는 홈페이지, 시안부터 받아보세요.</h2>
