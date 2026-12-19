@@ -19,6 +19,9 @@ const SHOTS = process.env.E2E_SHOTS || "";
 const VIEW = { width: 390, height: 844 };
 const TOP3 = ["가상헤어 본점", "모의살롱", "테스트커트"];
 const PER_MINUTE = Number(process.env.GENRANK_PER_MINUTE || 9);
+// 초기 대표 업종(src/config/categories.ts)과, 그 이름이 연결되는 모의 서버의 카테고리 이름
+const SEED_NAMES = ["미용실", "식당", "카페", "영어학원", "수학학원", "치과", "네일샵", "헬스장"];
+const SEED_CATEGORIES = ["미용실", "식당", "카페 및 베이커리", "영어학원", "수학학원", "치과", "네일샵", "헬스장"];
 
 const local = (u) => /^[a-z]+:\/\/([^@/]*@)?(localhost|127\.0\.0\.1)[:/]/.test(u || "");
 if (!local(MOCK) || !local(process.env.DATABASE_URL)) {
@@ -96,7 +99,7 @@ async function submitCheck(page, name, pick) {
   check("[빈 캐시] 주 버튼 높이 56px 이상, 누를 수 있음", first.ctaH >= 56 && !first.ctaDisabled, `${Math.round(first.ctaH)}px`);
   check("[빈 캐시] 가로 넘침 없음", first.overflow <= 0);
   const chips = await page.locator("#check-form button.rounded-full").allInnerTexts();
-  check("[빈 캐시] 대표 업종 7개를 바로 고를 수 있다", ["미용실", "음식점", "카페", "학원", "치과", "네일", "헬스장"].every((c) => chips.includes(c)), chips.join(", "));
+  check("[빈 캐시] 대표 업종 8개를 바로 고를 수 있다", SEED_NAMES.every((c) => chips.includes(c)) && chips.length === SEED_NAMES.length, chips.join(", "));
   check("[빈 캐시] 순위표 자리만 '순위 자료를 준비하고 있어요'", /순위 자료를 준비하고 있어요/.test(body));
   check("[빈 캐시] 랜딩 방문은 GenRank 호출 0건", (await calls()) === 0);
 
@@ -196,8 +199,10 @@ async function submitCheck(page, name, pick) {
   check("[시드] 정상 종료", seed.status === 0, seed.stderr.slice(-300));
   const targets = await prisma.category.findMany({ where: { prefetch: true } });
   const caches = await prisma.categoryCache.findMany({ where: { categoryKey: { in: targets.map((t) => t.key) } } });
-  check("[시드] 대표 업종 7개가 수집 대상", targets.length === 7, targets.map((t) => t.nameKo).join(", "));
-  check("[시드] 7개 모두 순위·질문·참고 사이트 저장", caches.length === 7 && caches.every((c) => c.rankings && c.questions && c.citations && c.weekStart === "2026-12-13"), `캐시 ${caches.length}개`);
+  const targetNames = targets.map((t) => t.nameKo);
+  check("[시드] 대표 업종 8개가 수집 대상", targets.length === 8 && SEED_CATEGORIES.every((n) => targetNames.includes(n)), targetNames.join(", "));
+  check("[시드] 이름이 비슷한 다른 분류(네일 케어·스터디카페·음악학원)에 연결하지 않는다", !["네일 케어", "스터디카페 및 독서실", "음악학원"].some((n) => targetNames.includes(n)));
+  check("[시드] 8개 모두 순위·질문·참고 사이트 저장", caches.length === 8 && caches.every((c) => c.rankings && c.questions && c.citations && c.weekStart === "2026-12-13"), `캐시 ${caches.length}개`);
   const log = await prisma.apiCallLog.findMany({ where: { provider: "genrank" }, orderBy: { createdAt: "asc" } });
   let worst = 0;
   for (let i = 0; i < log.length; i++) {
@@ -207,7 +212,7 @@ async function submitCheck(page, name, pick) {
   }
   check(`[시드] 어느 1분에도 ${PER_MINUTE}건을 넘지 않는다`, worst <= PER_MINUTE, `최대 ${worst}건/분, 전체 ${log.length}건, ${Math.round((Date.now() - t0) / 1000)}초`);
   const seedCalls = log.filter((l) => l.purpose.startsWith("seed:"));
-  check("[시드] 이미 캐시된 미용실은 다시 받지 않는다 (목록 1 + 지역 1 + 6업종×3 = 20건)", seedCalls.length === 20, `seed 호출 ${seedCalls.length}건`);
+  check("[시드] 이미 캐시된 미용실은 다시 받지 않는다 (목록 1 + 지역 1 + 7업종×3 = 23건)", seedCalls.length === 23, `seed 호출 ${seedCalls.length}건`);
   check("[시드] 모든 호출이 기록되고 200 응답", seedCalls.every((l) => l.status === 200));
   before = await calls();
   const again = run();
@@ -220,14 +225,37 @@ async function submitCheck(page, name, pick) {
   await page.goto(BASE + "/");
   await page.waitForLoadState("networkidle");
   const chips2 = await page.locator("#check-form button.rounded-full").allInnerTexts();
-  check("[시드 뒤] 대표 업종 칩 7개", chips2.length === 7, chips2.join(", "));
-  await page.click('button:text-is("카페")');
+  check("[시드 뒤] 대표 업종 칩 8개가 정해 둔 순서대로", chips2.join("|") === SEED_CATEGORIES.join("|"), chips2.join(", "));
+  check("[시드 뒤] 예시 순위표는 첫 번째 대표 업종(미용실)", /“미용실 추천해 줘”/.test(await text(page)));
+  await page.click('button:text-is("카페 및 베이커리")');
   await page.waitForSelector("text=사장님 가게는 몇 위일까요?");
   body = await text(page);
   check("[시드 뒤] 카페를 고르면 상위 3곳 + 출처·기준 주차·전국 기준", ["가상커피", "모의카페", "테스트로스터스"].every((n) => body.includes(n)) && /출처: GenRank\.com · 기준 주차 2026-12-13 주 · 전국 기준 순위/.test(body));
   check("[시드 뒤] 예시 순위표가 실제 자료로 바뀐다", !/순위 자료를 준비하고 있어요/.test(body));
   check("[시드 뒤] 호출 0건", (await calls()) - before === 0);
   await shot(page, "cold-05-after-seed");
+
+  // ════ 10. 대표 업종 목록이 바뀌면: 예전에 자동 지정한 업종은 빼고, 관리자가 고른 업종은 그대로 ════
+  const flagged = async () => (await prisma.category.findMany({ where: { prefetch: true } })).map((t) => t.nameKo);
+  await prisma.category.updateMany({ where: { nameKo: { in: ["네일 케어", "꽃집"] } }, data: { prefetch: true } });
+  await prisma.category.updateMany({ where: { nameKo: { in: SEED_CATEGORIES } }, data: { prefetch: false } });
+  await prisma.appState.update({ where: { key: "prefetch_seed" }, data: { value: { keywords: ["네일"], keys: { 네일: "products-beauty-nails" } } } });
+  before = await calls();
+  const changed = run();
+  let now = await flagged();
+  check("[목록 변경] 예전 목록으로 자동 지정한 업종(네일 케어)은 대상에서 빠진다", changed.status === 0 && !now.includes("네일 케어"), now.join(", "));
+  check("[목록 변경] 관리자가 고른 업종(꽃집)은 그대로, 새 목록 8개는 다시 지정", now.includes("꽃집") && SEED_CATEGORIES.every((n) => now.includes(n)) && now.length === 9);
+  check("[목록 변경] 새로 필요한 자료만 받는다 (꽃집 3건)", (await calls()) - before === 3, `호출 ${(await calls()) - before}건`);
+  // 자동 지정 기록을 남기지 않던 이전 버전에서 넘어온 DB
+  await prisma.appState.delete({ where: { key: "prefetch_seed" } });
+  await prisma.appState.upsert({ where: { key: "prefetch_seeded" }, create: { key: "prefetch_seeded", value: true }, update: { value: true } });
+  await prisma.category.updateMany({ where: { nameKo: { in: ["네일 케어", "음악학원"] } }, data: { prefetch: true } });
+  await prisma.category.updateMany({ where: { nameKo: { in: ["네일샵", "식당"] } }, data: { prefetch: false } });
+  before = await calls();
+  const legacy = run();
+  now = await flagged();
+  check("[이전 버전 DB] 잘못 연결됐던 업종은 빠지고 새 목록 8개만 남는다", legacy.status === 0 && now.length === 8 && SEED_CATEGORIES.every((n) => now.includes(n)), now.join(", "));
+  check("[이전 버전 DB] 이미 받은 자료는 다시 받지 않는다 (호출 0건)", (await calls()) - before === 0, `호출 ${(await calls()) - before}건`);
 
   await browser.close();
   await prisma.rateLimitLog.deleteMany({});

@@ -8,28 +8,39 @@ const PORT = Number(process.env.MOCK_PORT || 4010);
 const WEEK = "2026-12-13";
 const meta = { methodology_version: "7.1", generated_at: new Date().toISOString() };
 
+// 카테고리 이름·구성은 실제 GenRank 목록을 본떴다: "음식점"·"학원"이라는 통합 카테고리는 없고,
+// "네일"·"카페"는 다른 분류(화장품 "네일 케어", "스터디카페 및 독서실")에도 걸린다.
 const cats = [
   ["services", "서비스", 0, null],
-  ["services-beauty", "뷰티", 1, "services"],
+  ["services-beauty", "뷰티 및 미용 서비스", 1, "services"],
   ["services-beauty-hair", "미용실", 2, "services-beauty"],
-  ["services-beauty-nail", "네일숍", 2, "services-beauty"],
+  ["services-beauty-nails", "네일샵", 2, "services-beauty"],
   ["services-health-dental", "치과", 2, "services"],
-  ["services-fitness-gym", "헬스장", 2, "services"],
+  ["services-fitness-gyms", "헬스장", 2, "services"],
   ["services-flower", "꽃집", 2, "services"],
-  ["food", "외식", 0, null],
-  ["food-restaurant", "음식점", 1, "food"],
-  ["food-cafe", "카페", 1, "food"],
-  ["education-academy", "학원", 1, null],
+  ["places-dining", "식당", 1, "services"],
+  ["places-cafes", "카페 및 베이커리", 1, "services"],
+  ["places-study-cafes", "스터디카페 및 독서실", 1, "services"],
+  ["services-education", "교육 서비스", 1, "services"],
+  ["services-education-english", "영어학원", 2, "services-education"],
+  ["services-education-math", "수학학원", 2, "services-education"],
+  ["services-education-music", "음악학원", 2, "services-education"],
+  ["products-beauty", "뷰티 및 퍼스널케어", 0, null],
+  ["products-beauty-nails", "네일 케어", 1, "products-beauty"],
 ];
 const brandNames = {
   "services-beauty-hair": ["가상헤어 본점", "모의살롱", "테스트커트", "샘플헤어", "예시미용실"],
-  "services-beauty-nail": ["가상네일", "모의네일바", "테스트네일"],
+  "services-beauty-nails": ["가상네일", "모의네일바", "테스트네일"],
   "services-health-dental": ["가상치과의원", "모의치과", "테스트치과"],
-  "services-fitness-gym": ["가상짐", "모의피트니스", "테스트헬스"],
+  "services-fitness-gyms": ["가상짐", "모의피트니스", "테스트헬스"],
   "services-flower": ["가상플라워", "모의꽃집", "테스트화원"],
-  "food-restaurant": ["가상식당", "모의한식", "테스트분식"],
-  "food-cafe": ["가상커피", "모의카페", "테스트로스터스"],
-  "education-academy": ["가상학원", "모의수학", "테스트영어"],
+  "places-dining": ["가상식당", "모의한식", "테스트분식"],
+  "places-cafes": ["가상커피", "모의카페", "테스트로스터스"],
+  "places-study-cafes": ["가상스터디카페", "모의독서실", "테스트스터디", "샘플독서실", "예시스터디"],
+  "services-education-english": ["가상영어", "모의어학원", "테스트영어"],
+  "services-education-math": ["가상수학", "모의수학", "테스트수학"],
+  "services-education-music": ["가상피아노", "모의음악", "테스트뮤직", "샘플피아노", "예시음악"],
+  "products-beauty-nails": ["가상매니큐어", "모의네일팁", "테스트젤네일", "샘플네일", "예시네일", "보기네일"],
 };
 const leadersOf = (key) => (brandNames[key] || []).slice(0, 3).map((name, i) => ({ id: `ent_${key}_${i + 1}`, slug: `${key}-${i + 1}`, name, score: 100 - i * 12.5 }));
 const catObj = ([key, name_ko, level, parent_key]) => ({
