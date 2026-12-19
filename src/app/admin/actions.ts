@@ -9,6 +9,8 @@ import { LEAD_STATUS, PROSPECT_STATUS } from "@/config/labels";
 import { checkAdminPassword, createAdminSession, destroyAdminSession, requireAdmin } from "@/lib/auth";
 import { fetchCategoryCache, runPrefetchBatch, seedPrefetchTargets, syncCategoryList, syncRegions } from "@/lib/categories";
 import { prisma } from "@/lib/db";
+import { getDangol, setDangolHidden } from "@/lib/dangol";
+import { statusLabel } from "@/lib/dangol-core";
 import { createDiagnosis, runDetail } from "@/lib/diagnosis";
 import { DraftContentSchema } from "@/lib/draft-schema";
 import { createBusiness, updateBusiness } from "@/lib/drafts";
@@ -235,4 +237,31 @@ export async function adminRunPrefetch() {
     console.log("[prefetch:admin]", log.join(" | "));
   });
   notice("/admin/operations", "수집을 시작했습니다. 업종 하나에 30초쯤 걸리니, 2~3분 뒤 이 화면을 새로고침해 결과를 확인해 주세요.");
+}
+
+// ── 단골집 관리 ──
+/** 단골집 항목 숨김/해제. 숨긴 항목은 피드·랭킹·지도·비교 카드에서 빠진다. */
+export async function setDangolHiddenAction(fd: FormData) {
+  await requireAdmin();
+  const id = s(fd, "id");
+  if (!(await prisma.dangolShop.findUnique({ where: { id }, select: { id: true } }))) return;
+  await setDangolHidden(id, s(fd, "hidden") === "1");
+  revalidatePath("/admin/dangol");
+  const back = s(fd, "back");
+  if (back.startsWith("/admin/dangol")) redirect(back);
+}
+
+/** 단골집을 영업 대상 후보로 옮겨 적는다(가게 이름·업종·동과 조회 횟수 메모만). */
+export async function addDangolProspect(fd: FormData) {
+  await requireAdmin();
+  const v = await getDangol(s(fd, "id"));
+  if (!v) return;
+  const created = await prisma.prospect.create({
+    data: {
+      name: v.name.slice(0, 60), categoryKey: v.categoryKey, region: v.regionName.slice(0, 40), status: "candidate",
+      memo: `단골집 지도에서 ${v.lookups}번 찍힌 가게 (${statusLabel(v)}${v.rank != null ? `, 전국 ${v.rank}위` : ""})`,
+    },
+  });
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/prospects/${created.id}`);
 }

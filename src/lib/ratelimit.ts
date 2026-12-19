@@ -51,6 +51,25 @@ export async function consumeIpLimit(action: Action): Promise<boolean> {
   return true;
 }
 
+// ── 기록을 남기지 않는 횟수 제한 (단골집 조회용) ──
+// 단골집 조회는 누가 조회했는지 저장하지 않는다. 그래서 접속 주소별 횟수도 DB에 적지 않고
+// 서버 메모리에서만 센다(변환된 접속 주소와 횟수뿐, 무엇을 조회했는지는 담지 않는다). 서버가 다시 뜨면 지워진다.
+const memStore = globalThis as { __memLimit?: Map<string, { until: number; n: number }> };
+const mem = (memStore.__memLimit ??= new Map());
+
+/** windowMs 를 주면 그 길이의 시간대마다, 안 주면 하루(KST)마다 max 번까지 허용한다. */
+export async function consumeMemoryLimit(action: string, max: number, windowMs?: number): Promise<boolean> {
+  const now = Date.now();
+  const until = windowMs ? (Math.floor(now / windowMs) + 1) * windowMs : startOfKstDay().getTime() + 24 * 60 * 60 * 1000;
+  if (mem.size > 20_000) for (const [k, v] of mem) if (v.until <= now) mem.delete(k);
+  const key = `${action}:${await clientIpHash()}`;
+  const cur = mem.get(key);
+  const n = cur && cur.until > now ? cur.n : 0;
+  if (n >= max) return false;
+  mem.set(key, { until, n: n + 1 });
+  return true;
+}
+
 // ── 가벼운 봇 차단: 허니팟 필드 + 서명된 폼 발급 시각 ──
 export function issueFormToken(): string {
   const ts = Date.now().toString();

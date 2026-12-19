@@ -1,0 +1,276 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowRight, MapPinned, Sprout } from "lucide-react";
+import { tileLegend, tileLevel } from "@/lib/dangol-core";
+
+// 단골집 지도: 행정구역 타일에 "찍힌 단골집 수"를 색으로 보여 준다.
+// 가게의 주소는 모르기 때문에 지도 위에 점(핀)은 찍지 않는다. 타일은 구역의 경계일 뿐이다.
+// 색만으로 구분하지 않도록 지도 아래에 같은 내용을 글자 목록(이름 + 숫자)으로 함께 둔다.
+
+/** 타일 색: 0은 "아직 없음"(회색 점선), 1~4는 한 가지 초록색이 점점 진해진다 */
+export const TILE_FILL = ["#f3f0ea", "#c5dfd0", "#8fc0a6", "#3f8a6b", "#17503c"] as const;
+const INK = "#1e2521";
+const POINT = "#ee6c2f";
+
+export type MapTile = {
+  code: string;
+  name: string;
+  /** SVG 경로 */
+  d: string;
+  /** 이름을 적는 자리 */
+  c: [number, number];
+  /** 타일의 가로·세로 크기 (이름이 들어가는지 볼 때 쓴다) */
+  s: [number, number];
+  /** 찍힌 단골집 수 */
+  count: number;
+  /** AI 순위권(전국 10위 안) 가게가 찍혀 있는지 */
+  ranked?: boolean;
+};
+
+const MAX_W = 350;
+const MAX_H = 420;
+
+function TileSvg({ box, tiles, selected, mine, onPick, label }: { box: [number, number, number, number]; tiles: MapTile[]; selected?: string | null; mine?: string | null; onPick: (code: string) => void; label: string }) {
+  const [x0, y0, x1, y1] = box;
+  const pad = Math.max(x1 - x0, y1 - y0) * 0.035;
+  const vw = x1 - x0 + pad * 2;
+  const vh = y1 - y0 + pad * 2;
+  const unit = Math.max(vw / MAX_W, vh / MAX_H); // 화면의 한 점이 지도 좌표로 얼마인지
+  const fs = 11.5 * unit;
+  // 테두리가 이웃 타일에 덮이지 않게: 보통 → 순위권 → 고른 타일·내 타일 순으로 그린다
+  const order = useMemo(() => {
+    const weight = (t: MapTile) => (t.code === selected || t.code === mine ? 3 : t.ranked ? 2 : t.count > 0 ? 1 : 0);
+    return [...tiles].sort((a, b) => weight(a) - weight(b));
+  }, [tiles, selected, mine]);
+
+  return (
+    <svg viewBox={`${x0 - pad} ${y0 - pad} ${vw} ${vh}`} className="mx-auto block w-full" style={{ aspectRatio: `${vw} / ${vh}`, maxHeight: MAX_H }} role="group" aria-label={label}>
+      {order.map((t) => {
+        const level = tileLevel(t.count);
+        const isSel = t.code === selected;
+        const isMine = t.code === mine;
+        const stroke = isSel || isMine ? INK : t.ranked ? POINT : level === 0 ? "#c9c4bb" : "#ffffff";
+        return (
+          <path
+            key={t.code}
+            d={t.d}
+            fill={TILE_FILL[level]}
+            stroke={stroke}
+            strokeWidth={isSel || isMine ? 3 : t.ranked ? 2.5 : level === 0 ? 1 : 1.5}
+            strokeDasharray={level === 0 && !isSel && !isMine && !t.ranked ? "3 3" : undefined}
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            role="button"
+            tabIndex={0}
+            aria-pressed={isSel}
+            aria-label={`${t.name}: 단골집 ${t.count}곳${t.ranked ? ", AI 순위권 가게 있음" : ""}`}
+            data-tile={t.code}
+            data-count={t.count}
+            data-level={level}
+            data-ranked={t.ranked ? "1" : undefined}
+            data-mine={isMine ? "1" : undefined}
+            className={`cursor-pointer outline-none transition-opacity hover:opacity-85 focus-visible:opacity-70 ${isMine ? "tile-mine" : ""}`}
+            onClick={() => onPick(t.code)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onPick(t.code);
+              }
+            }}
+          />
+        );
+      })}
+      {tiles.map((t) => {
+        // 이름은 타일 안에 들어갈 때만 적는다. 안 들어가는 곳은 아래 목록에서 고른다.
+        const chars = Array.from(t.name).length;
+        if (chars * fs * 0.98 > t.s[0] * 1.12 || fs * 1.25 > t.s[1]) return null;
+        return (
+          <text key={t.code} x={t.c[0]} y={t.c[1]} fontSize={fs} fontWeight={700} textAnchor="middle" dominantBaseline="central" fill={tileLevel(t.count) >= 3 ? "#ffffff" : INK} pointerEvents="none">
+            {t.name}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** 색 설명. dong: 동 화면에서는 주황 테두리(AI 순위권) 설명도 붙인다. */
+export function MapLegend({ dong = false, mine = null }: { dong?: boolean; mine?: string | null }) {
+  const labels = tileLegend();
+  return (
+    <div className="mt-3 space-y-1.5 text-[13px] text-sub" data-map-legend>
+      <p className="font-bold text-ink">색이 진할수록 그 동네에 찍힌 단골집이 많아요</p>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1.5">
+        {labels.map((l, i) => (
+          <li key={l} className="flex items-center gap-1.5">
+            <span className="inline-block h-4 w-4 rounded-[5px]" style={{ background: TILE_FILL[i], border: i === 0 ? "1px dashed #c9c4bb" : "1px solid rgba(30,37,33,0.08)" }} aria-hidden />
+            {l}
+          </li>
+        ))}
+      </ul>
+      {dong && (
+        <p className="flex items-center gap-1.5">
+          <span className="inline-block h-4 w-4 rounded-[5px] bg-white" style={{ border: `2.5px solid ${POINT}` }} aria-hidden />
+          주황 테두리: AI 순위권(전국 10위 안) 가게가 찍힌 동
+        </p>
+      )}
+      {mine && (
+        <p className="flex items-center gap-1.5">
+          <span className="inline-block h-4 w-4 rounded-[5px] bg-white" style={{ border: `3px solid ${INK}` }} aria-hidden />
+          굵은 테두리: 내 단골집이 찍힌 {mine}
+        </p>
+      )}
+      <p>가게의 정확한 위치는 표시하지 않아요. 동 단위로만 보여 드려요.</p>
+    </div>
+  );
+}
+
+/** 지도 아래의 글자 목록: 타일을 누르기 어려운 작은 동네도 여기서 고를 수 있다 */
+function Chips({ tiles, selected, onPick, hrefOf }: { tiles: MapTile[]; selected?: string | null; onPick?: (code: string) => void; hrefOf?: (code: string) => string }) {
+  const sorted = useMemo(() => [...tiles].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ko", { numeric: true })), [tiles]);
+  const cls = (t: MapTile) =>
+    `inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-bold ${
+      t.code === selected ? "border-ink bg-ink text-white" : t.count > 0 ? "border-brand/30 bg-brand-soft text-brand-dark" : "border-dashed border-mute bg-white text-sub"
+    }`;
+  const body = (t: MapTile) => (
+    <>
+      {t.name}
+      {t.count > 0 && <span className="tabular-nums">{t.count}</span>}
+      {t.ranked && <span className={`rounded-full px-1.5 text-xs ${t.code === selected ? "bg-white text-ink" : "bg-point-soft text-point-dark"}`}>AI 순위권</span>}
+    </>
+  );
+  return (
+    <ul className="mt-3 flex flex-wrap gap-2" data-map-chips>
+      {sorted.map((t) => (
+        <li key={t.code}>
+          {hrefOf ? (
+            <Link href={hrefOf(t.code)} className={cls(t)} data-chip={t.code}>
+              {body(t)}
+            </Link>
+          ) : (
+            <button type="button" className={cls(t)} aria-pressed={t.code === selected} onClick={() => onPick?.(t.code)} data-chip={t.code}>
+              {body(t)}
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 전국(시도)·시도(시군구) 화면: 타일을 누르면 그 지역으로 들어간다 */
+export function RegionTileMap({ box, tiles, label, listTitle }: { box: [number, number, number, number]; tiles: MapTile[]; label: string; listTitle: string }) {
+  const router = useRouter();
+  const hrefOf = (code: string) => `/dangol/map?r=${code}`;
+  return (
+    <div>
+      <div className="rounded-[20px] bg-white p-3 shadow-card">
+        <TileSvg box={box} tiles={tiles} onPick={(code) => router.push(hrefOf(code))} label={label} />
+      </div>
+      <MapLegend />
+      <h2 className="mt-6 text-lg font-extrabold text-ink">{listTitle}</h2>
+      <Chips tiles={tiles} hrefOf={hrefOf} />
+    </div>
+  );
+}
+
+export type TileShop = { id: string; name: string; categoryName: string; statusLabel: string; rank: number | null; lookups: number };
+export type DongTileData = MapTile & { shops: TileShop[] };
+
+/**
+ * 시군구 화면: 동 타일을 누르면 그 동의 단골집 목록이 아래에 뜬다.
+ * mine: 방금 조회한 내 단골집의 동. 굵은 테두리로 강조하고 처음부터 골라 둔다.
+ */
+export function DongTileMap({ box, tiles, label, initial = null, mine = null, mineShopId = null, findHref }: {
+  box: [number, number, number, number];
+  tiles: DongTileData[];
+  label: string;
+  initial?: string | null;
+  mine?: string | null;
+  mineShopId?: string | null;
+  /** "이 동에 단골집 찍기"로 가는 주소 (동 코드를 뒤에 붙인다) */
+  findHref: string;
+}) {
+  const [selected, setSelected] = useState<string | null>(initial ?? mine);
+  const panel = useRef<HTMLDivElement>(null);
+  const picked = useRef(false);
+  const cur = tiles.find((t) => t.code === selected) ?? null;
+  const mineName = mine ? tiles.find((t) => t.code === mine)?.name ?? null : null;
+
+  // 방문자가 직접 고른 뒤에만 목록으로 화면을 옮긴다(처음 들어왔을 때는 지도부터 보이게)
+  useEffect(() => {
+    if (picked.current) panel.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [selected]);
+  const pick = (code: string) => {
+    picked.current = true;
+    setSelected(code);
+  };
+
+  return (
+    <div>
+      <div className="rounded-[20px] bg-white p-3 shadow-card">
+        <TileSvg box={box} tiles={tiles} selected={selected} mine={mine} onPick={pick} label={label} />
+      </div>
+      <MapLegend dong mine={mineName} />
+      <Chips tiles={tiles} selected={selected} onPick={pick} />
+
+      <div ref={panel} className="mt-5 scroll-mt-4" aria-live="polite" data-dong-panel={cur?.code ?? ""}>
+        {!cur ? (
+          <p className="rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-5 text-center text-[15px] text-sub">
+            <MapPinned size={22} className="mx-auto mb-1.5 text-brand" aria-hidden />
+            동을 누르면 그 동네에 찍힌 단골집이 여기에 나와요.
+          </p>
+        ) : cur.count === 0 ? (
+          <div className="rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-5 text-center">
+            <Sprout size={24} className="mx-auto text-brand" aria-hidden />
+            <h3 className="mt-1.5 text-lg font-extrabold text-ink">{cur.name}에는 아직 찍힌 단골집이 없어요</h3>
+            <p className="mt-1 text-[15px] text-sub">지금 찍으면 ‘{cur.name} 첫 단골 등록’ 배지를 받아요.</p>
+            <Link href={`${findHref}${cur.code}`} className="btn btn-secondary mt-3 w-full" data-first-cta>
+              {cur.name} 첫 단골집 찍기
+              <ArrowRight size={19} aria-hidden />
+            </Link>
+          </div>
+        ) : (
+          <section className="card !p-4">
+            <h3 className="text-lg font-extrabold text-ink">
+              {cur.name}에 찍힌 단골집 <span className="text-brand">{cur.count}곳</span>
+            </h3>
+            <ul className="mt-2 divide-y divide-line" data-dong-list>
+              {cur.shops.map((s) => (
+                <li key={s.id}>
+                  <Link href={`/dangol/shop/${s.id}`} className="flex items-center gap-3 py-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-extrabold text-ink">
+                        {s.name}
+                        {s.id === mineShopId && <span className="ml-1.5 rounded-full bg-ink px-2 py-0.5 align-middle text-xs font-bold text-white">내 단골집</span>}
+                      </span>
+                      <span className="block truncate text-[13px] text-sub">
+                        {s.categoryName} · {s.statusLabel}
+                        {s.rank != null ? ` · 전국 ${s.rank}위` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right text-[13px] font-bold text-brand-dark">
+                      <span className="block text-lg leading-none tabular-nums">{s.lookups}</span>번 찍힘
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {cur.count > cur.shops.length && <p className="mt-1 text-[13px] text-sub">조회가 많은 {cur.shops.length}곳까지만 보여 드려요.</p>}
+            <Link href={`${findHref}${cur.code}`} className="link mt-3 inline-flex min-h-11 items-center text-[15px]">
+              {cur.name}에 내 단골집도 찍기
+            </Link>
+            <p className="mt-2 border-t border-line pt-3 text-[15px]">
+              <Link href="/#check" className="link" data-owner-link>
+                이 가게 사장님이신가요? AI가 모르는 단골집, 알리는 방법이 있어요
+              </Link>
+            </p>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

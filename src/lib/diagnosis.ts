@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { LIMITS } from "@/config/site";
 import { Bucket, canSpend, getBudget } from "@/lib/genrank/budget";
 import { genrankGet, GenRankNotFound, GenRankUnavailable } from "@/lib/genrank/client";
+import { noteOverviewShape } from "@/lib/genrank/shape";
 import { cleanWebsite, normalizeOverview, OverviewSummary, pickEntity, SearchEntity } from "@/lib/genrank/normalize";
 import { categoryFamily, ensureCategoryView, getCategoryView, resolveKeyword } from "@/lib/categories";
 import { isKeywordKey, keywordOf } from "@/lib/category-key";
@@ -147,6 +148,7 @@ export async function runDetail(diagnosisId: string, bucket: Bucket = "user"): P
     if (lookup.entity && !lookup.overview) {
       try {
         lookup.overview = await genrankGet(`/entities/${encodeURIComponent(lookup.entity.id)}/overview`, {}, { bucket, purpose: "entity_overview" });
+        await noteOverviewShape(lookup.overview);
       } catch (e) {
         // overview 를 못 받아도 검색 결과의 4주 요약(score_summary)으로 결과를 보여준다.
         if (!(e instanceof GenRankUnavailable) && !(e instanceof GenRankNotFound)) throw e;

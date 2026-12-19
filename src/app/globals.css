@@ -194,3 +194,22 @@ body {
     animation: none;
   }
 }
+
+/* 단골집 지도: 내 단골집이 찍힌 동의 테두리가 은은하게 깜빡인다 */
+@keyframes tile-mine {
+  0%,
+  100% {
+    stroke-opacity: 1;
+  }
+  50% {
+    stroke-opacity: 0.35;
+  }
+}
+.tile-mine {
+  animation: tile-mine 1.6s ease-in-out 3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile-mine {
+    animation: none;
+  }
+}

@@ -29,15 +29,20 @@ export function DiagnosisForm({
   regions,
   fallbackRegions,
   token,
+  initialName = "",
+  initialCategory = null,
 }: {
   presets: CategoryOption[];
   regions: RegionOption[];
   fallbackRegions: string[];
   token: string;
+  /** 다른 화면에서 넘어올 때 미리 채워 둘 가게 이름과 업종 */
+  initialName?: string;
+  initialCategory?: CategoryOption | null;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(startDiagnosis, {});
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState<CategoryOption | null>(null);
+  const [name, setName] = useState(initialName);
+  const [category, setCategory] = useState<CategoryOption | null>(initialCategory);
   const [sido, setSido] = useState("");
   const [sigungu, setSigungu] = useState("");
   const previewRef = useRef<HTMLElement>(null);
