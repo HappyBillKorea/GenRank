@@ -473,6 +473,30 @@ export async function legacyShopsByCategory(): Promise<{ categoryKey: string; co
   return rows.map((r) => ({ categoryKey: r.categoryKey, count: r._count._all })).sort((a, b) => b.count - a.count || a.categoryKey.localeCompare(b.categoryKey));
 }
 
+/**
+ * 음식 카테고리가 아닌 옛 단골집을 음식 카테고리 10가지 중 하나로 옮긴다(관리자가 가게를 보고 고른다). 옮기면 공개 화면에 다시 나온다.
+ * - 순위·확인 범위·기준 주차는 예전 카테고리의 값이라 비운다. 화면은 새 카테고리의 순위 자료로 다시 맞춘다
+ *   (예전 '식당' 순위를 '한식당' 순위처럼 보여 주지 않는다. 새 카테고리에 순위 자료가 없으면 순위 없이 보인다).
+ * - AI가 이름을 아는지(aiStatus), 조회 횟수, 찍힌 때는 그대로 둔다. GenRank 는 호출하지 않는다.
+ * - 같은 이름·같은 동의 단골집이 그 카테고리에 이미 있으면 옮기지 않는다(합치거나 지우지 않는다).
+ * - 그 동에 이미 "첫 단골 등록" 배지를 가진 공개 단골집이 있으면 배지는 옮겨 오지 않는다(한 동에 배지는 하나).
+ */
+export async function moveLegacyDangol(id: string, categoryKey: string): Promise<"moved" | "conflict" | "not_legacy" | "not_found" | "bad_category"> {
+  const target = foodCategory(categoryKey);
+  if (!target) return "bad_category";
+  const row = await prisma.dangolShop.findUnique({ where: { id } });
+  if (!row) return "not_found";
+  if (foodCategory(row.categoryKey)) return "not_legacy";
+  const clash = await prisma.dangolShop.findUnique({ where: { nameKey_categoryKey_regionCode: { nameKey: row.nameKey, categoryKey: target.key, regionCode: row.regionCode } }, select: { id: true } });
+  if (clash) return "conflict";
+  const badgeTaken = row.firstInDong && (await prisma.dangolShop.count({ where: { ...visible, regionCode: row.regionCode, firstInDong: true } })) > 0;
+  await prisma.dangolShop.update({
+    where: { id },
+    data: { categoryKey: target.key, rank: null, coverage: null, weekStart: null, ...(badgeTaken ? { firstInDong: false } : {}) },
+  });
+  return "moved";
+}
+
 /** 숨김 처리/해제. 숨긴 가게는 피드·랭킹·지도·비교 카드에서 빠진다. */
 export async function setDangolHidden(id: string, hidden: boolean): Promise<void> {
   await prisma.dangolShop.update({ where: { id }, data: { hidden } });

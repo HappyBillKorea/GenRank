@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { setDangolHiddenAction } from "@/app/admin/actions";
+import { moveDangolCategoryAction, setDangolHiddenAction } from "@/app/admin/actions";
+import { FOOD_CATEGORIES } from "@/config/food";
 import { requireAdmin } from "@/lib/auth";
 import { adminDangolList, legacyShopCount } from "@/lib/dangol";
 import { rankText, statusLabel } from "@/lib/dangol-core";
@@ -9,6 +10,7 @@ import { Notice } from "@/components/admin/Notice";
 // - 기본 목록은 "단골 조회가 많은데 AI가 모르는 음식점"이다.
 // - 장난·광고성 항목은 숨긴다. 숨긴 항목은 피드·랭킹·지도·비교 카드에서 빠지고, 결과 화면과 공유 카드도 열리지 않는다.
 // - 음식 카테고리(10가지)가 아닌 예전 단골집은 지우지 않고 공개 화면에서만 뺐다. 이 화면에서만 보인다("음식점이 아닌 기존 가게").
+//   그중 음식점인 가게(예전 '식당' 카테고리 등)는 맞는 음식 카테고리를 골라 옮기면 공개 화면에 다시 나온다.
 export default async function AdminDangolPage({ searchParams }: { searchParams: Promise<{ view?: string; notice?: string }> }) {
   await requireAdmin();
   const { view, notice } = await searchParams;
@@ -34,6 +36,7 @@ export default async function AdminDangolPage({ searchParams }: { searchParams: 
         <p className="mt-1 text-sm text-sub" data-legacy-count={legacy}>
           단골집 지도는 음식 카테고리 10가지만 다룹니다. 그 밖의 카테고리로 찍혀 있던 기존 단골집 <strong className="font-bold text-ink">{legacy}곳</strong>은 지우지 않고 공개 화면(피드·랭킹·지도·결과
           화면)에서만 뺐습니다. 이 화면에서만 볼 수 있습니다.
+          {legacy > 0 && " 그중 음식점인 가게는 ‘음식점이 아닌 기존 가게’ 목록에서 맞는 음식 카테고리로 옮기면 공개 화면에 다시 나옵니다."}
         </p>
       </div>
       <div className="flex flex-wrap gap-2 text-sm">
@@ -87,7 +90,25 @@ export default async function AdminDangolPage({ searchParams }: { searchParams: 
                       </button>
                     </form>
                   ) : (
-                    <span className="text-xs text-sub" data-legacy-hidden>공개 화면에서 뺌</span>
+                    <div className="space-y-1.5">
+                      <span className="block text-xs text-sub" data-legacy-hidden>공개 화면에서 뺌</span>
+                      <form action={moveDangolCategoryAction} className="flex items-center gap-1.5" data-move-form>
+                        <input type="hidden" name="id" value={v.id} />
+                        <select name="category" required defaultValue="" className="h-9 rounded-xl border border-line bg-white px-2 text-sm text-ink focus:border-brand focus:outline-none" aria-label={`${v.name}을(를) 옮길 음식 카테고리`}>
+                          <option value="" disabled>
+                            음식 카테고리 고르기
+                          </option>
+                          {FOOD_CATEGORIES.map((c) => (
+                            <option key={c.key} value={c.key}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button type="submit" className="btn btn-ghost btn-sm whitespace-nowrap" data-move-submit>
+                          옮기기
+                        </button>
+                      </form>
+                    </div>
                   )}
                 </td>
               </tr>
