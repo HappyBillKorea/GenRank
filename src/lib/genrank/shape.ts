@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 // GenRank 가게 개요(GET /entities/{id}/overview)의 "실제 응답"에 어떤 필드가 오는지 적어 둔다.
 // 값은 적지 않는다. 필드 이름과, 가게 설명(entity.description)이 채워져 왔는지의 건수만 남긴다.
 // 문서에는 description 이 "문자열 또는 null"로 적혀 있어서, 실제로 채워져 오는지는 받아 봐야 안다.
-// 기록은 app_state("overview_shape")에 쌓이고, 관리자 화면(전환·운영)과 서버 로그에서 볼 수 있다.
+// 기록은 app_state("overview_shape")에 쌓이고, 관리자 화면(운영)과 서버 로그에서 볼 수 있다.
 
 const KEY = "overview_shape";
 export type OverviewShape = {
@@ -43,8 +43,4 @@ export async function noteOverviewShape(raw: unknown): Promise<void> {
   } catch {
     /* 기록 실패는 무시한다 */
   }
-}
-
-export async function getOverviewShape(): Promise<OverviewShape | null> {
-  return ((await prisma.appState.findUnique({ where: { key: KEY } }))?.value ?? null) as OverviewShape | null;
 }

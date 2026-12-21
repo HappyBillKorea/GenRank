@@ -5,27 +5,27 @@ import { GEM_MIN_LOOKUPS } from "@/config/dangol";
 import { LIMITS } from "@/config/site";
 import { canSpend, getBudget } from "@/lib/genrank/budget";
 import { genrankGet, GenRankUnavailable } from "@/lib/genrank/client";
-import { EntitySearchResponse, normalizeRankings, pickEntity, RankingRow, SearchEntity } from "@/lib/genrank/normalize";
+import { EntitySearchResponse, normalizeRankings, RankingRow, SearchEntity } from "@/lib/genrank/normalize";
 import { categoryFamily, getCategoryView } from "@/lib/categories";
-import { AiStatus, cleanShopName, DangolView, FoundEntity, isRanked, similarInRanking, sortFound } from "@/lib/dangol-core";
+import { AiStatus, cleanShopName, compactName, DangolView, FoundEntity, isGem, isRanked, similarInRanking, sortFound } from "@/lib/dangol-core";
 import { countsAsNewVisit } from "@/lib/dangol-guard";
-import { compactName } from "@/lib/fun";
 import { DongRef, findDong } from "@/lib/regions-dong";
 
-// 단골집 지도(메인, 일반 방문자용)의 조회·저장·목록.
+// 단골집 지도의 조회·저장·목록.
 //
 // 저장하는 것: 가게 이름, 업종, 동 단위 지역, AI가 아는지와 그 근거(순위·업종·횟수), 조회 횟수. 그뿐이다.
 // 누가 조회했는지 알 수 있는 값은 어디에도 남기지 않는다. (중복 방지 표시는 src/lib/dangol-guard.ts)
 //
 // GenRank 호출: 조회 1번에 많아야 1건(가게 이름 검색). 다음 경우에는 0건이다.
 // - 가게 이름이 저장된 순위 목록에 그대로 있을 때
-// - 같은 이름·업종·지역을 7일 안에 검색한 적이 있을 때(사장님용 확인과 같은 캐시를 쓴다)
+// - 같은 이름·업종·지역을 7일 안에 검색한 적이 있을 때
 // - 단골집 조회의 하루 몫(LIMITS.genrankDailyFav)을 다 썼을 때 → 순위 목록으로 확인된 만큼만 보여 준다
 // 가게 개요(/entities/{id}/overview)는 부르지 않는다.
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type CachedLookup = { search: unknown; entity: SearchEntity | null; overview: unknown | null };
+/** entity_search_cache.result 에 저장하는 형태: 가게 이름 검색 응답 원본 */
+type CachedLookup = { search: unknown };
 
 const toFound = (e: SearchEntity): FoundEntity => ({
   id: e.id,
@@ -55,7 +55,7 @@ async function genrankRegionId(region: DongRef): Promise<string | null> {
  * 가게 이름 검색(7일 캐시 우선). 검색하지 못했으면(하루 몫 소진·429·장애) null.
  * cacheOnly: 캐시만 읽는다(후보를 고른 뒤의 두 번째 요청은 새로 호출하지 않는다).
  */
-async function searchShop(name: string, categoryKey: string, regionId: string | null, family: Set<string>, cacheOnly: boolean): Promise<FoundEntity[] | null> {
+async function searchShop(name: string, categoryKey: string, regionId: string | null, cacheOnly: boolean): Promise<FoundEntity[] | null> {
   const searchKey = ["ko", categoryKey, regionId ?? "", compactName(name)].join("|");
   const cached = await prisma.entitySearchCache.findUnique({ where: { searchKey } });
   let raw: unknown = cached && Date.now() - cached.fetchedAt.getTime() < LIMITS.entityCacheDays * DAY ? (cached.result as CachedLookup).search : undefined;
@@ -67,8 +67,7 @@ async function searchShop(name: string, categoryKey: string, regionId: string | 
       if (e instanceof GenRankUnavailable) return null; // 재시도하지 않는다
       throw e;
     }
-    // 사장님용 상세 확인과 같은 형태로 저장한다. 그쪽은 여기에 개요만 더 받아 붙인다.
-    const result: CachedLookup = { search: raw, entity: pickEntity(raw, name, family), overview: null };
+    const result: CachedLookup = { search: raw };
     await prisma.entitySearchCache.upsert({ where: { searchKey }, create: { searchKey, result: result as object }, update: { result: result as object, fetchedAt: new Date() } });
   }
   const parsed = EntitySearchResponse.safeParse(raw);
@@ -123,7 +122,7 @@ export async function lookupDangol(input: { name: string; categoryKey: string; d
 
   if (!facts) {
     const [family, regionId] = await Promise.all([categoryFamily(cat.key), genrankRegionId(dong)]);
-    const found = await searchShop(name, cat.key, regionId, family, pick != null);
+    const found = await searchShop(name, cat.key, regionId, pick != null);
     const near = similarInRanking(name, rows);
     if (pick?.startsWith("ent:")) {
       // 2) 방문자가 후보 중에서 고름
@@ -267,11 +266,24 @@ export async function topDangol(take = 10): Promise<DangolView[]> {
   return toViews(await prisma.dangolShop.findMany({ where: visible, orderBy: [{ lookups: "desc" }, { firstSeenAt: "asc" }], take }));
 }
 
-/** 숨은 보석: AI는 아직 모르는데(가게 이름을 찾아봐도 없음) 단골 조회가 많은 가게 */
-export async function hiddenGems(take = 10): Promise<DangolView[]> {
-  const rows = await prisma.dangolShop.findMany({ where: { ...visible, aiStatus: "unknown", lookups: { gte: GEM_MIN_LOOKUPS } }, orderBy: [{ lookups: "desc" }, { firstSeenAt: "asc" }], take: take * 3 });
-  // 저장한 뒤에 순위 목록에 오른 가게는 "아는 집"으로 바뀌므로 다시 거른다
-  return (await toViews(rows)).filter((v) => v.status === "unknown").slice(0, take);
+/**
+ * 숨은 보석: AI 순위권(전국 10위 안) 밖인데 단골들이 여러 번 찍은 집. 많이 찍힌 순.
+ * AI가 이름을 모르는 집과, 이름은 알지만 순위권 밖인 집이 들어간다(기준은 dangol-core 의 isGem).
+ * sggCode 를 주면 그 시·군·구 안에서만 고른다(동네 페이지).
+ */
+export async function hiddenGems(take = 10, sggCode?: string): Promise<DangolView[]> {
+  const rows = await prisma.dangolShop.findMany({
+    where: { ...visible, lookups: { gte: GEM_MIN_LOOKUPS }, ...(sggCode ? { sggCode } : {}) },
+    orderBy: [{ lookups: "desc" }, { firstSeenAt: "asc" }],
+    take: take * 5 + 20, // 순위권 가게를 걸러 내고도 take 곳이 남게 넉넉히 읽는다
+  });
+  // 순위는 지금 저장된 순위 자료에 맞춰 다시 본다(저장한 뒤에 순위권에 오른 가게는 빠진다)
+  return (await toViews(rows)).filter(isGem).slice(0, take);
+}
+
+/** 한 시·군·구에 찍힌 단골집 (많이 찍힌 순). 동네 페이지의 단골 목록 */
+export async function sggShops(sggCode: string, take = 20): Promise<DangolView[]> {
+  return toViews(await prisma.dangolShop.findMany({ where: { ...visible, sggCode }, orderBy: [{ lookups: "desc" }, { firstSeenAt: "asc" }], take }));
 }
 
 export type CategoryDuel = {

@@ -7,11 +7,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "관리자", robots: { index: false, follow: false } };
 
 const NAV = [
-  ["/admin", "영업 대상"],
-  ["/admin/drafts", "시안"],
-  ["/admin/leads", "신청·리드"],
   ["/admin/dangol", "단골집"],
-  ["/admin/operations", "전환·운영"],
+  ["/admin/operations", "운영"],
 ] as const;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

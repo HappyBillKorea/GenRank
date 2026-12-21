@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  cleanShopName, dangolStory, dangolSummary, dangolTitle, feedLine, FIND_HREF, findInDongHref, firstBadge, isRanked, OWNER_HREF, ownerLink, REVIEW_NOTE,
-  similarInRanking, sortFound, statusLabel, tileLegend, tileLevel, timeAgo, type FoundEntity,
+  aiRankLabel, cleanShopName, dangolStory, dangolSummary, dangolTitle, feedLine, FIND_HREF, findInDongHref, firstBadge, gemBadge, heroCaption, isGem, isRanked, REVIEW_NOTE,
+  similarInRanking, sortFound, statusLabel, tileLegend, tileLevel, timeAgo, townHref, type FoundEntity,
 } from "../src/lib/dangol-core";
 
 const ent = (id: string, name: string, over: Partial<FoundEntity> = {}): FoundEntity => ({
@@ -127,7 +127,7 @@ test("결과 문장 · 아는 집: 순위와 횟수만 말한다", () => {
 
 test("결과 문장 · 모르는 집: 자랑하는 말투, 확인 전: 확인한 만큼만", () => {
   const unknown = dangolStory({ ...base, status: "unknown", rank: null });
-  assert.equal(unknown.headline, "AI는 이 가게를 아직 몰라요.");
+  assert.equal(unknown.headline, "AI는 아직 몰라요.");
   assert.equal(unknown.brag, "당신만 아는 집이에요.");
   assert.equal(unknown.rankLine, null);
   const unchecked = dangolStory({ ...base, status: "unchecked", rank: null });
@@ -178,10 +178,39 @@ test("지도 타일: 단골집이 많을수록 진한 단계, 범례는 단계�
   assert.deepEqual(tileLegend(), ["아직 아무도 안 찍은 동네", "1곳", "2~3곳", "4~9곳", "10곳 이상"]);
 });
 
-test("사장님용 확인 화면 주소에는 가게 이름과 업종만 싣는다", () => {
-  assert.equal(ownerLink({ name: "달빛 머리방", categoryKey: "services-beauty-hair" }), "/owner?name=%EB%8B%AC%EB%B9%9B%20%EB%A8%B8%EB%A6%AC%EB%B0%A9&cat=services-beauty-hair#check");
-  // 메인은 단골집 지도, 사장님용 확인은 /owner
+test("화면 사이의 길: 조회 입력칸은 메인에 있고, 지도에서 고른 동은 주소로 넘긴다", () => {
   assert.equal(FIND_HREF, "/#find");
   assert.equal(findInDongHref("1168064000"), "/?dong=1168064000#find");
-  assert.equal(OWNER_HREF, "/owner#check");
+  assert.equal(townHref("11680"), "/dangol/map?r=11680");
+  assert.equal(townHref("11680", "1168064000"), "/dangol/map?r=11680&d=1168064000");
+  assert.equal(townHref("11680", null), "/dangol/map?r=11680");
+});
+
+test("숨은 보석: AI 순위권(전국 10위 안) 밖이라고 확인된 집만", () => {
+  // 순위권 가게는 보석이 아니다
+  assert.equal(isGem({ status: "known", rank: 1, coverage: 10 }), false);
+  assert.equal(isGem({ status: "known", rank: 10, coverage: 10 }), false);
+  // AI가 이름은 알지만 순위권 밖, AI가 모르는 집
+  assert.equal(isGem({ status: "known", rank: 11, coverage: 20 }), true);
+  assert.equal(isGem({ status: "known", rank: null, coverage: 5 }), true);
+  assert.equal(isGem({ status: "unknown", rank: null, coverage: null }), true);
+  // 확인 전인 집은 순위 목록을 10위까지 확인했을 때만 (그래야 순위권 밖이라고 말할 수 있다)
+  assert.equal(isGem({ status: "unchecked", rank: null, coverage: 10 }), true);
+  assert.equal(isGem({ status: "unchecked", rank: null, coverage: 5 }), false);
+  assert.equal(isGem({ status: "unchecked", rank: null, coverage: null }), false);
+});
+
+test("보석 배지는 AI가 모르는 집에만, 랭킹의 AI 순위는 확인된 숫자만", () => {
+  assert.equal(gemBadge({ status: "unknown" }), "나만 아는 보석");
+  assert.equal(gemBadge({ status: "known" }), null);
+  assert.equal(gemBadge({ status: "unchecked" }), null);
+  assert.equal(aiRankLabel({ status: "known", rank: 3 }), "AI 전국 3위");
+  assert.equal(aiRankLabel({ status: "known", rank: null }), "AI 순위 밖");
+  assert.equal(aiRankLabel({ status: "unknown", rank: null }), "AI는 아직 몰라요");
+  assert.equal(aiRankLabel({ status: "unchecked", rank: null }), "AI 확인 전");
+});
+
+test("첫 화면 지도 위 한 줄: 찍힌 수를 그대로, 없으면 빈 상태 그대로", () => {
+  assert.equal(heroCaption(0, 0, 3559), "전국 3,559개 동 · 아직 아무도 안 찍은 동네");
+  assert.equal(heroCaption(1234, 87, 3559), "지금까지 1,234곳 · 87개 동에 찍혔어요");
 });

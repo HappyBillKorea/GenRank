@@ -1,27 +1,39 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { LIMITS } from "@/config/site";
 import { BURST_WINDOW_MINUTES } from "@/config/dangol";
 import { isKeywordKey, keywordOf } from "@/lib/category-key";
 import { resolveKeyword } from "@/lib/categories";
-import { cleanShopName } from "@/lib/dangol-core";
-import { lookupDangol, type Candidate } from "@/lib/dangol";
+import { cleanShopName, type DangolView } from "@/lib/dangol-core";
+import { getDangol, lookupDangol, type Candidate } from "@/lib/dangol";
 import { allowBurst, deviceToken, refundBurst, sweepGuards } from "@/lib/dangol-guard";
+import { sigunguDongTiles } from "@/lib/dangol-map";
 import { checkBot, consumeMemoryLimit } from "@/lib/ratelimit";
+import { findSigungu, sigunguLabel } from "@/lib/regions";
+import type { DongTileData } from "@/components/dangol/TileMap";
+
+/** 조회 결과: 방금 저장된 단골집과, 그 가게가 찍힌 시·군·구의 동 타일 지도 */
+export type DangolSaved = {
+  shop: DangolView;
+  /** 이번 조회가 횟수에 들어갔는지(같은 기기가 24시간 안에 같은 집을 다시 찍으면 false) */
+  counted: boolean;
+  map: { sggCode: string; label: string; box: [number, number, number, number]; tiles: DongTileData[] } | null;
+};
 
 export type DangolFormState = {
   error?: string;
   /** 이름이 헷갈리는 가게들. 방문자가 고르면 pick 과 함께 다시 보낸다. */
   candidates?: Candidate[];
+  /** 저장됐으면 결과 카드에 보여 줄 내용 */
+  saved?: DangolSaved;
 };
 
 const BURST_MESSAGE = `짧은 시간에 여러 곳을 찍으셨어요. ${BURST_WINDOW_MINUTES}분쯤 뒤에 다시 찍어 주세요.`;
 
 /**
  * 내 단골집 조회. 저장하는 것은 가게 이름·업종·동·조회 횟수뿐이고, 누가 조회했는지는 남기지 않는다.
- * 저장되면 결과 화면으로 보낸다.
+ * 저장되면 결과(가게 + 그 동네 지도)를 돌려준다. 메인 화면이 그 자리에서 결과 카드를 뒤집어 보여 준다.
  */
 export async function lookupMyDangol(_prev: DangolFormState, fd: FormData): Promise<DangolFormState> {
   const rawKey = String(fd.get("categoryKey") ?? "").slice(0, 200);
@@ -52,5 +64,17 @@ export async function lookupMyDangol(_prev: DangolFormState, fd: FormData): Prom
     return result.kind === "error" ? { error: result.message } : { candidates: result.candidates };
   }
   void sweepGuards().catch(() => {});
-  redirect(`/dangol/shop/${result.id}?new=1${result.counted ? "" : "&again=1"}`);
+
+  // 결과 카드와 지도에 쓸 내용 (저장된 자료만 읽는다. GenRank 호출 없음)
+  const shop = await getDangol(result.id);
+  if (!shop) return { error: "저장한 단골집을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." };
+  const sgg = findSigungu(shop.sggCode);
+  const tiles = sgg ? await sigunguDongTiles(sgg) : null;
+  return {
+    saved: {
+      shop,
+      counted: result.counted,
+      map: sgg && tiles ? { sggCode: sgg.code, label: sigunguLabel(sgg), box: tiles.box, tiles: tiles.tiles } : null,
+    },
+  };
 }

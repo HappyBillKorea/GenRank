@@ -1,6 +1,6 @@
-// 로컬 개발·E2E 테스트용 모의 서버. 실제 GenRank/Claude 를 호출하지 않고 화면을 확인할 때 쓴다.
+// 로컬 개발·E2E 테스트용 모의 서버. 실제 GenRank 를 호출하지 않고 화면을 확인할 때 쓴다.
 //   node scripts/mock-genrank.mjs            (기본 포트 4010)
-//   GENRANK_BASE_URL=http://localhost:4010/api/v2  ANTHROPIC_BASE_URL=http://localhost:4010
+//   GENRANK_BASE_URL=http://localhost:4010/api/v2
 // 응답 형태는 GenRank API v2 문서(https://www.genrank.com/api/v2/docs.md)의 필드 정의를 따른다. 수치와 상호는 모두 가짜다.
 import http from "node:http";
 
@@ -55,16 +55,6 @@ const catRef = (key) => {
 const stats = { total: 0, byPath: {} };
 let mode = "ok"; // ok | 429
 
-const shopHtml = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>별빛미용실 - 망원동 동네 미용실</title>
-<meta name="description" content="망원동 골목의 1인 미용실 별빛미용실입니다."></head><body>
-<nav><a href="/">홈</a></nav>
-<main><h1>별빛미용실</h1>
-<p>별빛미용실은 망원동 골목에서 10년째 운영 중인 1인 예약제 미용실입니다. 한 번에 한 분만 시술합니다.</p>
-<h2>메뉴</h2><ul><li>여성 커트 25,000원</li><li>남성 커트 18,000원</li><li>뿌리 염색 50,000원</li><li>셋팅펌 (가격 상담)</li></ul>
-<h2>영업시간</h2><p>화~토 10:00 - 19:00 / 일·월 휴무</p>
-<h2>오시는 길</h2><p>서울 마포구 망원로 00길 12, 1층</p><p>전화 02-000-1234</p>
-<p>주차는 불가하며 망원역 2번 출구에서 도보 5분입니다.</p></main>
-<script>console.log("ignored")</script></body></html>`;
 
 function json(res, status, body, headers = {}) {
   res.writeHead(status, { "content-type": "application/json", ...headers });
@@ -79,46 +69,6 @@ const server = http.createServer(async (req, res) => {
   if (p === "/__stats") return json(res, 200, stats);
   if (p === "/__reset") { stats.total = 0; stats.byPath = {}; return json(res, 200, { ok: true }); }
   if (p === "/__mode") { mode = url.searchParams.get("m") || "ok"; return json(res, 200, { mode }); }
-
-  // ── 모의 업체 홈페이지 (링크 추출 테스트용) ──
-  if (p === "/robots.txt") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("User-agent: *\nDisallow: /private/\n"); }
-  if (p === "/shop") { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end(shopHtml); }
-  if (p === "/private/page") { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end(shopHtml); }
-  if (p === "/login-wall") { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end(`<html><body><form><input type="text" name="id"><input type="password" name="pw"></form></body></html>`); }
-  if (p === "/file.pdf") { res.writeHead(200, { "content-type": "application/pdf" }); return res.end("%PDF-1.4"); }
-
-  // ── 모의 Claude Messages API ──
-  if (p === "/v1/messages" && req.method === "POST") {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    const reqJson = JSON.parse(body);
-    const userText = JSON.stringify(reqJson.messages);
-    const firstId = /id=([^ |\\]+)/.exec(userText)?.[1] || "q1";
-    // 일부러 원문에 없는 메뉴·가격·전화번호를 섞어, 서버의 2차 검증이 걸러내는지 확인한다.
-    const out = {
-      tagline: "망원동 골목의 1인 예약제 미용실",
-      intro: "별빛미용실은 망원동 골목에서 10년째 운영 중인 1인 예약제 미용실입니다. 한 번에 한 분만 시술합니다.",
-      services: [
-        { name: "여성 커트", description: "", price: "25,000원" },
-        { name: "남성 커트", description: "", price: "18,000원" },
-        { name: "뿌리 염색", description: "", price: "50,000원" },
-        { name: "셋팅펌", description: "가격 상담", price: "99,000원" },
-        { name: "두피 스케일링", description: "원문에 없는 메뉴", price: "70,000원" },
-      ],
-      hours: "화~토 10:00 - 19:00 / 일·월 휴무",
-      address: "서울 마포구 망원로 00길 12, 1층",
-      phone: "02-999-9999",
-      faqs: [
-        { question_id: firstId, question: "아무 질문", answer: "화~토 10:00 - 19:00에 영업하며, 예약제로 운영합니다." },
-        { question_id: "not-in-list", question: "목록에 없는 질문", answer: "버려져야 함" },
-      ],
-    };
-    return json(res, 200, {
-      id: "msg_mock", type: "message", role: "assistant", model: reqJson.model,
-      content: [{ type: "text", text: JSON.stringify(out) }],
-      stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 },
-    });
-  }
 
   // ── 모의 GenRank API v2 ──
   if (!p.startsWith("/api/v2/")) return json(res, 404, { error: "not found", code: "NOT_FOUND" });
@@ -225,4 +175,4 @@ const server = http.createServer(async (req, res) => {
   }
   return json(res, 404, { error: "not found", code: "NOT_FOUND" });
 });
-server.listen(PORT, () => console.log(`mock GenRank/Claude server on :${PORT}`));
+server.listen(PORT, () => console.log(`mock GenRank server on :${PORT}`));

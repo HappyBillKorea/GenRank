@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, MapPinned, Sprout } from "lucide-react";
-import { EMPTY_DONG, findInDongHref, OWNER_HREF, tileLegend, tileLevel, type AiStatus } from "@/lib/dangol-core";
+import { EMPTY_DONG, findInDongHref, tileLegend, tileLevel, type AiStatus } from "@/lib/dangol-core";
 import { AiBadge } from "@/components/dangol/AiBadge";
 
 // 단골집 지도: 행정구역 타일에 "찍힌 단골집 수"를 색으로 보여 준다.
-// 가게의 주소는 모르기 때문에 지도 위에 점(핀)은 찍지 않는다. 타일은 구역의 경계일 뿐이다.
+// 가게의 주소는 모른다. 그래서 가게 위치인 척하는 핀은 찍지 않는다. 타일은 구역의 경계일 뿐이다.
+// 내 단골집을 찍으면 그 "동"의 가운데에 점 하나와 퍼지는 물결을 그린다. 동 단위 표시이고, 화면에도 그렇게 적는다.
 // 색만으로 구분하지 않도록 지도 아래에 같은 내용을 글자 목록(이름 + 숫자)으로 함께 둔다.
 
 /** 타일 색: 0은 "아직 없음"(회색 점선), 1~4는 한 가지 초록색이 점점 진해진다 */
@@ -34,13 +35,48 @@ export type MapTile = {
 const MAX_W = 350;
 const MAX_H = 420;
 
-function TileSvg({ box, tiles, selected, mine, onPick, label }: { box: [number, number, number, number]; tiles: MapTile[]; selected?: string | null; mine?: string | null; onPick: (code: string) => void; label: string }) {
+/**
+ * mine: 내 단골집이 찍힌 타일. 굵은 테두리로 강조하고, 가운데에 점을 찍고 물결을 퍼뜨린다(동 단위 표시).
+ * pulse: 방금 단골집이 찍힌 타일들. 가운데에서 은은한 물결만 퍼진다.
+ * fill: 부모 상자를 꽉 채운다(메인 첫 화면). 기본은 가로를 채우고 세로는 MAX_H 까지.
+ */
+function TileSvg({ box, tiles, selected, mine, pulse, onPick, label, fill = false }: {
+  box: [number, number, number, number];
+  tiles: MapTile[];
+  selected?: string | null;
+  mine?: string | null;
+  pulse?: string[];
+  onPick: (code: string) => void;
+  label: string;
+  fill?: boolean;
+}) {
   const [x0, y0, x1, y1] = box;
   const pad = Math.max(x1 - x0, y1 - y0) * 0.035;
   const vw = x1 - x0 + pad * 2;
   const vh = y1 - y0 + pad * 2;
   const unit = Math.max(vw / MAX_W, vh / MAX_H); // 화면의 한 점이 지도 좌표로 얼마인지
   const fs = 11.5 * unit;
+  const mineTile = mine ? tiles.find((t) => t.code === mine) ?? null : null;
+  const pulses = (pulse ?? []).map((code) => tiles.find((t) => t.code === code)).filter((t): t is MapTile => !!t && t.code !== mine);
+  // 이름은 타일 안에 들어갈 때만 적는다(안 들어가는 곳은 아래 목록에서 고른다). 이름끼리 겹치면 넓은 타일의 이름만 남긴다.
+  const labeled = useMemo(() => {
+    type Rect = { code: string; x0: number; x1: number; y0: number; y1: number };
+    const placed: Rect[] = [];
+    const rect = (code: string, c: [number, number], w: number, top: number, bottom: number): Rect => ({ code, x0: c[0] - w / 2, x1: c[0] + w / 2, y0: c[1] - top, y1: c[1] + bottom });
+    // 내 단골집이 찍힌 동은 점과 이름표 자리를 먼저 비워 둔다
+    if (mineTile) placed.push(rect("", mineTile.c, Math.max(20 * unit, Array.from(mineTile.name).length * 12.5 * unit), 10 * unit, 25 * unit));
+    for (const t of [...tiles].sort((a, b) => b.s[0] * b.s[1] - a.s[0] * a.s[1])) {
+      if (t.code === mineTile?.code) continue;
+      const w = Array.from(t.name).length * fs * 0.98;
+      const h = fs * 1.25;
+      if (w > t.s[0] * 1.12 || h > t.s[1]) continue;
+      const r = rect(t.code, t.c, w, h / 2, h / 2);
+      const gap = fs * 0.5; // 이름 사이에 반 글자만큼은 띄운다(붙으면 한 단어처럼 읽힌다)
+      if (placed.some((q) => r.x0 - gap < q.x1 && r.x1 + gap > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) continue;
+      placed.push(r);
+    }
+    return new Set(placed.map((r) => r.code));
+  }, [tiles, mineTile, fs, unit]);
   // 테두리가 이웃 타일에 덮이지 않게: 보통 → 순위권 → 고른 타일·내 타일 순으로 그린다
   const order = useMemo(() => {
     const weight = (t: MapTile) => (t.code === selected || t.code === mine ? 3 : t.ranked ? 2 : t.count > 0 ? 1 : 0);
@@ -48,7 +84,13 @@ function TileSvg({ box, tiles, selected, mine, onPick, label }: { box: [number, 
   }, [tiles, selected, mine]);
 
   return (
-    <svg viewBox={`${x0 - pad} ${y0 - pad} ${vw} ${vh}`} className="mx-auto block w-full" style={{ aspectRatio: `${vw} / ${vh}`, maxHeight: MAX_H }} role="group" aria-label={label}>
+    <svg
+      viewBox={`${x0 - pad} ${y0 - pad} ${vw} ${vh}`}
+      className={fill ? "absolute inset-0 block h-full w-full" : "mx-auto block w-full"}
+      style={fill ? undefined : { aspectRatio: `${vw} / ${vh}`, maxHeight: MAX_H }}
+      role="group"
+      aria-label={label}
+    >
       {order.map((t) => {
         const level = tileLevel(t.count);
         const isSel = t.code === selected;
@@ -85,17 +127,63 @@ function TileSvg({ box, tiles, selected, mine, onPick, label }: { box: [number, 
         );
       })}
       {tiles.map((t) => {
-        // 이름은 타일 안에 들어갈 때만 적는다. 안 들어가는 곳은 아래 목록에서 고른다.
-        const chars = Array.from(t.name).length;
-        if (chars * fs * 0.98 > t.s[0] * 1.12 || fs * 1.25 > t.s[1]) return null;
+        if (!labeled.has(t.code)) return null; // 내 단골집이 찍힌 동의 이름은 점 아래에 따로 적는다
         return (
           <text key={t.code} x={t.c[0]} y={t.c[1]} fontSize={fs} fontWeight={700} textAnchor="middle" dominantBaseline="central" fill={tileLevel(t.count) >= 3 ? "#ffffff" : INK} pointerEvents="none">
             {t.name}
           </text>
         );
       })}
+      {/* 방금 단골집이 찍힌 곳: 물결만 (동·시도 단위) */}
+      {pulses.map((t) => (
+        <g key={`pulse:${t.code}`} pointerEvents="none" data-map-pulse={t.code}>
+          <circle cx={t.c[0]} cy={t.c[1]} r={5 * unit} fill="none" stroke={INK} strokeWidth={1.6 * unit} className="map-pulse" />
+          <circle cx={t.c[0]} cy={t.c[1]} r={2.6 * unit} fill={INK} stroke="#ffffff" strokeWidth={1 * unit} />
+        </g>
+      ))}
+      {/* 내 단골집: 동의 가운데에 점 하나 + 퍼지는 물결. 가게의 정확한 위치가 아니라 동 단위 표시다. */}
+      {mineTile && (
+        <g pointerEvents="none" data-my-dot={mineTile.code}>
+          {["", "r2", "r3"].map((k) => (
+            <circle key={k} cx={mineTile.c[0]} cy={mineTile.c[1]} r={7 * unit} fill="none" stroke={INK} strokeWidth={2.2 * unit} className={`map-ripple ${k}`} />
+          ))}
+          <circle cx={mineTile.c[0]} cy={mineTile.c[1]} r={7 * unit} fill={INK} stroke="#ffffff" strokeWidth={2.4 * unit} className="map-dot" />
+          <text
+            x={mineTile.c[0]}
+            y={mineTile.c[1] + 17 * unit}
+            fontSize={12.5 * unit}
+            fontWeight={800}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={INK}
+            stroke="#ffffff"
+            strokeWidth={3.2 * unit}
+            paintOrder="stroke"
+            strokeLinejoin="round"
+          >
+            {mineTile.name}
+          </text>
+        </g>
+      )}
     </svg>
   );
+}
+
+/**
+ * 메인 첫 화면을 채우는 지도. 부모 상자(높이가 정해진 상자)를 꽉 채운다.
+ * - 전국(시·도) 타일: 누르면 그 지역의 큰 지도로 들어간다.
+ * - mine 이 있으면 내 단골집이 찍힌 동에 점과 물결을 그린다(조회 결과).
+ */
+export function HeroMap({ box, tiles, label, mine = null, pulse, hrefOf }: {
+  box: [number, number, number, number];
+  tiles: MapTile[];
+  label: string;
+  mine?: string | null;
+  pulse?: string[];
+  hrefOf: (code: string) => string;
+}) {
+  const router = useRouter();
+  return <TileSvg fill box={box} tiles={tiles} mine={mine} pulse={pulse} onPick={(code) => router.push(hrefOf(code))} label={label} />;
 }
 
 /** 색 설명. dong: 동 화면에서는 주황 테두리(AI 순위권) 설명도 붙인다. */
@@ -119,12 +207,12 @@ export function MapLegend({ dong = false, mine = null }: { dong?: boolean; mine?
         </p>
       )}
       {mine && (
-        <p className="flex items-center gap-1.5">
-          <span className="inline-block h-4 w-4 rounded-[5px] bg-white" style={{ border: `3px solid ${INK}` }} aria-hidden />
-          굵은 테두리: 내 단골집이 찍힌 {mine}
+        <p className="flex items-center gap-1.5" data-legend-mine>
+          <span className="inline-block h-3.5 w-3.5 rounded-full" style={{ background: INK, border: "2px solid #ffffff", boxShadow: `0 0 0 1.5px ${INK}` }} aria-hidden />
+          점: 내 단골집이 찍힌 {mine} (동 단위 표시)
         </p>
       )}
-      <p>가게의 정확한 위치는 표시하지 않아요. 동 단위로만 보여 드려요.</p>
+      <p>점과 색은 동 단위 표시예요. 가게의 정확한 위치는 표시하지 않아요.</p>
     </div>
   );
 }
@@ -277,11 +365,6 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
             <Link href={findInDongHref(cur.code)} className="link mt-3 flex min-h-11 items-center text-[15px]">
               {cur.name}에 내 단골집도 찍기
             </Link>
-            <p className="mt-2 border-t border-line pt-3 text-[15px]">
-              <Link href={OWNER_HREF} className="link" data-owner-link>
-                이 가게 사장님이신가요? AI가 모르는 단골집, 알리는 방법이 있어요
-              </Link>
-            </p>
           </section>
         )}
       </div>
