@@ -6,7 +6,8 @@ import { after } from "next/server";
 import { checkAdminPassword, createAdminSession, destroyAdminSession, requireAdmin } from "@/lib/auth";
 import { fetchCategoryCache, runPrefetchBatch, seedPrefetchTargets, syncCategoryList, syncRegions } from "@/lib/categories";
 import { prisma } from "@/lib/db";
-import { setDangolHidden } from "@/lib/dangol";
+import { foodCategory } from "@/config/food";
+import { moveLegacyDangol, setDangolHidden } from "@/lib/dangol";
 import { GenRankNotFound, GenRankUnavailable } from "@/lib/genrank/client";
 import { consumeIpLimit, hasIpQuota } from "@/lib/ratelimit";
 
@@ -48,6 +49,28 @@ export async function setDangolHiddenAction(fd: FormData) {
   revalidatePath("/admin/dangol");
   const back = s(fd, "back");
   if (back.startsWith("/admin/dangol")) redirect(back);
+}
+
+/**
+ * 음식 카테고리가 아닌 기존 단골집을 음식 카테고리 10가지 중 하나로 옮긴다. 옮기면 공개 화면에 다시 나온다.
+ * 음식점인데 예전 카테고리(예: 식당)로 찍혀 있던 가게를 살릴 때 쓴다. 지우는 기능은 없다.
+ */
+export async function moveDangolCategoryAction(fd: FormData) {
+  await requireAdmin();
+  const target = foodCategory(s(fd, "category"));
+  const r = target ? await moveLegacyDangol(s(fd, "id"), target.key) : "bad_category";
+  revalidatePath("/admin/dangol");
+  const msg =
+    r === "moved"
+      ? `‘${target!.name}’ 카테고리로 옮겼습니다. 이제 공개 화면에 다시 나옵니다. 순위는 새 카테고리의 자료로 다시 맞춥니다.`
+      : r === "conflict"
+        ? "같은 이름·같은 동의 단골집이 그 카테고리에 이미 있어서 옮기지 않았습니다."
+        : r === "bad_category"
+          ? "옮길 음식 카테고리를 골라 주세요."
+          : r === "not_legacy"
+            ? "이미 음식 카테고리에 있는 단골집입니다."
+            : "단골집을 찾지 못했습니다.";
+  notice(r === "moved" ? "/admin/dangol?view=all" : "/admin/dangol?view=legacy", msg);
 }
 
 // ── 운영: 카테고리 순위 자료 수집 ──

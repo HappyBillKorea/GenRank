@@ -979,6 +979,41 @@ const png = async (page, url) => { const res = await page.request.get(BASE + url
   await ap.locator(`[data-row="${unknownId}"] [data-hide-toggle]`).click();
   await ap.waitForFunction((id) => document.querySelector(`[data-row="${id}"]`)?.getAttribute("data-hidden") === "0", unknownId);
   check("[관리자] 숨김 해제하면 다시 보임", (await (await fetch(`${BASE}/api/dangol/feed`)).json()).shops === totalNow);
+  // ── 기존 자료 옮기기: 음식점인데 예전 카테고리('식당')로 찍혀 있던 가게를, 관리자가 보고 맞는 음식 카테고리로 옮긴다 ──
+  const oldRow = (name, dong, dongName, over = {}) => prisma.dangolShop.create({
+    data: { nameKey: name, name, categoryKey: "places-dining", regionCode: dong, sidoCode: "11", sggCode: GANGNAM, regionName: `서울 강남구 ${dongName}`, dongName, aiStatus: "known", rank: 3, coverage: 20, weekStart: "2026-12-06", lookups: 4, firstInDong: true, checkedAt: new Date(), ...over },
+  });
+  const oldChicken = await oldRow("옛날통닭집", "1168051000", "신사동"); // 아직 아무도 안 찍은 동
+  const oldKorean = await oldRow("옛날한식집", DONG.역삼1동, "역삼1동"); // 이미 '첫 단골 등록' 배지를 가진 단골집이 있는 동
+  const oldClash = await oldRow("우리동네통닭", DONG.청담동, "청담동", { aiStatus: "unknown", rank: null }); // 같은 이름·같은 동의 치킨집이 이미 있다
+  const shopsBeforeMove = await prisma.dangolShop.count();
+  await ap.goto(BASE + "/admin/dangol?view=legacy");
+  const moveForms = await ap.$$eval("[data-row]", (trs) => trs.map((tr) => ({ name: tr.children[0].innerText.trim(), cat: tr.children[1].innerText.replace(/\s+/g, " ").trim(), options: [...tr.querySelectorAll('[data-move-form] select option:not([value=""])')].map((o) => o.textContent.trim()).join("|"), button: tr.querySelector("[data-move-submit]")?.textContent.trim() })));
+  check("[기존 자료 옮기기] 음식점이 아닌 기존 가게 목록의 줄마다 '음식 카테고리 고르기(10가지) + 옮기기'", moveForms.length === 4 && moveForms.every((f) => f.options === FOOD_NAMES.join("|") && f.button === "옮기기") && moveForms.some((f) => /옛날통닭집/.test(f.name) && /식당\s*음식 카테고리 아님/.test(f.cat)), moveForms.map((f) => `${f.name}/${f.cat}`).join(" | "));
+  const moveTo = async (id, key) => {
+    await ap.goto(BASE + "/admin/dangol?view=legacy");
+    await ap.selectOption(`[data-row="${id}"] [data-move-form] select`, key);
+    await ap.click(`[data-row="${id}"] [data-move-submit]`);
+    await ap.waitForURL(/notice=/);
+    return (await ap.innerText('[role="status"]')).trim();
+  };
+  let moved = await moveTo(oldChicken.id, "food-chicken");
+  let after = await prisma.dangolShop.findUnique({ where: { id: oldChicken.id } });
+  check("[기존 자료 옮기기] '식당'으로 찍혀 있던 가게를 치킨으로 옮김: 지우지 않고 카테고리만 바뀜 (조회 횟수·AI가 아는지·첫 등록 배지 그대로)", /‘치킨’ 카테고리로 옮겼습니다/.test(moved) && after.categoryKey === "food-chicken" && after.lookups === 4 && after.aiStatus === "known" && after.firstInDong === true && after.hidden === false && (await prisma.dangolShop.count()) === shopsBeforeMove, moved);
+  check("[기존 자료 옮기기] 예전 카테고리의 순위·확인 범위·기준 주차는 비움 (지난 '식당' 순위를 새 카테고리 순위처럼 보여 주지 않음)", after.rank === null && after.coverage === null && after.weekStart === null);
+  dt = await detail(page, oldChicken.id);
+  check("[기존 자료 옮기기] 옮긴 가게는 공개 화면에 다시 나옴: 상세 화면 200, '치킨', 순위 숫자 없음", dt.httpStatus === 200 && /음식 종류\s*치킨/.test(dt.info) && dt.rank === null && !/전국 \d+위(?! 안)/.test(dt.text) && /옛날통닭집/.test(await (await fetch(`${BASE}/api/dangol/feed`)).text()), `${dt.httpStatus} ${dt.info}`);
+  moved = await moveTo(oldKorean.id, "food-korean");
+  after = await prisma.dangolShop.findUnique({ where: { id: oldKorean.id } });
+  dt = await detail(page, oldKorean.id);
+  check("[기존 자료 옮기기] 한식으로 옮긴 가게: '한식당' 순위 목록에 없으니 순위를 적지 않음 (예전 '식당 3위'를 '한식당 전국 3위'로 바꿔 적지 않음)", /‘한식’ 카테고리로 옮겼습니다/.test(moved) && after.categoryKey === "food-korean" && after.rank === null && dt.httpStatus === 200 && dt.rank !== "한식당 전국 3위" && !/전국 3위/.test(dt.text) && dt.status === "known", `${dt.rank} / ${dt.title}`);
+  check("[기존 자료 옮기기] 그 동에 이미 '첫 단골 등록' 배지가 있으면 배지는 옮겨 오지 않음 (한 동에 배지 하나)", after.firstInDong === false && (await prisma.dangolShop.count({ where: { ...FOOD_ROWS, hidden: false, regionCode: DONG.역삼1동, firstInDong: true } })) === 1);
+  moved = await moveTo(oldClash.id, "food-chicken");
+  after = await prisma.dangolShop.findUnique({ where: { id: oldClash.id } });
+  check("[기존 자료 옮기기] 같은 이름·같은 동의 단골집이 그 카테고리에 이미 있으면 옮기지 않음 (합치거나 지우지 않음)", /이미 있어서 옮기지 않았습니다/.test(moved) && after.categoryKey === "places-dining" && (await prisma.dangolShop.count()) === shopsBeforeMove && (await prisma.dangolShop.count({ where: { nameKey: "우리동네통닭", categoryKey: "food-chicken", regionCode: DONG.청담동, lookups: 2 } })) === 1, moved);
+  await ap.goto(BASE + "/admin/dangol?view=legacy");
+  check("[기존 자료 옮기기] 옮긴 가게는 '음식점이 아닌 기존 가게'에서 빠지고, 미용실은 그대로 남음", (await ap.getAttribute("[data-legacy-count]", "data-legacy-count")) === "2" && (await ap.locator(`[data-row="${legacy.id}"]`).count()) === 1 && (await ap.locator(`[data-row="${oldChicken.id}"]`).count()) === 0 && (await prisma.dangolShop.findUnique({ where: { id: legacy.id } })).categoryKey === "services-beauty-hair");
+  await shot(ap, "47-admin-legacy-move");
   await ap.goto(BASE + "/admin/dangol");
   check("[관리자] 단골집 목록에 영업 대상으로 옮기는 버튼이 없음", (await ap.getByRole("button", { name: "영업 대상에 추가" }).count()) === 0 && !/영업 대상|시안|신청/.test(await text(ap)));
   await ap.goto(BASE + "/admin/operations");
