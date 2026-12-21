@@ -467,6 +467,12 @@ export async function legacyShopCount(): Promise<number> {
   return prisma.dangolShop.count({ where: { categoryKey: { notIn: FOOD_KEYS } } });
 }
 
+/** 위의 옛 단골집이 어느 카테고리(예전 카테고리 key)에 몇 곳인지. 서버 기록용이며 가게 이름은 읽지 않는다. */
+export async function legacyShopsByCategory(): Promise<{ categoryKey: string; count: number }[]> {
+  const rows = await prisma.dangolShop.groupBy({ by: ["categoryKey"], where: { categoryKey: { notIn: FOOD_KEYS } }, _count: { _all: true } });
+  return rows.map((r) => ({ categoryKey: r.categoryKey, count: r._count._all })).sort((a, b) => b.count - a.count || a.categoryKey.localeCompare(b.categoryKey));
+}
+
 /** 숨김 처리/해제. 숨긴 가게는 피드·랭킹·지도·비교 카드에서 빠진다. */
 export async function setDangolHidden(id: string, hidden: boolean): Promise<void> {
   await prisma.dangolShop.update({ where: { id }, data: { hidden } });
