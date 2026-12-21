@@ -24,13 +24,10 @@ export async function clientIpHash(): Promise<string> {
   return sign("ip:" + ip).slice(0, 32);
 }
 
-type Action = "diagnosis" | "detail" | "generate" | "upload" | "login_fail";
+// 접속 주소별 하루 횟수를 기록으로 남기는 것은 관리자 로그인 실패뿐이다.
+type Action = "login_fail";
 const MAX: Record<Action, number> = {
-  diagnosis: LIMITS.ipDiagnosisPerDay,
-  detail: LIMITS.ipDetailPerDay,
-  generate: LIMITS.ipGeneratePerDay,
-  upload: 30,
-  login_fail: 10,
+  login_fail: LIMITS.adminLoginFailPerDay,
 };
 
 /** 기록 없이 남은 횟수만 확인한다. */

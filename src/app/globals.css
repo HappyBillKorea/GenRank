@@ -195,7 +195,8 @@ body {
   }
 }
 
-/* 단골집 지도: 내 단골집이 찍힌 동의 테두리가 은은하게 깜빡인다 */
+/* ── 단골집 지도 연출 ── */
+/* 내 단골집이 찍힌 동의 테두리가 은은하게 깜빡인다 */
 @keyframes tile-mine {
   0%,
   100% {
@@ -208,8 +209,134 @@ body {
 .tile-mine {
   animation: tile-mine 1.6s ease-in-out 3;
 }
+/* 내 단골집이 찍힌 동에 점이 찍히고(도장처럼 내려앉는다) 물결이 퍼진다. 동 단위 표시이지 가게 위치가 아니다. */
+@keyframes dot-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes ripple-out {
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(5.5);
+  }
+}
+.map-dot,
+.map-ripple,
+.map-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.map-dot {
+  animation: dot-stamp 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
+.map-ripple {
+  opacity: 0;
+  animation: ripple-out 2.1s ease-out 0.35s 5 both;
+}
+.map-ripple.r2 {
+  animation-delay: 1.05s;
+}
+.map-ripple.r3 {
+  animation-delay: 1.75s;
+}
+/* 방금 단골집이 찍힌 곳: 은은한 물결이 계속 퍼진다 */
+.map-pulse {
+  animation: ripple-out 2.8s ease-out infinite;
+}
+
+/* 조회 결과 카드: 앞면(업종·동네 고르기)이 넘어가고 뒷면(결과)이 넘어온다 */
+.flip-stage {
+  perspective: 1200px;
+}
+@keyframes flip-out {
+  from {
+    opacity: 1;
+    transform: rotateY(0deg);
+  }
+  to {
+    opacity: 0.35;
+    transform: rotateY(90deg);
+  }
+}
+@keyframes flip-in {
+  from {
+    opacity: 0.35;
+    transform: rotateY(-90deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotateY(0deg);
+  }
+}
+.flip-out {
+  animation: flip-out 0.24s ease-in both;
+}
+.flip-in {
+  animation: flip-in 0.46s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* 실시간 피드: 목록이 아래에서 위로 천천히 흘러간다. 손가락을 올리거나 초점이 가면 멈춘다. */
+@keyframes ticker-up {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+.ticker {
+  /* 위아래 끝에서 줄이 은은하게 나타나고 사라진다 */
+  mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+}
+.ticker-track {
+  animation: ticker-up var(--ticker-time, 24s) linear infinite;
+}
+.ticker:hover .ticker-track,
+.ticker:focus-within .ticker-track,
+.ticker:active .ticker-track {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .tile-mine {
+  .tile-mine,
+  .map-dot,
+  .map-pulse,
+  .flip-out,
+  .flip-in,
+  .ticker-track {
     animation: none;
+  }
+  /* 움직임을 줄인 화면에서는 물결 대신 멈춰 있는 고리 하나를 보여 준다 */
+  .map-ripple {
+    animation: none;
+    opacity: 0.3;
+    transform: scale(2.4);
+  }
+  .map-ripple.r2,
+  .map-ripple.r3,
+  .map-pulse {
+    display: none;
+  }
+  /* 피드는 흘리지 않고, 손으로 넘겨 볼 수 있게 한다 */
+  .ticker {
+    overflow-y: auto;
+    mask-image: none;
+  }
+  .ticker [data-copy] {
+    display: none;
   }
 }

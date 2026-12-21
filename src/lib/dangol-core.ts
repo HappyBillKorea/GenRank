@@ -5,8 +5,10 @@
 // 저장된 순위 목록)에는 가게를 설명하는 글이 없기 때문이다. 한줄평은 순위와 횟수를 보고 우리가 붙인 풀이이고,
 // 화면에도 그렇게 적는다(AI가 한 말처럼 보이게 하지 않는다).
 import { AD_WORDS, BLOCKED_WORDS, RANKED_MAX, TILE_STEPS } from "@/config/dangol";
-import { compactName } from "@/lib/fun";
 import { outOfTen } from "@/lib/plain";
+
+/** 이름 비교용: 띄어쓰기와 대소문자만 무시한다. 비슷한 이름이나 지점명이 붙은 이름은 같은 가게로 보지 않는다. */
+export const compactName = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 
 // ── 가게 이름 확인 ──
 /**
@@ -123,7 +125,7 @@ export function statusLabel(v: { status: AiStatus }): string {
 }
 
 /**
- * 칭호 (단골집 화면 전용. 사장님용 화면의 칭호와는 따로 둔다).
+ * 칭호.
  * - AI 순위권(전국 10위 안): "AI도 인정한 단골집"
  * - AI가 이름은 알지만 순위권 밖: "아는 사람은 아는 집"
  * - AI가 모름: "나만 아는 단골집" / 아직 확인 전: "아직 확인 전인 단골집"
@@ -131,6 +133,28 @@ export function statusLabel(v: { status: AiStatus }): string {
 export function dangolTitle(v: { status: AiStatus; rank: number | null }): string {
   if (v.status === "known") return isRanked(v) ? "AI도 인정한 단골집" : "아는 사람은 아는 집";
   return v.status === "unknown" ? "나만 아는 단골집" : "아직 확인 전인 단골집";
+}
+
+/**
+ * 숨은 보석인지: AI 순위권(전국 10위 안) 밖이라는 것이 확인된 집.
+ * - AI가 이름을 모르는 집, 이름은 알지만 순위권 밖인 집
+ * - 아직 가게 이름까지 찾아보지 못한 집은, 순위 목록을 10위까지 확인한 경우에만 (그래야 순위권 밖이라고 말할 수 있다)
+ * 단골이 여러 번 찍었는지는 목록을 만드는 쪽에서 본다(GEM_MIN_LOOKUPS).
+ */
+export function isGem(v: { status: AiStatus; rank: number | null; coverage: number | null }): boolean {
+  if (isRanked(v)) return false;
+  return v.status !== "unchecked" || (v.coverage ?? 0) >= RANKED_MAX;
+}
+
+/** 보석 배지: AI가 아직 모르는 집에 붙인다 (놀리지 않고 자랑하는 표시) */
+export function gemBadge(v: { status: AiStatus }): string | null {
+  return v.status === "unknown" ? "나만 아는 보석" : null;
+}
+
+/** 단골 랭킹에서 단골 순서 옆에 적는 AI 쪽 순위. 전국 순위가 확인된 경우에만 숫자를 적는다. */
+export function aiRankLabel(v: { status: AiStatus; rank: number | null }): string {
+  if (v.rank != null) return `AI 전국 ${v.rank}위`;
+  return v.status === "known" ? "AI 순위 밖" : v.status === "unknown" ? "AI는 아직 몰라요" : "AI 확인 전";
 }
 
 /** "○○동 첫 단골 등록" 배지. 그 동에 처음 찍힌 단골집에만 붙는다. */
@@ -174,7 +198,7 @@ export function dangolStory(v: Pick<DangolView, "status" | "rank" | "coverage" |
   }
   if (v.status === "unknown")
     return {
-      headline: "AI는 이 가게를 아직 몰라요.",
+      headline: "AI는 아직 몰라요.",
       brag: "당신만 아는 집이에요.",
       rankLine: null,
       review: "AI보다 내가 먼저 알아본 집",
@@ -221,6 +245,11 @@ export function tileLevel(count: number): number {
 }
 /** 단골집이 하나도 찍히지 않은 동네를 부르는 말 */
 export const EMPTY_DONG = "아직 아무도 안 찍은 동네";
+/** 메인 첫 화면의 지도 위에 얹는 한 줄: 지금까지 찍힌 수. 아무도 안 찍었으면 비어 있다고 그대로 적는다. */
+export function heroCaption(shops: number, dongs: number, totalDongs: number): string {
+  const n = (v: number) => v.toLocaleString("ko-KR");
+  return shops > 0 ? `지금까지 ${n(shops)}곳 · ${n(dongs)}개 동에 찍혔어요` : `전국 ${n(totalDongs)}개 동 · ${EMPTY_DONG}`;
+}
 /** 색 단계의 설명 (범례용) */
 export function tileLegend(): string[] {
   return [
@@ -234,14 +263,9 @@ export function tileLegend(): string[] {
 }
 
 // ── 화면 사이의 길 ──
-// 단골집 지도가 메인(/)이고, 사장님용 가게 확인은 /owner 아래에 있다.
 /** 메인 화면의 단골집 입력칸 */
 export const FIND_HREF = "/#find";
 /** 지도에서 "이 동에 단골집 찍기": 메인 입력칸에 그 동을 미리 골라 둔다 */
 export const findInDongHref = (dongCode: string) => `/?dong=${dongCode}#find`;
-/** 사장님용 확인 화면 */
-export const OWNER_HREF = "/owner#check";
-/** 사장님용 확인 화면으로 가는 주소 (가게 이름과 업종을 미리 채운다) */
-export function ownerLink(v: { name: string; categoryKey: string }): string {
-  return `/owner?name=${encodeURIComponent(v.name)}&cat=${encodeURIComponent(v.categoryKey)}#check`;
-}
+/** 동네 페이지(시·군·구 지도 + 단골 목록 + 숨은 보석). dongCode 를 주면 그 동을 골라 둔다 */
+export const townHref = (sggCode: string, dongCode?: string | null) => `/dangol/map?r=${sggCode}${dongCode ? `&d=${dongCode}` : ""}`;

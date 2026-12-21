@@ -12,15 +12,11 @@
     "seed": "node --conditions=react-server --import tsx scripts/seed.ts",
     "mock": "node scripts/mock-genrank.mjs",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
-    "e2e": "node --env-file=.env scripts/e2e.cjs",
-    "e2e:cold": "node --env-file=.env scripts/e2e-cold.cjs",
     "e2e:dangol": "node --env-file=.env scripts/e2e-dangol.cjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.22.0",
     "@prisma/client": "^6.19.3",
-    "cheerio": "^1.2.0",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "pretendard": "^1.3.9",

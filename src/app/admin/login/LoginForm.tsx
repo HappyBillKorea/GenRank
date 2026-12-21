@@ -1,8 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import type { FormState } from "@/app/actions";
-import { login } from "@/app/admin/actions";
+import { login, type FormState } from "@/app/admin/actions";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(login, {});

@@ -60,7 +60,7 @@ export async function genrankGet(
       headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
       cache: "no-store",
       // 방문자 요청 중의 호출은 화면이 오래 멈추지 않게 더 짧게 끊는다.
-      signal: AbortSignal.timeout(opts.bucket === "user" || opts.bucket === "fav" ? 8_000 : 15_000),
+      signal: AbortSignal.timeout(opts.bucket === "fav" ? 8_000 : 15_000),
     });
   } catch (e) {
     await prisma.apiCallLog.update({ where: { id: log.id }, data: { status: 0 } });

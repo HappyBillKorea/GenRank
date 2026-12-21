@@ -1,13 +1,11 @@
-import Link from "next/link";
-import { adminFetchCategory, adminRunPrefetch, setBusinessStatus, syncLists, togglePrefetch } from "@/app/admin/actions";
+import { adminFetchCategory, adminRunPrefetch, syncLists, togglePrefetch } from "@/app/admin/actions";
 import { LIMITS } from "@/config/site";
 import { requireAdmin } from "@/lib/auth";
 import { getPrefetchStatus, searchCategoryOptions } from "@/lib/categories";
 import { prisma } from "@/lib/db";
-import { getBudget, startOfKstDay } from "@/lib/genrank/budget";
+import { getBudget } from "@/lib/genrank/budget";
 import type { OverviewShape } from "@/lib/genrank/shape";
 import { Notice, fmtDate } from "@/components/admin/Notice";
-import { ConfirmButton } from "@/components/admin/ui";
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -28,21 +26,15 @@ const RUN_TRIGGER: Record<string, string> = {
   "cron-endpoint": "외부 크론",
 };
 
-// B4. 전환·운영 관리
+// 운영: GenRank 호출 예산과 업종 순위 자료 수집
 export default async function OperationsPage({ searchParams }: { searchParams: Promise<{ notice?: string; q?: string }> }) {
   await requireAdmin();
   const { notice, q } = await searchParams;
-  const [budget, prefetch, claudeToday, targets, convertible, published, recentCalls, states, found] = await Promise.all([
+  const [budget, prefetch, targets, recentCalls, states, found] = await Promise.all([
     getBudget(),
     getPrefetchStatus(),
-    prisma.apiCallLog.count({ where: { provider: "claude", createdAt: { gte: startOfKstDay() } } }),
     prisma.category.findMany({ where: { prefetch: true }, orderBy: { nameKo: "asc" } }),
-    prisma.business.findMany({
-      where: { status: "draft", OR: [{ applications: { some: { status: "contracted" } } }, { prospects: { some: { status: "contracted" } } }] },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.business.findMany({ where: { status: "published" }, orderBy: { createdAt: "desc" } }),
-    prisma.apiCallLog.findMany({ orderBy: { createdAt: "desc" }, take: 15 }),
+    prisma.apiCallLog.findMany({ where: { provider: "genrank" }, orderBy: { createdAt: "desc" }, take: 15 }),
     prisma.appState.findMany(),
     q ? searchCategoryOptions(q) : Promise.resolve([]),
   ]);
@@ -59,16 +51,15 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
 
       <section>
         <h1 className="text-xl font-bold text-ink">오늘 GenRank 호출</h1>
-        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="오늘 호출 / 예산" value={`${budget.usedToday} / ${LIMITS.genrankDailyTotal}`} sub={`남은 예산 ${budget.remainingToday}건`} />
-          <Stat label="카테고리 배치" value={`${budget.usedBatch} / ${LIMITS.genrankDailyBatch}`} sub={`남음 ${budget.remainingBatch}건`} />
-          <Stat label="업체 검색(사용자)" value={`${budget.usedUser} / ${LIMITS.genrankDailyUser}`} sub={`남음 ${budget.remainingUser}건`} />
           <Stat label="단골집 조회" value={`${budget.usedFav} / ${LIMITS.genrankDailyFav}`} sub={`남음 ${budget.remainingFav}건 (가게 이름 검색)`} />
+          <Stat label="주간 순위 수집" value={`${budget.usedBatch} / ${LIMITS.genrankDailyBatch}`} sub={`남음 ${budget.remainingBatch}건`} />
           <Stat label="이번 달" value={`${budget.usedMonth} / ${LIMITS.genrankMonthlyTotal}`} sub={`남음 ${budget.remainingMonth}건`} />
-          <Stat label="오늘 Claude 호출" value={`${claudeToday}`} sub="시안 문구 생성" />
         </div>
         <p className="mt-2 text-xs text-sub">
-          하루·월 예산은 한국 시간(KST) 자정에 초기화됩니다. 예산이 소진되어도 캐시 기반 1단계 확인은 계속 동작하고, 상세 조회는 신청 접수로 안내됩니다.
+          하루·월 예산은 한국 시간(KST) 자정에 초기화됩니다. 단골집 조회 몫을 다 쓰면 그날은 가게 이름 검색 없이 순위 목록으로 확인된 만큼만 보여 주고, 나머지는 ‘아직 확인 전인
+          집’으로 등록됩니다.
           {prefetch.quota?.dayRemaining != null &&
             ` GenRank 응답 기준 오늘 남은 할당량: ${prefetch.quota.dayRemaining}${prefetch.quota.dayLimit != null ? ` / ${prefetch.quota.dayLimit}` : ""}건 (${fmtDate(new Date(prefetch.quota.at))} 확인).`}
         </p>
@@ -85,62 +76,13 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
             <p className="text-xs text-sub">entity 필드: {shape.entity.join(", ")}</p>
           </div>
         ) : (
-          <p className="mt-2 text-sm text-sub">아직 받은 가게 개요 응답이 없습니다. 주간 수집(업종 1위 가게)이나 사장님용 상세 확인이 한 번 돌면 여기에 필드 이름이 기록됩니다.</p>
+          <p className="mt-2 text-sm text-sub">아직 받은 가게 개요 응답이 없습니다. 주간 수집(업종 1위 가게)이 한 번 돌면 여기에 필드 이름이 기록됩니다.</p>
         )}
       </section>
 
       <section>
-        <h2 className="text-xl font-bold text-ink">홈페이지 전환</h2>
-        <p className="mt-1 text-sm text-sub">계약된 시안을 실제 홈페이지로 전환합니다: 점검·가격 블록 제거, FAQ 정식 반영, 검색 노출 허용.</p>
-        <div className="mt-3 overflow-x-auto rounded-2xl border border-line bg-white">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <tbody className="divide-y divide-line">
-              {convertible.length === 0 && published.length === 0 && (
-                <tr>
-                  <td className="px-3 py-8 text-center text-sub">계약 상태인 시안이 없습니다. 신청·리드 또는 영업 대상에서 상태를 ‘계약’으로 바꾸면 여기에 나타납니다.</td>
-                </tr>
-              )}
-              {convertible.map((b) => (
-                <tr key={b.id}>
-                  <td className="px-3 py-2.5">
-                    <Link href={`/admin/drafts/${b.id}`} className="font-semibold text-brand underline">{b.name}</Link>
-                    <span className="ml-2 text-xs text-sub">계약됨 · 시안 상태</span>
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    <form action={setBusinessStatus} className="inline">
-                      <input type="hidden" name="id" value={b.id} />
-                      <input type="hidden" name="status" value="published" />
-                      <input type="hidden" name="back" value="/admin/operations" />
-                      <ConfirmButton message={`‘${b.name}’ 시안을 실제 홈페이지로 전환합니다.`} className="btn btn-primary btn-sm">홈페이지로 전환</ConfirmButton>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-              {published.map((b) => (
-                <tr key={b.id}>
-                  <td className="px-3 py-2.5">
-                    <Link href={`/admin/drafts/${b.id}`} className="font-semibold text-brand underline">{b.name}</Link>
-                    <a href={`/site/${b.slug}`} target="_blank" className="ml-2 text-xs text-brand underline">/site/{b.slug}</a>
-                    <span className="ml-2 text-xs font-semibold text-brand">공개 중</span>
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    <form action={setBusinessStatus} className="inline">
-                      <input type="hidden" name="id" value={b.id} />
-                      <input type="hidden" name="status" value="draft" />
-                      <input type="hidden" name="back" value="/admin/operations" />
-                      <button type="submit" className="btn btn-ghost btn-sm">시안으로 되돌리기</button>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-ink">업종 자료 수집</h2>
+          <h2 className="text-xl font-bold text-ink">업종 순위 자료 수집</h2>
           <div className="flex flex-wrap gap-2">
             <form action={adminRunPrefetch}>
               <button type="submit" className="btn btn-primary btn-sm">밀린 업종 지금 수집</button>
@@ -151,8 +93,8 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
           </div>
         </div>
         <p className="mt-1 text-sm text-sub">
-          자동 수집: 서버가 시작할 때와 이후 6시간마다 확인해, 아래 업종 중 자료가 없거나 6일 넘은 것만 순위·질문·참고 사이트 자료와 1위 가게 정보를 수집합니다(업종마다 주 1회, 4회 호출).
-          화면은 항상 이 캐시에서 읽습니다.
+          자동 수집: 서버가 시작할 때와 이후 6시간마다 확인해, 아래 업종 중 자료가 없거나 6일 넘은 것만 전국 순위와 1위 가게 정보를 수집합니다(업종마다 주 1회, 2회 호출). 화면은
+          항상 이 캐시에서 읽습니다.
           {state.get("categories_synced_at") ? ` 목록 동기화: ${fmtDate(new Date(String(state.get("categories_synced_at"))))}` : " 아직 카테고리 목록을 동기화하지 않았습니다."}
         </p>
         <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -204,8 +146,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
                       <div className="flex justify-end gap-2">
                         <form action={adminFetchCategory}>
                           <input type="hidden" name="key" value={t.key} />
-                          <input type="hidden" name="back" value="/admin/operations" />
-                          <button type="submit" className="btn btn-ghost btn-sm">새로고침 (최대 4회 호출)</button>
+                          <button type="submit" className="btn btn-ghost btn-sm">새로고침 (최대 2회 호출)</button>
                         </form>
                         <form action={togglePrefetch}>
                           <input type="hidden" name="key" value={t.key} />
@@ -248,7 +189,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
       </section>
 
       <section>
-        <h2 className="text-xl font-bold text-ink">최근 API 호출</h2>
+        <h2 className="text-xl font-bold text-ink">최근 GenRank 호출</h2>
         <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-white text-sm">
           {recentCalls.length === 0 && <li className="px-3 py-4 text-sub">기록이 없습니다.</li>}
           {recentCalls.map((c) => (
