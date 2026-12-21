@@ -12,7 +12,7 @@ export default function PrivacyPage() {
         <h1 className="text-[26px] font-extrabold text-ink">개인정보 처리 안내</h1>
         <section id="dangol">
           <h2 className="font-bold text-ink">단골집 지도는 개인정보를 수집하지 않습니다</h2>
-          <p>저장하는 것은 가게 이름, 업종, 동 단위 지역, 조회 횟수뿐입니다. 누가 조회했는지는 저장하지 않습니다. 회원 가입도, 이름·연락처 입력도 없습니다.</p>
+          <p>저장하는 것은 가게 이름, 음식 종류, 동 단위 지역, 조회 횟수뿐입니다. 누가 조회했는지는 저장하지 않습니다. 회원 가입도, 이름·연락처 입력도 없습니다.</p>
         </section>
         <section>
           <h2 className="font-bold text-ink">같은 가게를 여러 번 세지 않기 위한 표시</h2>
@@ -27,7 +27,7 @@ export default function PrivacyPage() {
         </section>
         <section>
           <h2 className="font-bold text-ink">올릴 수 없는 이름</h2>
-          <p>가게 이름은 다른 사람에게도 보입니다. 그래서 연락처·주소·링크가 들어간 이름, 욕설이나 광고 문구가 들어간 이름은 받지 않으며, 올라온 뒤에도 운영자가 숨길 수 있습니다.</p>
+          <p>가게 이름은 다른 사람에게도 보입니다. 그래서 연락처·주소·링크가 들어간 이름, 욕설이나 광고 문구가 들어간 이름은 받지 않으며, 올라온 뒤에도 운영자가 숨길 수 있습니다. 단골집 지도는 음식점만 다루므로, 음식점이 아닌 가게(미용실·학원·병원 등)도 받지 않습니다.</p>
         </section>
         <section>
           <h2 className="font-bold text-ink">예전 ‘가게 사장님용 확인’을 이용하신 분께</h2>

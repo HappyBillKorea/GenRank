@@ -2,10 +2,9 @@ import "server-only";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { INITIAL_PREFETCH_KEYWORDS } from "@/config/categories";
+import { FOOD_GENRANK_KEYS } from "@/config/food";
 import { LIMITS } from "@/config/site";
 import { noteOverviewShape } from "@/lib/genrank/shape";
-import { CategoryOption, keywordOption, pickCategoryByName } from "@/lib/category-key";
 import { Bucket, canSpend, getBudget, waitForMinuteWindow } from "@/lib/genrank/budget";
 import { genrankGet, GenRankNotFound, GenRankUnavailable } from "@/lib/genrank/client";
 import { CategoriesResponse, normalizeRankings, RankingRow, RegionsResponse } from "@/lib/genrank/normalize";
@@ -78,50 +77,18 @@ export async function syncRegions(bucket: Bucket): Promise<number> {
   return parsed.regions.length;
 }
 
-/**
- * 업종 이름(키워드)을 GenRank 카테고리 key 로 맞춘다.
- * 먼저 DB의 카테고리 목록에서 찾고, 없으면 bucket 이 주어진 경우에만 GenRank 카테고리 검색을 1회 호출한다.
- * checked=false 는 "확인하지 못했다"(예산·오류)는 뜻으로, 나중에 다시 시도할 수 있다.
- */
-export async function resolveKeyword(keyword: string, bucket: Bucket | null): Promise<{ key: string | null; checked: boolean }> {
-  const kw = keyword.trim().slice(0, 100);
-  if (!kw) return { key: null, checked: true };
-  const local = pickCategoryByName(
-    kw,
-    await prisma.category.findMany({ where: { nameKo: { contains: kw } }, select: { key: true, nameKo: true, brands: true }, orderBy: { key: "asc" } }),
-  );
-  if (local) return { key: local.key, checked: true };
-  if (!bucket || kw.length < 2) return { key: null, checked: !!bucket };
-  try {
-    // 이름으로 못 찾으면 GenRank 카테고리 검색(질문 문구 매치 포함)으로 1회 확인한다.
-    const raw = await genrankGet("/categories", { q: kw, limit: "10" }, { bucket, purpose: `category_search:${kw}` });
-    const cats = parseCategories(raw).categories;
-    await upsertCategories(cats);
-    const order = ["exact", "name", "question"];
-    const best = cats
-      .filter((c) => c.match)
-      .sort((a, b) => order.indexOf(a.match!.kind) - order.indexOf(b.match!.kind) || (b.match!.score ?? 0) - (a.match!.score ?? 0))[0];
-    return { key: best?.key ?? null, checked: true };
-  } catch (e) {
-    if (e instanceof GenRankNotFound) return { key: null, checked: true };
-    if (e instanceof GenRankUnavailable) return { key: null, checked: false };
-    throw e;
-  }
-}
-
-/** 초기 업종 지정 기록: 어떤 목록으로, 각 이름을 어느 카테고리에 연결했는지 (null = 찾지 못함, 항목 없음 = 아직 확인하지 못함) */
+/** 자동으로 지정한 수집 대상의 기록: 어떤 목록으로, 각 GenRank 카테고리를 찾았는지 (null = 카테고리 목록에 없음) */
 type SeedState = { keywords: string[]; keys: Record<string, string | null> };
 const SEED_KEY = "prefetch_seed";
 
 /**
- * 초기 업종 목록을 동기화된 카테고리와 맞춰 수집 대상으로 표시한다. 이미 확인한 이름은 다시 확인하지 않는다.
- * 목록이 바뀌면 예전 목록으로 자동 지정한 업종은 대상에서 빼고 새 목록으로 다시 지정한다(관리자가 직접 고른 업종은 그대로 둔다).
- * @returns 카테고리를 찾지 못한 이름
+ * 음식 카테고리 표(src/config/food.ts)에 적힌 GenRank 카테고리를 수집 대상으로 표시한다. DB만 읽고 쓴다(GenRank 호출 0건).
+ * 표가 바뀌면 예전 표로 자동 지정한 카테고리는 대상에서 빼고 새 표로 다시 지정한다(관리자가 직접 고른 카테고리는 그대로 둔다).
+ * @returns 동기화된 카테고리 목록에서 찾지 못한 GenRank 카테고리 key
  */
-export async function seedPrefetchTargets(bucket: Bucket): Promise<string[]> {
+export async function seedPrefetchTargets(): Promise<string[]> {
   const prev = await getState<SeedState>(SEED_KEY);
-  const sameList = !!prev && prev.keywords.length === INITIAL_PREFETCH_KEYWORDS.length && prev.keywords.every((k, i) => k === INITIAL_PREFETCH_KEYWORDS[i]);
-  const keys: Record<string, string | null> = sameList ? { ...prev!.keys } : {};
+  const sameList = !!prev && prev.keywords.length === FOOD_GENRANK_KEYS.length && prev.keywords.every((k, i) => k === FOOD_GENRANK_KEYS[i]);
   if (!sameList) {
     if (prev) {
       const old = Object.values(prev.keys).filter((k): k is string => !!k);
@@ -131,14 +98,13 @@ export async function seedPrefetchTargets(bucket: Bucket): Promise<string[]> {
       await prisma.category.updateMany({ where: { prefetch: true }, data: { prefetch: false } });
     }
   }
-  for (const kw of INITIAL_PREFETCH_KEYWORDS) {
-    if (kw in keys) continue;
-    const r = await resolveKeyword(kw, bucket);
-    if (r.key) await prisma.category.update({ where: { key: r.key }, data: { prefetch: true } });
-    if (r.checked) keys[kw] = r.key;
-  }
-  const unresolved = INITIAL_PREFETCH_KEYWORDS.filter((kw) => !keys[kw]);
-  await setState(SEED_KEY, { keywords: INITIAL_PREFETCH_KEYWORDS, keys });
+  const have = new Set((await prisma.category.findMany({ where: { key: { in: FOOD_GENRANK_KEYS } }, select: { key: true } })).map((c) => c.key));
+  // 표를 처음 적용할 때만 대상으로 켠다(그 뒤에 관리자가 끈 카테고리를 다시 켜지 않는다). 전에 목록에 없던 카테고리가 생겼으면 그때 켠다.
+  const turnOn = [...have].filter((k) => !sameList || !prev!.keys[k]);
+  if (turnOn.length > 0) await prisma.category.updateMany({ where: { key: { in: turnOn } }, data: { prefetch: true } });
+  const keys: Record<string, string | null> = Object.fromEntries(FOOD_GENRANK_KEYS.map((k) => [k, have.has(k) ? k : null]));
+  const unresolved = FOOD_GENRANK_KEYS.filter((k) => !have.has(k));
+  await setState(SEED_KEY, { keywords: FOOD_GENRANK_KEYS, keys });
   await setState("prefetch_unresolved", unresolved);
   return unresolved;
 }
@@ -198,7 +164,7 @@ export type CategoryView = {
   weekStart: string | null;
   top3: { rank: number; name: string }[];
   rankings: RankingRow[];
-  /** 이 업종에서 순위가 매겨진 가게 수 (모르면 null) */
+  /** 이 카테고리에서 순위가 매겨진 가게 수 (모르면 null) */
   total: number | null;
 };
 
@@ -230,7 +196,7 @@ export async function getCategoryView(key: string): Promise<CategoryView | null>
 /** 1위 가게 정보를 아직 받지 않은 캐시 */
 const leaderMissing = { leader: { equals: Prisma.DbNull } };
 
-/** 선택 업종 + 하위 + 상위 카테고리 key 집합 (업체의 소속 카테고리 대조용) */
+/** GenRank 카테고리 + 하위 + 상위 카테고리 key 집합 (가게의 소속 카테고리 대조용) */
 export async function categoryFamily(key: string): Promise<Set<string>> {
   const all = await prisma.category.findMany({ select: { key: true, parentKey: true } });
   const parent = new Map(all.map((c) => [c.key, c.parentKey]));
@@ -246,10 +212,17 @@ export async function categoryFamily(key: string): Promise<Set<string>> {
   return fam;
 }
 
-export type { CategoryOption };
+export type CategoryOption = { key: string; name: string; path: string; top3: string[]; weekStart: string | null };
 
-/** 업종 선택지에 상위 3곳(주간 캐시 우선, 없으면 카테고리 목록의 leaders)을 붙인다. GenRank 호출 0건. */
-async function toOptions(rows: { key: string; nameKo: string; parentKey: string | null; leaders: unknown }[]): Promise<CategoryOption[]> {
+/** GenRank 카테고리 검색(관리자 화면에서 수집 대상을 더할 때 쓴다). 동기화된 카테고리 목록(DB)에서만 찾는다. GenRank 호출 0건. */
+export async function searchCategoryOptions(q: string): Promise<CategoryOption[]> {
+  const term = q.trim();
+  if (!term) return [];
+  const rows = await prisma.category.findMany({
+    where: { brands: { gt: 0 }, OR: [{ nameKo: { contains: term, mode: "insensitive" } }, { key: { contains: term.toLowerCase() } }] },
+    orderBy: [{ prefetch: "desc" }, { brands: "desc" }, { key: "asc" }],
+    take: 12,
+  });
   const [parents, caches] = await Promise.all([
     prisma.category.findMany({ where: { key: { in: rows.map((r) => r.parentKey).filter((k): k is string => !!k) } } }),
     prisma.categoryCache.findMany({ where: { categoryKey: { in: rows.map((r) => r.key) } } }),
@@ -264,40 +237,10 @@ async function toOptions(rows: { key: string; nameKo: string; parentKey: string 
       key: r.key,
       name: r.nameKo,
       path: parent ? `${parent} › ${r.nameKo}` : r.nameKo,
-      top3: ranked && ranked.rows.length > 0
-        ? ranked.rows.slice(0, 3).map((x) => x.name)
-        : ((r.leaders as { name: string }[] | null) ?? []).slice(0, 3).map((l) => l.name),
+      top3: ranked && ranked.rows.length > 0 ? ranked.rows.slice(0, 3).map((x) => x.name) : ((r.leaders as { name: string }[] | null) ?? []).slice(0, 3).map((l) => l.name),
       weekStart: ranked && ranked.rows.length > 0 ? (c!.weekStart ?? ranked.weekStart) : null,
     };
   });
-}
-
-/**
- * 업종 검색: 동기화된 카테고리 목록(DB)에서만 찾는다. 검색어가 없으면 프리페치 대상 업종.
- * 아직 수집된 업종이 하나도 없으면 초기 대표 업종 이름을 그대로 선택지로 준다(폼은 항상 쓸 수 있어야 한다).
- */
-export async function searchCategoryOptions(q: string): Promise<CategoryOption[]> {
-  const term = q.trim();
-  const where = term
-    ? { brands: { gt: 0 }, OR: [{ nameKo: { contains: term, mode: "insensitive" as const } }, { key: { contains: term.toLowerCase() } }] }
-    : { prefetch: true };
-  let rows = await prisma.category.findMany({ where, orderBy: [{ prefetch: "desc" }, { brands: "desc" }, { key: "asc" }], take: term ? 12 : 40 });
-  if (!term && rows.length > 0) {
-    // 대표 업종은 초기 목록에 적은 순서대로, 관리자가 더한 업종은 그 뒤에(업체 수 순) 보여준다.
-    const seed = await getState<SeedState>(SEED_KEY);
-    const pos = new Map<string, number>();
-    INITIAL_PREFETCH_KEYWORDS.forEach((kw, i) => { const k = seed?.keys[kw]; if (k && !pos.has(k)) pos.set(k, i); });
-    rows = rows.map((r, i) => ({ r, i })).sort((a, b) => (pos.get(a.r.key) ?? 999) - (pos.get(b.r.key) ?? 999) || a.i - b.i).map((x) => x.r).slice(0, 12);
-  }
-  if (!term && rows.length === 0) {
-    // 목록 동기화 전이라도, 방문자 요청으로 이미 수집된 업종이 있으면 그 자료를 붙인다.
-    const known = await prisma.category.findMany({ where: { nameKo: { in: INITIAL_PREFETCH_KEYWORDS } }, orderBy: { brands: "desc" } });
-    const first = new Map<string, (typeof known)[number]>();
-    for (const c of known) if (!first.has(c.nameKo)) first.set(c.nameKo, c);
-    const byName = new Map((await toOptions([...first.values()])).map((o) => [o.name, o]));
-    return INITIAL_PREFETCH_KEYWORDS.map((kw) => byName.get(kw) ?? keywordOption(kw));
-  }
-  return toOptions(rows);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -323,8 +266,8 @@ export type PrefetchRun = { at: string; trigger: string; bucket: Bucket; fetched
 
 /**
  * 수집 배치.
- * - 카테고리·지역 목록이 없거나 오래됐으면 동기화하고, 초기 대표 업종을 수집 대상으로 표시한다.
- * - 수집 대상 업종 중 캐시가 없거나 6일 넘은 것을 오래된 순으로 수집한다(업종마다 주 1회 새로고침, 2회 호출).
+ * - 카테고리·지역 목록이 없거나 오래됐으면 동기화하고, 음식 카테고리 표에 적힌 GenRank 카테고리를 수집 대상으로 표시한다.
+ * - 수집 대상 카테고리 중 캐시가 없거나 6일 넘은 것을 오래된 순으로 수집한다(카테고리마다 주 1회 새로고침, 2회 호출).
  * - 캐시가 하나도 없을 때는 초기 수집(seed)으로 보고 배치 몫을 넘겨 쓰되 단골집 조회 몫은 남긴다.
  * - 분당 한도는 넘기지 않도록 기다리며 보내고, 429·예산 소진이면 재시도 없이 멈춘다(다음 실행에서 이어서 수집).
  */
@@ -348,8 +291,8 @@ export async function runPrefetchBatch(opts: { bucket?: Bucket; force?: boolean;
       if (n === 0) throw new GenRankUnavailable("error", "카테고리 목록이 비어 있습니다.");
       await sleep(pause);
     }
-    const unresolved = await seedPrefetchTargets(bucket);
-    if (unresolved.length) log.push(`카테고리를 찾지 못한 키워드: ${unresolved.join(", ")}`);
+    const unresolved = await seedPrefetchTargets();
+    if (unresolved.length) log.push(`카테고리 목록에 없는 GenRank 카테고리: ${unresolved.join(", ")}`);
     if (opts.force || stale(await getState<string>("regions_synced_at"))) {
       await room(1);
       log.push(`지역 목록 동기화: ${await syncRegions(bucket)}개`);
@@ -364,7 +307,7 @@ export async function runPrefetchBatch(opts: { bucket?: Bucket; force?: boolean;
     let emptyInARow = 0;
     for (const t of due) {
       if (!opts.force) {
-        // 배치가 도는 사이 관리자가 이미 새로 받은 업종은 다시 받지 않는다.
+        // 배치가 도는 사이 관리자가 이미 새로 받은 카테고리은 다시 받지 않는다.
         const cur = await prisma.categoryCache.findUnique({ where: { categoryKey: t.key }, select: { fetchedAt: true } });
         if (cur && Date.now() - cur.fetchedAt.getTime() < DAY) continue;
       }
@@ -386,7 +329,7 @@ export async function runPrefetchBatch(opts: { bucket?: Bucket; force?: boolean;
       await room(1);
       if (await fetchLeader(c.categoryKey, bucket, true)) { leaders += 1; await sleep(pause); }
     }
-    if (leaders > 0) log.push(`1위 가게 정보 보충: ${leaders}개 업종`);
+    if (leaders > 0) log.push(`1위 가게 정보 보충: ${leaders}개 카테고리`);
   } catch (e) {
     ok = false;
     if (e instanceof GenRankUnavailable)
@@ -437,7 +380,7 @@ export async function getPrefetchStatus(): Promise<PrefetchStatus> {
 /** 한 줄 요약 (서버 로그용) */
 export function summarizeStatus(s: PrefetchStatus): string {
   return [
-    `캐시된 업종 ${s.cacheCount}개(수집 대상 ${s.targetCount}개)`,
+    `순위 자료를 받아 둔 카테고리 ${s.cacheCount}개(수집 대상 ${s.targetCount}개)`,
     `마지막 수집 ${s.lastFetchedAt ? s.lastFetchedAt.toISOString() : "없음"}`,
     `오늘 GenRank 호출 ${s.usedToday}건`,
     s.quota?.dayRemaining != null ? `GenRank 응답 기준 오늘 남은 할당량 ${s.quota.dayRemaining}${s.quota.dayLimit != null ? `/${s.quota.dayLimit}` : ""}` : null,

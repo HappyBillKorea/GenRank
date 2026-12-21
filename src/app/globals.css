@@ -258,7 +258,7 @@ body {
   animation: ripple-out 2.8s ease-out infinite;
 }
 
-/* 조회 결과 카드: 앞면(업종·동네 고르기)이 넘어가고 뒷면(결과)이 넘어온다 */
+/* 조회 결과 카드: 앞면(음식 종류·동네 고르기)이 넘어가고 뒷면(결과)이 넘어온다 */
 .flip-stage {
   perspective: 1200px;
 }

@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Users } from "lucide-react";
-import { dangolStats, hiddenGems, sggShops } from "@/lib/dangol";
-import { EMPTY_DONG, FIND_HREF } from "@/lib/dangol-core";
+import { foodCategory } from "@/config/food";
+import { countsByCategory, dangolStats, gemsByCategory, sggShops } from "@/lib/dangol";
+import { categoryQuery, EMPTY_DONG, FIND_HREF, mapTitle, shopWord } from "@/lib/dangol-core";
 import { nationTiles, sidoTiles, sigunguDongTiles } from "@/lib/dangol-map";
 import { DONG_TOTAL, findSido, findSigungu, MAP_ATTRIBUTION, regionChoices, sigunguLabel } from "@/lib/regions";
 import { DangolNav } from "@/components/dangol/DangolNav";
+import { FoodFilter } from "@/components/dangol/FoodFilter";
 import { GemBlock } from "@/components/dangol/PeopleBoard";
 import { ShopList } from "@/components/dangol/ShopList";
 import { DongTileMap, RegionTileMap } from "@/components/dangol/TileMap";
@@ -30,25 +32,40 @@ const TOWN_LIST = 20;
 /**
  * 단골집 지도. r 로 보는 범위를 정한다: 없음 = 전국(시도 타일), 2자리 = 시도(시군구 타일), 5자리 = 시군구(동 타일).
  * 시군구까지 들어오면 "동네 페이지"다: 동네 지도 + 단골 목록 + 숨은 보석 + 동네 지도 공유 카드.
- * d = 처음부터 골라 둘 동 코드.
+ * d = 처음부터 골라 둘 동 코드. c = 음식 종류(그 종류의 단골집만 센다: "서울 강남구 치킨 단골 지도").
  */
-export default async function DangolMap({ searchParams }: { searchParams: Promise<{ r?: string; d?: string }> }) {
+export default async function DangolMap({ searchParams }: { searchParams: Promise<{ r?: string; d?: string; c?: string }> }) {
   const sp = await searchParams;
   const sgg = findSigungu(sp.r);
   const sido = findSido(sgg ? sgg.sido : sp.r);
-  const stats = await dangolStats();
+  const food = foodCategory(sp.c);
+  const mapFood = food ? { key: food.key, name: food.name } : null;
+  const cq = categoryQuery(food?.key);
+  const word = shopWord(food?.key); // "치킨 단골집" / "단골집"
+  const stats = await dangolStats(food?.key);
+  /** 범위(r)와 음식 종류(c)로 이 화면의 주소를 만든다 */
+  const href = (r: string | null, c: string | null) => {
+    const q = [r ? `r=${r}` : "", c ? `c=${c}` : ""].filter(Boolean).join("&");
+    return `/dangol/map${q ? `?${q}` : ""}`;
+  };
 
-  const crumbs: { href: string; label: string }[] = [{ href: "/dangol/map", label: "전국" }];
-  if (sido) crumbs.push({ href: `/dangol/map?r=${sido.code}`, label: sido.short });
-  if (sgg && sido && sigunguLabel(sgg) !== sido.short) crumbs.push({ href: `/dangol/map?r=${sgg.code}`, label: sgg.name });
+  const crumbs: { href: string; label: string }[] = [{ href: href(null, food?.key ?? null), label: "전국" }];
+  if (sido) crumbs.push({ href: href(sido.code, food?.key ?? null), label: sido.short });
+  if (sgg && sido && sigunguLabel(sgg) !== sido.short) crumbs.push({ href: href(sgg.code, food?.key ?? null), label: sgg.name });
 
-  const dong = sgg ? await sigunguDongTiles(sgg) : null;
-  const region = !dong ? (sido ? await sidoTiles(sido) : await nationTiles()) : null;
+  const dong = sgg ? await sigunguDongTiles(sgg, food?.key) : null;
+  const region = !dong ? (sido ? await sidoTiles(sido, food?.key) : await nationTiles(food?.key)) : null;
   const here = sgg && dong ? sigunguLabel(sgg) : sido ? sido.name : "전국";
+  const title = mapTitle(here, food?.key);
   const empty = DONG_TOTAL - stats.dongs;
-  // 동네 페이지에서만 읽는다: 그 동네의 단골 목록과 숨은 보석
-  const [townShops, townGems] = sgg && dong ? await Promise.all([sggShops(sgg.code, TOWN_LIST), hiddenGems(10, sgg.code)]) : [[], []];
+  // 동네 페이지에서만 읽는다: 그 동네의 단골 목록과 숨은 보석. 음식 종류별 수는 고르기 칩의 표시에 쓴다(동네 페이지에서는 그 동네 안의 수).
+  const [townShops, townGems, counts] = await Promise.all([
+    sgg && dong ? sggShops(sgg.code, TOWN_LIST, food?.key) : Promise.resolve([]),
+    sgg && dong ? gemsByCategory(10, sgg.code) : Promise.resolve(null),
+    countsByCategory(sgg && dong ? sgg.code : undefined),
+  ]);
   const stamped = dong ? dong.tiles.filter((t) => t.count > 0).length : 0;
+  const n = (v: number) => v.toLocaleString("ko-KR");
 
   return (
     <>
@@ -56,20 +73,31 @@ export default async function DangolMap({ searchParams }: { searchParams: Promis
       <DangolNav current="map" />
       <main className="mx-auto w-full max-w-xl px-5 pb-10 pt-5">
         <p className="eyebrow">단골집 지도</p>
-        <h1 className="mt-0.5 text-[26px] font-extrabold leading-snug tracking-tight text-ink">{here} 단골집 지도</h1>
+        <h1 className="mt-0.5 text-[26px] font-extrabold leading-snug tracking-tight text-ink" data-map-title>
+          {title}
+        </h1>
         {dong ? (
           <p className="mt-1.5 text-[15px] text-sub" data-town-stats={dong.shops}>
             {dong.shops > 0
-              ? `단골집 ${dong.shops.toLocaleString("ko-KR")}곳이 찍혔어요. ${dong.tiles.length}개 동 가운데 ${stamped}곳에 찍혔고, 나머지는 ‘${EMPTY_DONG}’예요.`
-              : `${dong.tiles.length}개 동이 모두 ‘${EMPTY_DONG}’예요. 이 동네 첫 단골집을 찍어 보세요.`}
+              ? `${word} ${n(dong.shops)}곳이 찍혔어요. ${dong.tiles.length}개 동 가운데 ${stamped}곳에 찍혔${food ? "어요." : `고, 나머지는 ‘${EMPTY_DONG}’예요.`}`
+              : food
+                ? `이 동네에는 아직 ${word}이 없어요. 아는 집이 있다면 찍어 보세요.`
+                : `${dong.tiles.length}개 동이 모두 ‘${EMPTY_DONG}’예요. 이 동네 첫 단골집을 찍어 보세요.`}
           </p>
         ) : (
           <p className="mt-1.5 text-[15px] text-sub" data-map-stats>
             {stats.shops > 0
-              ? `전국 ${DONG_TOTAL.toLocaleString("ko-KR")}개 동 가운데 ${stats.dongs.toLocaleString("ko-KR")}곳에 단골집이 찍혔어요. 나머지 ${empty.toLocaleString("ko-KR")}개 동은 ‘${EMPTY_DONG}’예요.`
-              : `전국 ${DONG_TOTAL.toLocaleString("ko-KR")}개 동이 모두 ‘${EMPTY_DONG}’예요. 우리 동네 첫 단골집을 찍어 보세요.`}
+              ? `전국 ${n(DONG_TOTAL)}개 동 가운데 ${n(stats.dongs)}곳에 ${word}이 찍혔어요.${food ? "" : ` 나머지 ${n(empty)}개 동은 ‘${EMPTY_DONG}’예요.`}`
+              : food
+                ? `아직 찍힌 ${word}이 없어요. 아는 집이 있다면 첫 번째로 찍어 보세요.`
+                : `전국 ${n(DONG_TOTAL)}개 동이 모두 ‘${EMPTY_DONG}’예요. 우리 동네 첫 단골집을 찍어 보세요.`}
           </p>
         )}
+
+        {/* 음식 종류 고르기: 고르면 지도·단골 목록이 그 종류만 보여 준다 */}
+        <div className="mt-3">
+          <FoodFilter current={food?.key ?? null} counts={counts} hrefOf={(key) => href(sgg && dong ? sgg.code : (sido?.code ?? null), key)} />
+        </div>
 
         <nav aria-label="보고 있는 지역" className="mt-3 flex flex-wrap items-center gap-1 text-[15px] font-bold" data-map-crumbs>
           {crumbs.map((c, i) => (
@@ -89,29 +117,31 @@ export default async function DangolMap({ searchParams }: { searchParams: Promis
         </nav>
 
         <div className="mt-3">
-          <TownPicker regions={regionChoices()} current={sgg && dong ? sgg.code : null} sido={sido?.code ?? null} href="/dangol/map?r={code}" />
+          <TownPicker regions={regionChoices()} current={sgg && dong ? sgg.code : null} sido={sido?.code ?? null} href={`/dangol/map?r={code}${cq}`} />
         </div>
 
         <div className="mt-3" data-map-level={dong ? "dong" : sido ? "sigungu" : "sido"}>
           {dong && sgg ? (
             <>
               <DongTileMap
-                key={sgg.code}
+                key={`${sgg.code}:${food?.key ?? "all"}`}
                 box={dong.box}
                 tiles={dong.tiles}
-                label={`${here} 동별 단골집 지도`}
+                label={`${title} (동별)`}
                 initial={dong.tiles.some((t) => t.code === sp.d) ? sp.d : null}
+                food={mapFood}
               />
-              {dong.shops > 0 && <SourceNote weekStart={dong.weekStart} national className="mt-3" />}
+              {dong.shops > 0 && <SourceNote weekStart={dong.weekStart} national={!food || !!food.genrank} className="mt-3" />}
             </>
           ) : (
             region && (
               <RegionTileMap
-                key={sido?.code ?? "kr"}
+                key={`${sido?.code ?? "kr"}:${food?.key ?? "all"}`}
                 box={region.box}
                 tiles={region.tiles}
-                label={`${here} 단골집 지도`}
+                label={title}
                 listTitle={sido ? "시·군·구를 골라 동네 지도로 들어가요" : "시·도를 골라 들어가요"}
+                food={mapFood}
               />
             )
           )}
@@ -124,7 +154,7 @@ export default async function DangolMap({ searchParams }: { searchParams: Promis
             <section className="mt-9" aria-labelledby="town-list-title" data-town-list={townShops.length}>
               <h2 id="town-list-title" className="flex items-center gap-2 text-[22px] font-extrabold leading-snug tracking-tight text-ink">
                 <Users size={21} className="shrink-0 text-brand" aria-hidden />
-                {here} 단골 목록
+                {here} {food ? `${food.name} ` : ""}단골 목록
               </h2>
               {townShops.length > 0 ? (
                 <>
@@ -137,14 +167,14 @@ export default async function DangolMap({ searchParams }: { searchParams: Promis
                 </>
               ) : (
                 <p className="mt-3 rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-4 text-center text-[15px] text-sub" data-town-list-empty>
-                  이 동네는 아직 단골 목록이 비어 있어요. 지금 찍으면 이 동네 첫 단골집이에요.
+                  {food ? `이 동네는 아직 ${food.name} 단골 목록이 비어 있어요. 아는 집이 있다면 찍어 보세요.` : "이 동네는 아직 단골 목록이 비어 있어요. 지금 찍으면 이 동네 첫 단골집이에요."}
                 </p>
               )}
             </section>
 
             {/* 동네 숨은 보석 */}
             <div className="mt-9">
-              <GemBlock gems={townGems} level={2} where={here} />
+              {townGems && <GemBlock gems={townGems} level={2} where={here} initial={food?.key} />}
             </div>
 
             {/* 동네 지도 공유 카드 */}
@@ -152,11 +182,11 @@ export default async function DangolMap({ searchParams }: { searchParams: Promis
               <h2 id="town-share-title" className="text-[22px] font-extrabold leading-snug tracking-tight text-ink">
                 우리 동네 지도 자랑하기
               </h2>
-              <p className="mb-3 mt-0.5 text-[15px] text-sub">{here} 단골집 지도를 카드 한 장으로 보내 보세요.</p>
+              <p className="mb-3 mt-0.5 text-[15px] text-sub">{title}를 카드 한 장으로 보내 보세요.</p>
               <ShareCard
-                sharePath={`/dangol/map?r=${sgg.code}`}
-                imagePath={`/dangol/map/card?r=${sgg.code}`}
-                title={`${here} 단골집 지도`}
+                sharePath={`/dangol/map?r=${sgg.code}${cq}`}
+                imagePath={`/dangol/map/card?r=${sgg.code}${cq}`}
+                title={title}
                 text="우리 동네 단골집 지도예요. AI는 내 단골집을 알까?"
                 fileName="dangol-town-card.png"
               />

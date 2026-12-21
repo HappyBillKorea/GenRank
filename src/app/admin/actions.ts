@@ -50,10 +50,10 @@ export async function setDangolHiddenAction(fd: FormData) {
   if (back.startsWith("/admin/dangol")) redirect(back);
 }
 
-// ── 운영: 업종 순위 자료 수집 ──
+// ── 운영: 카테고리 순위 자료 수집 ──
 export async function adminFetchCategory(fd: FormData) {
   await requireAdmin();
-  let msg = "업종 순위 자료를 수집했습니다.";
+  let msg = "카테고리 순위 자료를 수집했습니다.";
   try {
     await fetchCategoryCache(s(fd, "key"), "admin");
   } catch (e) {
@@ -72,7 +72,7 @@ export async function syncLists() {
   let msg: string;
   try {
     const c = await syncCategoryList("admin");
-    await seedPrefetchTargets("admin");
+    await seedPrefetchTargets();
     const r = await syncRegions("admin");
     msg = `카테고리 ${c}개, 지역 ${r}개를 동기화했습니다.`;
   } catch (e) {
@@ -82,7 +82,7 @@ export async function syncLists() {
   notice("/admin/operations", msg);
 }
 
-/** 밀린 업종(캐시가 없거나 6일 넘은 것)을 지금 수집한다. 몇 분 걸릴 수 있어 응답 뒤에 이어서 실행한다. */
+/** 밀린 카테고리(캐시가 없거나 6일 넘은 것)을 지금 수집한다. 몇 분 걸릴 수 있어 응답 뒤에 이어서 실행한다. */
 export async function adminRunPrefetch() {
   await requireAdmin();
   if (!process.env.GENRANK_API_KEY) notice("/admin/operations", "GENRANK_API_KEY가 설정되지 않았습니다.");
@@ -90,5 +90,5 @@ export async function adminRunPrefetch() {
     const log = await runPrefetchBatch({ bucket: "admin", trigger: "admin" }).catch((e) => [`실패: ${(e as Error).message}`]);
     console.log("[prefetch:admin]", log.join(" | "));
   });
-  notice("/admin/operations", "수집을 시작했습니다. 업종 하나에 20초쯤 걸리니, 2~3분 뒤 이 화면을 새로고침해 결과를 확인해 주세요.");
+  notice("/admin/operations", "수집을 시작했습니다. 카테고리 하나에 20초쯤 걸리니, 2~3분 뒤 이 화면을 새로고침해 결과를 확인해 주세요.");
 }

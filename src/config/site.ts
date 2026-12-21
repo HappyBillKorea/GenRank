@@ -7,7 +7,7 @@ export const LIMITS = {
   // GenRank 무료 키: 분당 10 / 하루 100 / 월 1,000
   // 키 등급이 다르면 환경변수로 조정한다.
   genrankDailyTotal: envInt("GENRANK_DAILY_LIMIT", 100),
-  genrankDailyBatch: envInt("GENRANK_DAILY_BATCH", 15), // 주간 업종 순위 수집
+  genrankDailyBatch: envInt("GENRANK_DAILY_BATCH", 15), // 주간 카테고리 순위 수집
   // 초기 수집(시드)은 배치 몫을 넘겨 쓸 수 있되, 하루 한도에서 이만큼은 단골집 조회 몫으로 남긴다.
   genrankSeedReserve: envInt("GENRANK_SEED_RESERVE", 30),
   // 단골집 조회의 가게 이름 검색. 화면을 보는 것은 0건이고, 순위 목록에 없는 이름을 조회할 때만 1건을 쓴다.

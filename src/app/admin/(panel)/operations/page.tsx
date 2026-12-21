@@ -26,7 +26,7 @@ const RUN_TRIGGER: Record<string, string> = {
   "cron-endpoint": "외부 크론",
 };
 
-// 운영: GenRank 호출 예산과 업종 순위 자료 수집
+// 운영: GenRank 호출 예산과 카테고리 순위 자료 수집
 export default async function OperationsPage({ searchParams }: { searchParams: Promise<{ notice?: string; q?: string }> }) {
   await requireAdmin();
   const { notice, q } = await searchParams;
@@ -76,16 +76,16 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
             <p className="text-xs text-sub">entity 필드: {shape.entity.join(", ")}</p>
           </div>
         ) : (
-          <p className="mt-2 text-sm text-sub">아직 받은 가게 개요 응답이 없습니다. 주간 수집(업종 1위 가게)이 한 번 돌면 여기에 필드 이름이 기록됩니다.</p>
+          <p className="mt-2 text-sm text-sub">아직 받은 가게 개요 응답이 없습니다. 주간 수집(카테고리 1위 가게)이 한 번 돌면 여기에 필드 이름이 기록됩니다.</p>
         )}
       </section>
 
       <section>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-ink">업종 순위 자료 수집</h2>
+          <h2 className="text-xl font-bold text-ink">카테고리 순위 자료 수집</h2>
           <div className="flex flex-wrap gap-2">
             <form action={adminRunPrefetch}>
-              <button type="submit" className="btn btn-primary btn-sm">밀린 업종 지금 수집</button>
+              <button type="submit" className="btn btn-primary btn-sm">밀린 카테고리 지금 수집</button>
             </form>
             <form action={syncLists}>
               <button type="submit" className="btn btn-ghost btn-sm">카테고리·지역 목록 동기화 (2회 호출)</button>
@@ -93,13 +93,13 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
           </div>
         </div>
         <p className="mt-1 text-sm text-sub">
-          자동 수집: 서버가 시작할 때와 이후 6시간마다 확인해, 아래 업종 중 자료가 없거나 6일 넘은 것만 전국 순위와 1위 가게 정보를 수집합니다(업종마다 주 1회, 2회 호출). 화면은
+          자동 수집: 서버가 시작할 때와 이후 6시간마다 확인해, 아래 카테고리 중 자료가 없거나 6일 넘은 것만 전국 순위와 1위 가게 정보를 수집합니다(카테고리마다 주 1회, 2회 호출). 화면은
           항상 이 캐시에서 읽습니다.
           {state.get("categories_synced_at") ? ` 목록 동기화: ${fmtDate(new Date(String(state.get("categories_synced_at"))))}` : " 아직 카테고리 목록을 동기화하지 않았습니다."}
         </p>
         <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <Stat label="자료가 있는 업종" value={`${prefetch.cacheCount}개`} sub={`수집 대상 ${prefetch.targetCount}개`} />
-          <Stat label="마지막 수집 시각" value={fmtDate(prefetch.lastFetchedAt)} sub="업종 자료가 마지막으로 저장된 때" />
+          <Stat label="자료가 있는 카테고리" value={`${prefetch.cacheCount}개`} sub={`수집 대상 ${prefetch.targetCount}개`} />
+          <Stat label="마지막 수집 시각" value={fmtDate(prefetch.lastFetchedAt)} sub="카테고리 자료가 마지막으로 저장된 때" />
           <Stat
             label="마지막 수집 실행"
             value={prefetch.lastRun ? fmtDate(new Date(prefetch.lastRun.at)) : "-"}
@@ -116,12 +116,12 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
             </ul>
           </details>
         )}
-        {unresolved.length > 0 && <p className="mt-2 text-sm text-point-dark">카테고리를 찾지 못한 초기 키워드: {unresolved.join(", ")} — 아래 검색으로 직접 추가해 주세요.</p>}
+        {unresolved.length > 0 && <p className="mt-2 text-sm text-point-dark">GenRank 목록에서 찾지 못한 카테고리: {unresolved.join(", ")} — 음식 카테고리 연결 표(src/config/food.ts)를 확인해 주세요. 그동안 이 카테고리는 순위 없이 보여 줍니다.</p>}
         <div className="mt-3 overflow-x-auto rounded-2xl border border-line bg-white">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-line bg-canvas text-xs text-sub">
               <tr>
-                {["업종", "기준 주차", "마지막 수집", ""].map((h) => (
+                {["카테고리", "기준 주차", "마지막 수집", ""].map((h) => (
                   <th key={h} className="px-3 py-2 font-semibold">{h}</th>
                 ))}
               </tr>
@@ -129,7 +129,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
             <tbody className="divide-y divide-line">
               {targets.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-3 py-8 text-center text-sub">프리페치 대상이 없습니다. 목록을 동기화한 뒤 업종을 추가해 주세요.</td>
+                  <td colSpan={4} className="px-3 py-8 text-center text-sub">프리페치 대상이 없습니다. 목록을 동기화한 뒤 카테고리을 추가해 주세요.</td>
                 </tr>
               )}
               {targets.map((t) => {
@@ -162,12 +162,12 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
           </table>
         </div>
         <form method="get" className="mt-3 flex gap-2">
-          <input name="q" defaultValue={q ?? ""} className="input max-w-xs" placeholder="추가할 업종 검색" aria-label="추가할 업종 검색" />
+          <input name="q" defaultValue={q ?? ""} className="input max-w-xs" placeholder="추가할 카테고리 검색" aria-label="추가할 카테고리 검색" />
           <button type="submit" className="btn btn-ghost">검색</button>
         </form>
         {q && (
           <ul className="mt-2 divide-y divide-line rounded-2xl border border-line bg-white text-sm">
-            {found.length === 0 && <li className="px-3 py-3 text-sub">일치하는 업종이 없습니다. (동기화된 카테고리 목록에서만 찾습니다)</li>}
+            {found.length === 0 && <li className="px-3 py-3 text-sub">일치하는 카테고리이 없습니다. (동기화된 카테고리 목록에서만 찾습니다)</li>}
             {found.map((o) => (
               <li key={o.key} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span>

@@ -4,13 +4,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, MapPinned, Sprout } from "lucide-react";
-import { EMPTY_DONG, findInDongHref, tileLegend, tileLevel, type AiStatus } from "@/lib/dangol-core";
+import { categoryQuery, EMPTY_DONG, findInDongHref, rankText, tileLegend, tileLevel, type AiStatus } from "@/lib/dangol-core";
 import { AiBadge } from "@/components/dangol/AiBadge";
+import { foodCategory } from "@/config/food";
 
 // 단골집 지도: 행정구역 타일에 "찍힌 단골집 수"를 색으로 보여 준다.
 // 가게의 주소는 모른다. 그래서 가게 위치인 척하는 핀은 찍지 않는다. 타일은 구역의 경계일 뿐이다.
 // 내 단골집을 찍으면 그 "동"의 가운데에 점 하나와 퍼지는 물결을 그린다. 동 단위 표시이고, 화면에도 그렇게 적는다.
 // 색만으로 구분하지 않도록 지도 아래에 같은 내용을 글자 목록(이름 + 숫자)으로 함께 둔다.
+// 음식 종류를 골라 보는 지도에서는(food) 그 종류의 단골집만 센 수가 넘어온다. 그때는 문구도 그 종류로 적는다.
+
+/** 지도가 지금 보여 주는 음식 종류. 고르지 않았으면 null(모든 단골집) */
+export type MapFood = { key: string; name: string } | null;
+const shopWord = (food: MapFood) => (food ? `${food.name} 단골집` : "단골집");
+/** 그 종류의 단골집이 아직 없는 동네를 부르는 말 */
+const emptyWord = (food: MapFood) => (food ? `아직 ${food.name} 단골집이 없는 동네` : EMPTY_DONG);
 
 /** 타일 색: 0은 "아직 없음"(회색 점선), 1~4는 한 가지 초록색이 점점 진해진다 */
 export const TILE_FILL = ["#f3f0ea", "#c5dfd0", "#8fc0a6", "#3f8a6b", "#17503c"] as const;
@@ -40,7 +48,7 @@ const MAX_H = 420;
  * pulse: 방금 단골집이 찍힌 타일들. 가운데에서 은은한 물결만 퍼진다.
  * fill: 부모 상자를 꽉 채운다(메인 첫 화면). 기본은 가로를 채우고 세로는 MAX_H 까지.
  */
-function TileSvg({ box, tiles, selected, mine, pulse, onPick, label, fill = false }: {
+function TileSvg({ box, tiles, selected, mine, pulse, onPick, label, fill = false, food = null }: {
   box: [number, number, number, number];
   tiles: MapTile[];
   selected?: string | null;
@@ -49,6 +57,7 @@ function TileSvg({ box, tiles, selected, mine, pulse, onPick, label, fill = fals
   onPick: (code: string) => void;
   label: string;
   fill?: boolean;
+  food?: MapFood;
 }) {
   const [x0, y0, x1, y1] = box;
   const pad = Math.max(x1 - x0, y1 - y0) * 0.035;
@@ -109,7 +118,7 @@ function TileSvg({ box, tiles, selected, mine, pulse, onPick, label, fill = fals
             role="button"
             tabIndex={0}
             aria-pressed={isSel}
-            aria-label={t.count > 0 ? `${t.name}: 단골집 ${t.count}곳${t.ranked ? ", AI 순위권 가게 있음" : ""}` : `${t.name}: ${EMPTY_DONG}`}
+            aria-label={t.count > 0 ? `${t.name}: ${shopWord(food)} ${t.count}곳${t.ranked ? ", AI 순위권 가게 있음" : ""}` : `${t.name}: ${emptyWord(food)}`}
             data-tile={t.code}
             data-count={t.count}
             data-level={level}
@@ -187,11 +196,11 @@ export function HeroMap({ box, tiles, label, mine = null, pulse, hrefOf }: {
 }
 
 /** 색 설명. dong: 동 화면에서는 주황 테두리(AI 순위권) 설명도 붙인다. */
-export function MapLegend({ dong = false, mine = null }: { dong?: boolean; mine?: string | null }) {
-  const labels = tileLegend();
+export function MapLegend({ dong = false, mine = null, food = null }: { dong?: boolean; mine?: string | null; food?: MapFood }) {
+  const labels = tileLegend(emptyWord(food));
   return (
     <div className="mt-3 space-y-1.5 text-[13px] text-sub" data-map-legend>
-      <p className="font-bold text-ink">색이 진할수록 그 동네에 찍힌 단골집이 많아요</p>
+      <p className="font-bold text-ink">색이 진할수록 그 동네에 찍힌 {shopWord(food)}이 많아요</p>
       <ul className="flex flex-wrap gap-x-3 gap-y-1.5">
         {labels.map((l, i) => (
           <li key={l} className="flex items-center gap-1.5">
@@ -200,8 +209,9 @@ export function MapLegend({ dong = false, mine = null }: { dong?: boolean; mine?
           </li>
         ))}
       </ul>
-      {dong && (
-        <p className="flex items-center gap-1.5">
+      {/* 순위 자료가 없는 음식 종류(치킨 등)만 보는 지도에는 순위권 가게가 있을 수 없어, 이 줄을 두지 않는다 */}
+      {dong && (!food || foodCategory(food.key)?.genrank) && (
+        <p className="flex items-center gap-1.5" data-legend-ranked>
           <span className="inline-block h-4 w-4 rounded-[5px] bg-white" style={{ border: `2.5px solid ${POINT}` }} aria-hidden />
           주황 테두리: AI 순위권(전국 10위 안) 가게가 찍힌 동
         </p>
@@ -252,31 +262,40 @@ function Chips({ tiles, selected, onPick, hrefOf }: { tiles: MapTile[]; selected
 }
 
 /** 전국(시도)·시도(시군구) 화면: 타일을 누르면 그 지역으로 들어간다 */
-export function RegionTileMap({ box, tiles, label, listTitle, headingLevel = 2 }: { box: [number, number, number, number]; tiles: MapTile[]; label: string; listTitle: string; headingLevel?: 2 | 3 }) {
+export function RegionTileMap({ box, tiles, label, listTitle, headingLevel = 2, food = null }: {
+  box: [number, number, number, number];
+  tiles: MapTile[];
+  label: string;
+  listTitle: string;
+  headingLevel?: 2 | 3;
+  food?: MapFood;
+}) {
   const router = useRouter();
   const H = headingLevel === 2 ? "h2" : "h3";
-  const hrefOf = (code: string) => `/dangol/map?r=${code}`;
+  // 고른 음식 종류는 더 좁은 지역으로 들어가도 그대로 따라간다
+  const hrefOf = (code: string) => `/dangol/map?r=${code}${categoryQuery(food?.key)}`;
   return (
     <div>
       <div className="rounded-[20px] bg-white p-3 shadow-card">
-        <TileSvg box={box} tiles={tiles} onPick={(code) => router.push(hrefOf(code))} label={label} />
+        <TileSvg box={box} tiles={tiles} onPick={(code) => router.push(hrefOf(code))} label={label} food={food} />
       </div>
-      <MapLegend />
+      <MapLegend food={food} />
       <H className={`mt-6 font-extrabold text-ink ${headingLevel === 2 ? "text-lg" : "text-[15px]"}`}>{listTitle}</H>
       <Chips tiles={tiles} hrefOf={hrefOf} />
     </div>
   );
 }
 
-export type TileShop = { id: string; name: string; categoryName: string; status: AiStatus; rank: number | null; lookups: number };
+export type TileShop = { id: string; name: string; categoryName: string; status: AiStatus; rank: number | null; rankCategory: string | null; lookups: number };
 export type DongTileData = MapTile & { shops: TileShop[] };
 
 /**
  * 시군구 지도: 동 타일을 누르면 그 동의 단골집 목록과 AI 인식 상태가 아래에 뜬다.
  * mine: 방금 조회한 내 단골집의 동. 굵은 테두리로 강조하고 처음부터 골라 둔다.
  * compact: 메인 화면용. 아래 글자 목록에는 단골집이 찍힌 동만 두고, 동마다 5곳까지만 보여 준다(나머지는 큰 지도로 보낸다).
+ * food: 음식 종류를 골라 보는 중이면 그 종류. 그 종류의 단골집만 세어 온 지도라서, 빈 동을 "아무도 안 찍은 동네"라고 하지 않는다.
  */
-export function DongTileMap({ box, tiles, label, initial = null, mine = null, mineShopId = null, compact = false }: {
+export function DongTileMap({ box, tiles, label, initial = null, mine = null, mineShopId = null, compact = false, food = null }: {
   box: [number, number, number, number];
   tiles: DongTileData[];
   label: string;
@@ -284,6 +303,7 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
   mine?: string | null;
   mineShopId?: string | null;
   compact?: boolean;
+  food?: MapFood;
 }) {
   const [selected, setSelected] = useState<string | null>(initial ?? mine);
   const panel = useRef<HTMLDivElement>(null);
@@ -303,33 +323,34 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
   return (
     <div>
       <div className="rounded-[20px] bg-white p-3 shadow-card">
-        <TileSvg box={box} tiles={tiles} selected={selected} mine={mine} onPick={pick} label={label} />
+        <TileSvg box={box} tiles={tiles} selected={selected} mine={mine} onPick={pick} label={label} food={food} />
       </div>
-      <MapLegend dong mine={mineName} />
+      <MapLegend dong mine={mineName} food={food} />
       <Chips tiles={compact ? tiles.filter((t) => t.count > 0 || t.code === selected) : tiles} selected={selected} onPick={pick} />
 
       <div ref={panel} className="mt-5 scroll-mt-4" aria-live="polite" data-dong-panel={cur?.code ?? ""}>
         {!cur ? (
           <p className="rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-5 text-center text-[15px] text-sub">
             <MapPinned size={22} className="mx-auto mb-1.5 text-brand" aria-hidden />
-            지도에서 동을 누르면 그 동네 단골집과, AI가 아는 집인지가 여기에 나와요.
+            지도에서 동을 누르면 그 동네 {shopWord(food)}과, AI가 아는 집인지가 여기에 나와요.
           </p>
         ) : cur.count === 0 ? (
           <div className="rounded-[20px] border-2 border-dashed border-mute bg-white/60 p-5 text-center">
             <Sprout size={24} className="mx-auto text-brand" aria-hidden />
             <h3 className="mt-1.5 text-lg font-extrabold text-ink" data-empty-dong>
-              {cur.name} · {EMPTY_DONG}
+              {cur.name} · {emptyWord(food)}
             </h3>
-            <p className="mt-1 text-[15px] text-sub">지금 찍으면 ‘{cur.name} 첫 단골 등록’ 배지를 받아요.</p>
+            {/* 음식 종류를 골라 보는 중에는 다른 종류의 단골집이 있을 수 있어 '첫 단골 등록' 배지를 약속하지 않는다 */}
+            <p className="mt-1 text-[15px] text-sub">{food ? `${cur.name}의 ${food.name} 단골집을 알고 있다면 찍어 보세요.` : `지금 찍으면 ‘${cur.name} 첫 단골 등록’ 배지를 받아요.`}</p>
             <Link href={findInDongHref(cur.code)} className="btn btn-secondary mt-3 w-full" data-first-cta>
-              {cur.name} 첫 단골집 찍기
+              {food ? `${cur.name}에 ${food.name} 단골집 찍기` : `${cur.name} 첫 단골집 찍기`}
               <ArrowRight size={19} aria-hidden />
             </Link>
           </div>
         ) : (
           <section className="card !p-4">
             <h3 className="text-lg font-extrabold text-ink">
-              {cur.name}에 찍힌 단골집 <span className="text-brand">{cur.count}곳</span>
+              {cur.name}에 찍힌 {shopWord(food)} <span className="text-brand">{cur.count}곳</span>
             </h3>
             <ul className="mt-2 divide-y divide-line" data-dong-list>
               {(compact ? cur.shops.slice(0, 5) : cur.shops).map((s) => (
@@ -344,7 +365,7 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
                         <AiBadge status={s.status} />
                         <span className="truncate">
                           {s.categoryName}
-                          {s.rank != null ? ` · 전국 ${s.rank}위` : ""}
+                          {s.rank != null ? ` · ${rankText(s)}` : ""}
                         </span>
                       </span>
                     </span>
@@ -356,8 +377,8 @@ export function DongTileMap({ box, tiles, label, initial = null, mine = null, mi
               ))}
             </ul>
             {compact && cur.count > 5 ? (
-              <Link href={`/dangol/map?r=${cur.code.slice(0, 5)}&d=${cur.code}`} className="link mt-1 inline-flex min-h-11 items-center text-[15px]" data-dong-more>
-                {cur.name} 단골집 {cur.count}곳 모두 보기
+              <Link href={`/dangol/map?r=${cur.code.slice(0, 5)}&d=${cur.code}${categoryQuery(food?.key)}`} className="link mt-1 inline-flex min-h-11 items-center text-[15px]" data-dong-more>
+                {cur.name} {shopWord(food)} {cur.count}곳 모두 보기
               </Link>
             ) : (
               cur.count > cur.shops.length && <p className="mt-1 text-[13px] text-sub">조회가 많은 {cur.shops.length}곳까지만 보여 드려요.</p>
