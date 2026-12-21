@@ -1,7 +1,7 @@
 import { Award, Flag, Gem, Search, Sparkles, type LucideIcon } from "lucide-react";
 import { dangolStory, dangolTitle, firstBadge, gemBadge, isRanked, type DangolView } from "@/lib/dangol-core";
 
-type V = Pick<DangolView, "name" | "status" | "rank" | "coverage" | "categoryName" | "mentions4w" | "trials4w" | "questions" | "firstInDong" | "dongName">;
+type V = Pick<DangolView, "name" | "status" | "rank" | "coverage" | "categoryKey" | "categoryName" | "rankCategory" | "mentions4w" | "trials4w" | "questions" | "firstInDong" | "dongName">;
 
 function look(v: V): { box: string; icon: string; sub: string; Icon: LucideIcon } {
   if (v.status === "known")
@@ -14,11 +14,12 @@ function look(v: V): { box: string; icon: string; sub: string; Icon: LucideIcon 
 }
 
 /**
- * 단골집 결과의 큰 상자: 칭호, 한마디, 순위, 배지(보석 · 첫 등록).
+ * 단골집 결과의 큰 상자: 칭호, 한줄평(두 문장), 순위, 배지(보석 · 첫 등록).
  * 메인 화면의 결과 카드(뒷면)와 단골집 상세 화면이 함께 쓴다. 저장된 자료에서 나온 문구만 보여 준다.
- * - AI가 아는 집: "AI도 인정한 단골집"(전국 10위 안) 또는 "아는 사람은 아는 집" + 순위
- * - AI가 모르는 집: "AI는 아직 몰라요. 당신만 아는 집이에요." + 보석 배지
+ * - AI 순위권(전국 10위 안): "AI도 인정한 국밥집이에요. 줄 서기 전에 가세요." + 순위("한식당 전국 2위")
+ * - AI가 모르는 집: "AI는 이 치킨집을 아직 몰라요. 동네 사람들만 아는 집이에요." + 보석 배지
  * - 그 동에 처음 찍힌 집: "○○동 첫 단골 등록" 배지
+ * 한줄평은 순위와 횟수를 보고 우리가 붙인 풀이다(AI가 한 말이 아니다). 이 상자를 쓰는 화면이 그 설명을 함께 적는다.
  */
 export function ResultHero({ v, className = "" }: { v: V; className?: string }) {
   const story = dangolStory(v);
@@ -41,14 +42,17 @@ export function ResultHero({ v, className = "" }: { v: V; className?: string }) 
           </p>
         </div>
       </div>
-      <p className="mt-3 text-[19px] font-extrabold leading-snug" data-dangol-headline>
-        {story.headline}
-      </p>
-      {story.brag && (
-        <p className="mt-0.5 text-[23px] font-extrabold leading-snug text-brand" data-dangol-brag>
-          {story.brag}
+      <div className="mt-3" data-dangol-review={story.review ?? ""}>
+        {story.review && <p className={`text-[13px] font-bold ${s.sub}`}>한줄평</p>}
+        <p className="break-keep text-[20px] font-extrabold leading-snug" data-dangol-headline>
+          {story.headline}
         </p>
-      )}
+        {story.brag && (
+          <p className={`break-keep text-[22px] font-extrabold leading-snug ${strong ? "" : "text-brand"}`} data-dangol-brag>
+            {story.brag}
+          </p>
+        )}
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {story.rankLine && (
           <p

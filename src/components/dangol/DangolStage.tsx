@@ -5,10 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ChevronDown, Heart, HelpCircle, Share2 } from "lucide-react";
 import { lookupMyDangol, type DangolFormState, type DangolSaved } from "@/app/dangol/actions";
-import type { CategoryOption } from "@/lib/category-key";
+import { FOOD_CATEGORIES } from "@/config/food";
 import { cleanShopName, dangolStory, REVIEW_NOTE, townHref } from "@/lib/dangol-core";
 import type { RegionChoice } from "@/lib/regions";
-import { CategoryPicker } from "@/components/CategoryPicker";
 import { ResultHero } from "@/components/dangol/ResultHero";
 import { HeroMap, type MapTile } from "@/components/dangol/TileMap";
 import { ShareCard } from "@/components/ShareCard";
@@ -35,14 +34,13 @@ function Select({ children, ...props }: React.SelectHTMLAttributes<HTMLSelectEle
 /**
  * 메인 첫 화면: 단골집 지도 위에 가게 이름 입력칸 하나. 조회는 세 단계로 이어진다.
  *  1) 이름: 가게 이름만 넣고 "내 단골집 찍어보기" (첫 화면에서 스크롤 없이)
- *  2) 카드 앞면: 업종과 동네를 고른다 (어느 업종의 순위를 볼지, 지도의 어느 동에 찍을지 알아야 해서)
+ *  2) 카드 앞면: 음식 종류(10가지 중 하나)와 동네를 고른다 (어느 순위를 볼지, 지도의 어느 동에 찍을지 알아야 해서)
  *  3) 카드 뒷면: 카드가 뒤집히며 결과가 나오고, 지도에는 그 동에 점이 찍히며 물결이 퍼진다 → "지도에 떴어요" 공유
  * 같은 이름의 다른 가게가 있으면 "혹시 이 가게인가요?" 후보를 보여 주고, 고르면 다시 보낸다.
  * initial: 지도에서 "이 동에 단골집 찍기"로 들어온 경우 동네를 미리 골라 둔다.
  * hero: 첫 화면을 채우는 전국(시·도) 타일 지도. pulse 는 방금 단골집이 찍힌 시·도.
  */
-export function DangolStage({ presets, regions, token, initial, hero, caption, sourceLabel }: {
-  presets: CategoryOption[];
+export function DangolStage({ regions, token, initial, hero, caption, sourceLabel }: {
   regions: RegionChoice[];
   token: string;
   initial?: (Region & { dongs: Dong[]; label: string }) | null;
@@ -54,8 +52,8 @@ export function DangolStage({ presets, regions, token, initial, hero, caption, s
   const router = useRouter();
   const [state, action, pending] = useActionState<DangolFormState, FormData>(lookupMyDangol, {});
   const [name, setName] = useState("");
-  const [asked, setAsked] = useState(false); // 이름을 받고 카드 앞면(업종·동네)을 보여 주는 중
-  const [category, setCategory] = useState<CategoryOption | null>(null);
+  const [asked, setAsked] = useState(false); // 이름을 받고 카드 앞면(음식 종류·동네)을 보여 주는 중
+  const [category, setCategory] = useState<string | null>(null); // 고른 음식 종류의 key
   const [sido, setSido] = useState(initial?.sido ?? "");
   const [sgg, setSgg] = useState(initial?.sgg ?? "");
   const [dong, setDong] = useState(initial?.dong ?? "");
@@ -208,7 +206,7 @@ export function DangolStage({ presets, regions, token, initial, hero, caption, s
       setAsked(true);
       return;
     }
-    if (!category) return setLocalError("업종을 골라 주세요.");
+    if (!category) return setLocalError("음식 종류를 골라 주세요.");
     if (!dong) return setLocalError("동네를 동까지 골라 주세요.");
     setLocalError(null);
     send();
@@ -255,7 +253,7 @@ export function DangolStage({ presets, regions, token, initial, hero, caption, s
                 ref={nameInput}
                 name="name"
                 className="input pl-11 shadow-card"
-                placeholder="단골집 이름 (예: 별빛미용실)"
+                placeholder="단골 음식점 이름 (예: 별빛국밥)"
                 aria-label="단골집 이름"
                 autoComplete="off"
                 enterKeyHint="search"
@@ -270,7 +268,7 @@ export function DangolStage({ presets, regions, token, initial, hero, caption, s
               </p>
             )}
             <p className="mt-1.5 text-[13px] leading-snug text-sub" data-dangol-privacy>
-              가게 이름·업종·동만 저장해요. 누가 찍었는지는 저장 안 해요.
+              가게 이름·음식 종류·동만 저장해요. 누가 찍었는지는 저장 안 해요.
             </p>
           </>
         ) : (
@@ -282,12 +280,12 @@ export function DangolStage({ presets, regions, token, initial, hero, caption, s
                   {shop.categoryName} · {shop.regionName}
                 </p>
                 <ResultHero v={shop} className="mt-2" />
-                {story.review && (
-                  <p className="mt-3 px-1 text-[18px] font-extrabold leading-snug text-ink" data-dangol-review>
-                    “{story.review}”
+                {story.basis && (
+                  <p className="mt-2 rounded-2xl border border-dashed border-mute bg-white/60 px-3 py-2 text-[14px] leading-snug text-sub" data-dangol-basis>
+                    {story.basis}
                   </p>
                 )}
-                {story.review && <p className="mt-1 px-1 text-[13px] leading-relaxed text-sub">{REVIEW_NOTE}</p>}
+                {story.review && <p className="mt-2 px-1 text-[13px] leading-relaxed text-sub">{REVIEW_NOTE}</p>}
                 <p className="mt-2 px-1 text-[15px] text-sub" data-dangol-lookups={shop.lookups}>
                   이 단골집은 지금까지 <strong className="font-extrabold text-brand-dark">{shop.lookups}번</strong> 찍혔어요.
                   {shown?.counted === false && (
@@ -310,22 +308,36 @@ export function DangolStage({ presets, regions, token, initial, hero, caption, s
                 </p>
               </div>
             ) : (
-              // ── 카드 앞면: 업종과 동네 ──
+              // ── 카드 앞면: 음식 종류와 동네 ──
               <div className={`card !p-4 ${leaving ? "flip-out" : "animate-rise"}`} data-ask-card>
                 <input type="hidden" name="name" value={name} />
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="eyebrow">두 가지만 고르면 바로 알려 드려요</p>
                     <h2 className="mt-0.5 break-keep text-[20px] font-extrabold leading-snug text-ink" data-ask-title>
-                      ‘{name}’ 어떤 가게인가요?
+                      ‘{name}’ 어떤 음식점인가요?
                     </h2>
                   </div>
                   <button type="button" onClick={backToName} disabled={pending || leaving} className="min-h-11 shrink-0 px-1 text-sm font-bold text-brand underline underline-offset-4" data-ask-back>
                     이름 바꾸기
                   </button>
                 </div>
-                <div className="mt-3">
-                  <CategoryPicker presets={presets} value={category} onChange={edit(setCategory)} />
+                {/* 음식 종류: 정해 둔 10가지만, 늘 같은 순서로. 그 밖의 종류는 받지 않는다. */}
+                <input type="hidden" name="categoryKey" value={category ?? ""} />
+                <div role="radiogroup" aria-label="음식 종류" className="mt-3 grid grid-cols-2 gap-2" data-food-chips>
+                  {FOOD_CATEGORIES.map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={category === c.key}
+                      onClick={() => edit(setCategory)(c.key)}
+                      className={`min-h-11 rounded-2xl border-2 px-2 text-base font-extrabold ${category === c.key ? "border-brand bg-brand text-white" : "border-line bg-white text-ink"}`}
+                      data-food={c.key}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
                 </div>
                 <p className="mt-4 text-[15px] font-extrabold text-ink">어느 동네 단골집인가요?</p>
                 <div className="mt-2 grid grid-cols-2 gap-2">
@@ -370,7 +382,7 @@ export function DangolStage({ presets, regions, token, initial, hero, caption, s
                   </p>
                 )}
                 <p className="mt-3 text-[13px] leading-snug text-sub" data-dangol-privacy>
-                  가게 이름·업종·동만 저장해요. 누가 찍었는지는 저장 안 해요.
+                  가게 이름·음식 종류·동만 저장해요. 누가 찍었는지는 저장 안 해요.
                 </p>
               </div>
             )}

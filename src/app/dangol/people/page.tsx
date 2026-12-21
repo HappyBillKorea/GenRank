@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { categoryDuels, hiddenGems, topDangol } from "@/lib/dangol";
+import { categoryDuels, gemsByCategory, topByCategory, topDangol } from "@/lib/dangol";
 import { FIND_HREF } from "@/lib/dangol-core";
 import { feedItems } from "@/lib/dangol-feed";
 import { DangolNav } from "@/components/dangol/DangolNav";
@@ -14,13 +14,13 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "다른 사람들 단골집",
-  description: "방금 찍힌 단골집, 가장 많이 찍힌 단골집, AI 순위권 밖의 숨은 보석을 모아 보여 드려요.",
+  description: "방금 찍힌 단골집, 가장 많이 찍힌 단골집, AI가 아직 모르는 숨은 보석을 음식 종류별로 모아 보여 드려요.",
   robots: { index: false, follow: true }, // 방문자가 입력한 가게 이름이 보이는 화면
 };
 
-/** 메인의 피드·랭킹·숨은 보석을 더 길게 보는 화면 + 업종별 "AI 1위 vs 단골 1위" */
+/** 메인의 피드·랭킹·숨은 보석을 더 길게 보는 화면 + 음식 종류별 "AI 1위 vs 단골 1위" */
 export default async function DangolPeople() {
-  const [feed, top, gems, duels] = await Promise.all([feedItems(12), topDangol(10), hiddenGems(10), categoryDuels(6)]);
+  const [feed, top, topCat, gems, duels] = await Promise.all([feedItems(12), topDangol(10), topByCategory(10), gemsByCategory(10), categoryDuels(6)]);
 
   return (
     <>
@@ -31,7 +31,7 @@ export default async function DangolPeople() {
         <h1 className="mt-0.5 text-[26px] font-extrabold leading-snug tracking-tight text-ink">다른 사람들 단골집은 어디일까?</h1>
 
         <div className="mt-6">
-          <RankingBlock top={top} shops={feed.shops} level={2} />
+          <RankingBlock top={top} byCategory={topCat} shops={feed.shops} level={2} />
         </div>
         <div className="mt-9">
           <DuelCards duels={duels} level={2} />

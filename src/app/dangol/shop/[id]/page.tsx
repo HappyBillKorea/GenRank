@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { getDangol } from "@/lib/dangol";
-import { dangolStory, dangolTitle, FIND_HREF, REVIEW_NOTE, statusLabel, townHref } from "@/lib/dangol-core";
+import { dangolStory, dangolTitle, FIND_HREF, rankText, REVIEW_NOTE, statusLabel, townHref } from "@/lib/dangol-core";
 import { sigunguDongTiles } from "@/lib/dangol-map";
 import { findSigungu, MAP_ATTRIBUTION, sigunguLabel } from "@/lib/regions";
 import { AiBadge } from "@/components/dangol/AiBadge";
@@ -67,18 +67,18 @@ export default async function DangolShopPage({ params }: { params: Promise<{ id:
 
         <ResultHero v={v} className="animate-rise mt-3" />
 
-        {/* 단골집 정보: 가게 이름 · 업종 · 지역 · AI 인식 상태 · 단골 수 (저장하는 것은 이것뿐이다) */}
+        {/* 단골집 정보: 가게 이름 · 음식 종류 · 지역 · AI 인식 상태 · 단골 수 (저장하는 것은 이것뿐이다) */}
         <dl className="card mt-4 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2.5 !p-4 text-[15px]" data-dangol-info>
           <dt className="font-bold text-sub">가게 이름</dt>
           <dd className="min-w-0 break-keep font-extrabold text-ink">{v.name}</dd>
-          <dt className="font-bold text-sub">업종</dt>
+          <dt className="font-bold text-sub">음식 종류</dt>
           <dd className="font-bold text-ink">{v.categoryName}</dd>
           <dt className="font-bold text-sub">지역</dt>
           <dd className="font-bold text-ink">{v.regionName}</dd>
           <dt className="font-bold text-sub">AI 인식</dt>
           <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-ink" data-dangol-ai={statusLabel(v)}>
             <AiBadge status={v.status} />
-            {v.rank != null && <span>전국 {v.rank}위</span>}
+            {v.rank != null && <span>{rankText(v)}</span>}
           </dd>
           <dt className="font-bold text-sub">단골 수</dt>
           <dd className="font-bold text-ink" data-dangol-lookups={v.lookups}>
@@ -86,17 +86,13 @@ export default async function DangolShopPage({ params }: { params: Promise<{ id:
           </dd>
         </dl>
 
+        {/* 한줄평은 위의 큰 상자에 적혀 있다. 여기에는 그 근거와, 한줄평이 우리 풀이라는 설명을 둔다. */}
         <section className="card mt-4" aria-labelledby="review-title">
           <h2 id="review-title" className="eyebrow">
-            {story.review ? "한줄평" : "확인한 내용"}
+            확인한 내용
           </h2>
-          {story.review && (
-            <p className="mt-1 text-[21px] font-extrabold leading-snug text-ink" data-dangol-review>
-              “{story.review}”
-            </p>
-          )}
           {story.facts.length > 0 && (
-            <ul className="mt-2 space-y-1 text-[15px] text-ink" data-dangol-facts>
+            <ul className="mt-1 space-y-1 text-[15px] text-ink" data-dangol-facts>
               {story.facts.map((f) => (
                 <li key={f}>{f}</li>
               ))}

@@ -8,8 +8,8 @@ const PORT = Number(process.env.MOCK_PORT || 4010);
 const WEEK = "2026-12-13";
 const meta = { methodology_version: "7.1", generated_at: new Date().toISOString() };
 
-// 카테고리 이름·구성은 실제 GenRank 목록을 본떴다: "음식점"·"학원"이라는 통합 카테고리는 없고,
-// "네일"·"카페"는 다른 분류(화장품 "네일 케어", "스터디카페 및 독서실")에도 걸린다.
+// 카테고리 이름·구성은 실제 GenRank 목록을 본떴다: 식당 아래에 한식당·중식당·일식당·양식당이 있고,
+// 치킨·분식·고깃집·술집·국밥만 따로 모은 카테고리는 없다. 음식점이 아닌 카테고리(미용실·치과 등)도 섞여 있다.
 const cats = [
   ["services", "서비스", 0, null],
   ["services-beauty", "뷰티 및 미용 서비스", 1, "services"],
@@ -19,7 +19,12 @@ const cats = [
   ["services-fitness-gyms", "헬스장", 2, "services"],
   ["services-flower", "꽃집", 2, "services"],
   ["places-dining", "식당", 1, "services"],
+  ["places-dining-korean", "한식당", 2, "places-dining"],
+  ["places-dining-chinese", "중식당", 2, "places-dining"],
+  ["places-dining-japanese", "일식당", 2, "places-dining"],
+  ["places-dining-western", "양식당", 2, "places-dining"],
   ["places-cafes", "카페 및 베이커리", 1, "services"],
+  ["services-restaurant-brands", "외식 프랜차이즈", 1, "services"],
   ["places-study-cafes", "스터디카페 및 독서실", 1, "services"],
   ["services-education", "교육 서비스", 1, "services"],
   ["services-education-english", "영어학원", 2, "services-education"],
@@ -35,7 +40,13 @@ const brandNames = {
   "services-fitness-gyms": ["가상짐", "모의피트니스", "테스트헬스"],
   "services-flower": ["가상플라워", "모의꽃집", "테스트화원"],
   "places-dining": ["가상식당", "모의한식", "테스트분식"],
+  "places-dining-korean": ["가상한식 본점", "모의밥상", "테스트국밥", "샘플한정식", "예시식당"],
+  "places-dining-chinese": ["가상반점", "모의짬뽕", "테스트마라"],
+  "places-dining-japanese": ["가상스시", "모의초밥", "테스트라멘"],
+  "places-dining-western": ["가상파스타", "모의스테이크", "테스트피자"],
   "places-cafes": ["가상커피", "모의카페", "테스트로스터스"],
+  // 치킨·분식은 따로 된 카테고리가 없고, 이름난 가게는 "외식 프랜차이즈"에 들어 있다(순위는 우리 화면에 쓰지 않는다)
+  "services-restaurant-brands": ["가상치킨", "모의버거", "테스트떡볶이"],
   "places-study-cafes": ["가상스터디카페", "모의독서실", "테스트스터디", "샘플독서실", "예시스터디"],
   "services-education-english": ["가상영어", "모의어학원", "테스트영어"],
   "services-education-math": ["가상수학", "모의수학", "테스트수학"],
@@ -90,7 +101,7 @@ const server = http.createServer(async (req, res) => {
       meta,
       regions: [
         { id: "reg_seoul", slug: "seoul", level: "sido", parent_id: null, name_ko: "서울", name_en: "Seoul", aliases: [], leaves: [] },
-        { id: "reg_seoul_mapo", slug: "seoul-mapo", level: "sigungu", parent_id: "reg_seoul", name_ko: "마포구", name_en: "Mapo", aliases: [], leaves: [{ key: "services-beauty-hair", published: true, weeks_measured: 5 }] },
+        { id: "reg_seoul_mapo", slug: "seoul-mapo", level: "sigungu", parent_id: "reg_seoul", name_ko: "마포구", name_en: "Mapo", aliases: [], leaves: [{ key: "places-dining-korean", published: true, weeks_measured: 5 }] },
         { id: "reg_busan", slug: "busan", level: "sido", parent_id: null, name_ko: "부산", name_en: "Busan", aliases: [], leaves: [] },
       ],
     });
@@ -138,7 +149,7 @@ const server = http.createServer(async (req, res) => {
     if (q.length < 2) return json(res, 400, { error: "q or domain is required", code: "VALIDATION_ERROR" });
     const all = Object.entries(brandNames).flatMap(([key, names]) => names.map((name, i) => ({ key, name, id: `ent_${key}_${i + 1}`, slug: `${key}-${i + 1}` })));
     // 순위 목록에는 없지만 이름은 등록돼 있는 가게 (단골집 조회의 "이름은 아는 집" 확인용)
-    all.push({ key: "services-beauty-hair", name: "골목미용실", id: "ent_extra_1", slug: "extra-1" });
+    all.push({ key: "places-dining-korean", name: "골목밥집", id: "ent_extra_1", slug: "extra-1" });
     const hits = all.filter((e) => e.name.replace(/\s+/g, "").includes(q));
     const entities = hits.map((e) => ({
       id: e.id, slug: e.slug, name: e.name, type: "business", aliases: [], website: null, region_id: null, parent_entity_id: null,
@@ -148,7 +159,7 @@ const server = http.createServer(async (req, res) => {
     // 이름이 전혀 다른 "의미 유사" 결과: 내 가게로 오인하면 안 된다.
     if (entities.length === 0) entities.push({
       id: "ent_semantic", slug: "semantic", name: "전혀다른가게", type: "business", aliases: [], website: null, region_id: null, parent_entity_id: null,
-      categories: [catRef("services-beauty-hair")], score_summary: { inclusion_rate_4w: 0.5, trials_4w: 96, mentions_4w: 48, questions: 8 }, match: { kind: "semantic", score: 0.4 },
+      categories: [catRef("places-dining-korean")], score_summary: { inclusion_rate_4w: 0.5, trials_4w: 96, mentions_4w: 48, questions: 8 }, match: { kind: "semantic", score: 0.4 },
     });
     return json(res, 200, { meta, entities });
   }
@@ -169,7 +180,7 @@ const server = http.createServer(async (req, res) => {
       categories: [{ ...catRef(key), rank, total: brandNames[key].length, score: 100 - (rank - 1) * 12.5, mentions_4w: summary.mentions_4w, questions: summary.questions }],
       questions: [{ slug: `${key}-q1`, text: `${catRef(key).name_ko} 추천`, status: "active", from_week: WEEK, to_week: WEEK, inclusion_rate_4w: 0.4, mean_rank: 2.1, models: [] }],
       co_mentions: [], sources,
-      regions: key === "services-beauty-hair" ? [{ region_id: "reg_seoul_mapo", region_slug: "seoul-mapo", category_key: key, question_id: "rq1", rank: 2, score: 40, week_start: WEEK }] : [],
+      regions: key === "places-dining-korean" ? [{ region_id: "reg_seoul_mapo", region_slug: "seoul-mapo", category_key: key, question_id: "rq1", rank: 2, score: 40, week_start: WEEK }] : [],
       trend: [], runs: [], partial: [],
     });
   }

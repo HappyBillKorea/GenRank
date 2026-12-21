@@ -89,14 +89,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0, justifyContent: "center", padding: px(44), borderRadius: px(52), ...box }}>
             <div style={{ display: "flex", flexShrink: 0, fontSize: px(38), color: soft }}>{clip(v.name, 18)}</div>
             <div style={{ display: "flex", flexShrink: 0, marginTop: px(6), fontSize: px(title.length > 9 ? 72 : 88), fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em" }}>{title}</div>
-            <div style={{ display: "flex", flexShrink: 0, marginTop: px(14), fontSize: px(36), fontWeight: 800, lineHeight: 1.35, color: v.status === "unknown" ? C.brand : box.color, wordBreak: "keep-all" }}>
-              {story.brag ?? story.headline}
-            </div>
+            {/* 한줄평(두 문장). 순위와 횟수를 보고 우리가 붙인 풀이다. */}
+            <div style={{ display: "flex", flexShrink: 0, marginTop: px(14), fontSize: px(34), fontWeight: 800, lineHeight: 1.35, color: box.color, wordBreak: "keep-all" }}>{story.headline}</div>
+            {story.brag && (
+              <div style={{ display: "flex", flexShrink: 0, fontSize: px(38), fontWeight: 800, lineHeight: 1.35, color: strong ? "#ffffff" : C.brand, wordBreak: "keep-all" }}>{story.brag}</div>
+            )}
             <div style={{ display: "flex", flexShrink: 0, flexWrap: "wrap", marginTop: px(12) }}>
               {/* 모르는 집은 위의 한마디와 보석 배지가 같은 말을 하므로 요약 줄을 따로 두지 않는다 */}
               {!gem && (
                 <div style={{ display: "flex", marginRight: px(14), marginTop: px(10), padding: `${px(12)}px ${px(26)}px`, borderRadius: 999, fontSize: px(30), fontWeight: 800, background: v.rank != null ? C.point : strong ? "rgba(255,255,255,0.15)" : C.brandSoft, color: v.rank != null ? "#ffffff" : strong ? "#ffffff" : C.brandDark }}>
-                  {clip(dangolSummary(v), 26)}
+                  {clip(dangolSummary(v), 28)}
                 </div>
               )}
               {gem && (

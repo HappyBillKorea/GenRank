@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { foodCategory } from "@/config/food";
 import { MAIN_NAME } from "@/config/site";
-import { EMPTY_DONG, tileLevel } from "@/lib/dangol-core";
+import { EMPTY_DONG, mapTitle, shopWord, tileLevel } from "@/lib/dangol-core";
 import { sigunguDongTiles } from "@/lib/dangol-map";
 import { findSigungu, sigunguLabel } from "@/lib/regions";
 
@@ -18,7 +19,7 @@ const FILL = ["#f3f0ea", "#c5dfd0", "#8fc0a6", "#3f8a6b", "#17503c"];
 const clip = (s: string, n: number) => (Array.from(s).length > n ? Array.from(s).slice(0, n - 1).join("") + "…" : s);
 
 /**
- * 동네 지도 공유 카드("우리 동네 단골집 지도"). r = 시·군·구 코드.
+ * 동네 지도 공유 카드("우리 동네 단골집 지도"). r = 시·군·구 코드. c = 음식 종류(그 종류의 단골집만 센다: "우리 동네 치킨 단골 지도").
  * 저장된 단골집 수와 행정구역 경계(정적 자료)로만 그린다. GenRank 호출 0건, GenRank 수치도 싣지 않는다.
  * 동마다 찍힌 단골집 수를 색으로 보여 주고, 많이 찍힌 동 세 곳에만 이름표를 붙인다. 가게 위치는 표시하지 않는다(동 단위).
  * 아무도 안 찍은 동네는 빈 지도 그대로 보여 준다(가짜 숫자를 넣지 않는다).
@@ -29,7 +30,9 @@ export async function GET(req: Request) {
   const sgg = findSigungu(url.searchParams.get("r"));
   if (!sgg) return new Response("Not found", { status: 404 });
   const wide = url.searchParams.get("wide") === "1";
-  const [[semi, extra], map] = await Promise.all([loadFonts(), sigunguDongTiles(sgg)]);
+  const food = foodCategory(url.searchParams.get("c"));
+  const word = shopWord(food?.key); // "치킨 단골집" / "단골집"
+  const [[semi, extra], map] = await Promise.all([loadFonts(), sigunguDongTiles(sgg, food?.key)]);
   if (!map) return new Response("Not found", { status: 404 });
 
   const here = sigunguLabel(sgg);
@@ -95,10 +98,12 @@ export async function GET(req: Request) {
     </div>
   );
 
-  const headline = map.shops > 0 ? `단골집 ${map.shops.toLocaleString("ko-KR")}곳이 찍혔어요` : EMPTY_DONG;
+  const headline = map.shops > 0 ? `${word} ${map.shops.toLocaleString("ko-KR")}곳이 찍혔어요` : food ? `아직 ${word}이 없어요` : EMPTY_DONG;
   const detail = map.shops > 0
     ? `${map.tiles.length}개 동 가운데 ${stamped.length}곳 · 색이 진할수록 많이 찍힌 동`
-    : `${map.tiles.length}개 동이 모두 비어 있어요 · 첫 단골집의 주인공이 되어 보세요`;
+    : food
+      ? "아는 집이 있다면 첫 번째로 찍어 보세요"
+      : `${map.tiles.length}개 동이 모두 비어 있어요 · 첫 단골집의 주인공이 되어 보세요`;
 
   const legend = (
     <div style={{ display: "flex", alignItems: "center", marginTop: px(18) }}>
@@ -114,7 +119,7 @@ export async function GET(req: Request) {
 
   const words = (
     <div style={{ display: "flex", flexDirection: "column", flexShrink: 1 }}>
-      <div style={{ display: "flex", fontSize: px(30), color: C.sub }}>우리 동네 단골집 지도</div>
+      <div style={{ display: "flex", fontSize: px(30), color: C.sub }}>{mapTitle("우리 동네", food?.key)}</div>
       <div style={{ display: "flex", marginTop: px(4), fontSize: px(Array.from(here).length > 9 ? 58 : 72), fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em", color: C.ink, wordBreak: "keep-all" }}>{clip(here, 16)}</div>
       <div style={{ display: "flex", marginTop: px(14), fontSize: px(42), fontWeight: 800, color: C.brand, wordBreak: "keep-all" }}>{headline}</div>
       <div style={{ display: "flex", marginTop: px(6), fontSize: px(27), color: C.sub, wordBreak: "keep-all" }}>{detail}</div>
@@ -127,7 +132,7 @@ export async function GET(req: Request) {
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: C.canvas, padding: px(60), fontFamily: "Pretendard", fontWeight: 600 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ display: "flex", fontSize: px(36), fontWeight: 800, color: C.brand }}>{MAIN_NAME}</div>
-          <div style={{ display: "flex", fontSize: px(28), color: C.sub }}>동네 지도</div>
+          <div style={{ display: "flex", fontSize: px(28), color: C.sub }}>{food ? `${food.name} · 동네 지도` : "동네 지도"}</div>
         </div>
 
         {wide ? (
