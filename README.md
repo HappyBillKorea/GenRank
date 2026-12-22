@@ -150,4 +150,4 @@ prisma/            gr_cache · checks · check_votes · api_call_log
 scripts/           모의 GenRank 서버, 수동 갱신, 브라우저 검증
 ```
 
-> 이 저장소에 예전에 있던 서비스(단골집 지도)의 코드는 지웠습니다. 그 서비스가 운영 DB에 만든 표와 자료는 지우지 않고 그대로 두었습니다(새 마이그레이션은 새 표만 만듭니다).
+> 이 저장소에 예전에 있던 서비스(단골집 지도)의 코드는 지웠습니다. 그 서비스가 운영 DB에 만든 표 16개도 마이그레이션 `20261222120000_drop_dangol_tables`로 지웠습니다(지우기 전 운영 DB 볼륨 백업을 만들어 둠). 남은 표는 `app_state`, `api_call_log`, `gr_cache`, `checks`, `check_votes`입니다.
