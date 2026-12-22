@@ -1,44 +1,21 @@
 import type { Metadata } from "next";
-import { SITE } from "@/config/site";
-import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 
-export const metadata: Metadata = { title: "개인정보 처리 안내" };
+export const metadata: Metadata = {
+  title: "저장하는 정보",
+  description: "구매 후회 방지 시뮬레이터가 저장하는 정보와 저장하지 않는 정보를 알려 드려요.",
+};
 
 export default function PrivacyPage() {
   return (
-    <>
-      <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl space-y-6 px-5 py-10 text-base leading-relaxed text-ink">
-        <h1 className="text-[26px] font-extrabold text-ink">개인정보 처리 안내</h1>
-        <section id="dangol">
-          <h2 className="font-bold text-ink">단골집 지도는 개인정보를 수집하지 않습니다</h2>
-          <p>저장하는 것은 가게 이름, 음식 종류, 동 단위 지역, 조회 횟수뿐입니다. 누가 조회했는지는 저장하지 않습니다. 회원 가입도, 이름·연락처 입력도 없습니다.</p>
-        </section>
-        <section>
-          <h2 className="font-bold text-ink">같은 가게를 여러 번 세지 않기 위한 표시</h2>
-          <p>
-            같은 가게를 하루 안에 다시 조회해도 횟수가 오르지 않게 하려고, 이 기기에만 임의의 값을 하나 심어 둡니다(쿠키). 서버에는 그 값을 가게와 함께 복원할 수 없는 형태로 바꾼
-            표시만 24시간 동안 두었다가 지웁니다. 이 표시로는 기기도, 사람도 알아볼 수 없습니다. 접속 주소별 이용 횟수는 저장하지 않고 서버가 켜져 있는 동안에만 셉니다.
-          </p>
-        </section>
-        <section>
-          <h2 className="font-bold text-ink">마지막으로 고른 동네</h2>
-          <p>다음에 동네를 다시 고르지 않도록, 마지막으로 고른 동네(시·도, 시·군·구, 동)를 이 기기에만 기억해 둡니다. 서버로 보내거나 저장하지 않으며, 브라우저의 사이트 자료를 지우면 함께 사라집니다.</p>
-        </section>
-        <section>
-          <h2 className="font-bold text-ink">올릴 수 없는 이름</h2>
-          <p>가게 이름은 다른 사람에게도 보입니다. 그래서 연락처·주소·링크가 들어간 이름, 욕설이나 광고 문구가 들어간 이름은 받지 않으며, 올라온 뒤에도 운영자가 숨길 수 있습니다. 단골집 지도는 음식점만 다루므로, 음식점이 아닌 가게(미용실·학원·병원 등)도 받지 않습니다.</p>
-        </section>
-        <section>
-          <h2 className="font-bold text-ink">예전 ‘가게 사장님용 확인’을 이용하신 분께</h2>
-          <p>
-            가게 사장님용 확인과 홈페이지 시안 신청은 종료했습니다. 그때 남기신 이름·연락처와 가게 정보는 처음 안내한 대로 상담 종료 후 1년 또는 삭제를 요청하실 때까지만 보관하고,
-            그 뒤에는 지체 없이 파기합니다. 삭제는 언제든 요청하실 수 있습니다.
-            {SITE.contact ? ` 문의: ${SITE.contact}` : ""}
-          </p>
-        </section>
-      </main>
-      <SiteFooter />
-    </>
+    <main className="wrap grid gap-5 py-8 sm:py-12 text-[16px] leading-relaxed">
+      <h1 className="text-[30px] font-extrabold tracking-[-0.03em]">저장하는 정보</h1>
+      <ul className="grid list-disc gap-2 pl-5">
+        <li>회원 가입이 없어요. 이름·연락처를 받지 않아요.</li>
+        <li>‘저장하고 투표 링크 만들기’를 누르면 그때의 조건(제품군, 목적 질문, 예산, 쓰는 사람, 직접 넣은 가격, 후보 이름)과 위험도 점수를 서버에 저장해요. 링크를 가진 사람은 누구나 볼 수 있어요.</li>
+        <li>투표하면 고른 답과 한 줄 의견을 저장해요. 같은 브라우저에서 한 번만 세려고 무작위 표식을 쿠키에 두고, 서버에는 그 표식을 되돌릴 수 없게 바꾼 값만 남겨요.</li>
+        <li>저장한 검증 목록과 체크리스트 진행은 이 브라우저(로컬 저장소)에만 남아요.</li>
+        <li>접속 주소는 저장하지 않아요. 짧은 시간 요청 횟수를 셀 때 서버 메모리에서만 되돌릴 수 없는 값으로 바꿔 쓰고, 서버가 다시 시작되면 사라져요.</li>
+      </ul>
+    </main>
   );
 }

@@ -1,5 +1,5 @@
 {
-  "name": "ai-search-diagnosis",
+  "name": "purchase-regret-simulator",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -8,11 +8,10 @@
     "start": "prisma migrate deploy && next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "prefetch": "node --conditions=react-server --import tsx scripts/prefetch.ts",
-    "seed": "node --conditions=react-server --import tsx scripts/seed.ts",
+    "refresh": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/refresh.ts",
     "mock": "node scripts/mock-genrank.mjs",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
-    "e2e:dangol": "node --env-file=.env scripts/e2e-dangol.cjs",
+    "e2e": "node scripts/e2e.cjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {
