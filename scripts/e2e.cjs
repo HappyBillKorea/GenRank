@@ -45,6 +45,26 @@ async function settle(page) {
     await page.fill("#product-link", `${SHOP}/shop/blocked`);
     await page.click('button[type="submit"]');
     await page.waitForSelector('form [role="alert"]', { timeout: 15000 }).then(() => log("막힌 쇼핑몰 안내 표시")).catch(() => fail("막힌 링크 안내 없음"));
+    await page.fill('input[aria-label="제품 이름"]', "소니 무선 이어폰");
+    await page.fill('input[aria-label="가격(만원, 선택)"]', "35");
+    await page.click('button[type="submit"]');
+    await page.waitForSelector("[data-from-link]", { timeout: 30000 });
+    if (!(await page.locator("[data-from-link]").innerText()).includes("약 35만원")) fail("직접 적은 이름·가격이 반영되지 않음");
+    else log("막힌 링크 → 제품 이름만 적어 결과까지");
+    // 안드로이드 공유: 문구가 text 로 온다
+    await page.goto(`${BASE}/add?title=${encodeURIComponent("QCY 무선 이어폰")}&text=${encodeURIComponent(`QCY 무선 이어폰 ${SHOP}/shop/blocked`)}`);
+    await page.waitForSelector("[data-from-link]", { timeout: 30000 }).then(async () => log("공유 목록으로 들어와 결과까지:", (await page.locator("[data-from-link] dd").first().innerText()))).catch(() => fail("공유로 들어온 값이 결과로 이어지지 않음"));
+    // PC 북마크 버튼: 상품 페이지에서 실행
+    await page.goto(BASE + "/", { waitUntil: "networkidle" });
+    const js = decodeURIComponent((await page.getAttribute("[data-bookmarklet]", "href")).replace(/^javascript:/, ""));
+    await page.goto(`${SHOP}/shop/blocked`);
+    const [pop] = await Promise.all([page.context().waitForEvent("page"), page.evaluate(js)]);
+    await pop.waitForSelector("[data-from-link]", { timeout: 30000 }).catch(() => fail("북마크 버튼이 결과로 이어지지 않음"));
+    const viaMark = (await pop.locator("[data-from-link]").innerText()).replace(/\s+/g, " ");
+    if (!viaMark.includes("약 3만원") || !viaMark.includes("QCY")) fail("북마크 버튼이 이름·가격을 못 읽음: " + viaMark);
+    else log("북마크 버튼 → 화면에 보이는 이름·가격까지 채움");
+    await pop.close();
+    await page.goto(BASE + "/", { waitUntil: "networkidle" });
   }
   await page.fill("#product-link", LINK);
   await page.screenshot({ path: path.join(OUT, "m1-home.png"), fullPage: true });

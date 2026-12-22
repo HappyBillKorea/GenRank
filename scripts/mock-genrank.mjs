@@ -197,7 +197,12 @@ http
       const ld = { "@type": "Product", name: "소니 WF-1000XM5 노이즈캔슬링 무선 이어폰", brand: { name: "SONY" }, offers: { price: "359000", priceCurrency: "KRW" } };
       return res.end(`<title>모의 상점</title><script type="application/ld+json">${JSON.stringify(ld)}</script>`);
     }
-    if (url.pathname === "/shop/blocked") return void res.writeHead(403).end();
+    // 서버가 열면 403, 브라우저로 열면 상품이 보이는 상점(북마크 버튼 확인용). JSON-LD 가 없고 가격은 화면에만 있다.
+    if (url.pathname === "/shop/blocked") {
+      if (/PurchaseRegretCheck/.test(req.headers["user-agent"] || "")) return void res.writeHead(403).end();
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return res.end(`<title>QCY T13 가성비 무선 이어폰 - 모의상점</title><h1>QCY T13</h1><del style="font-size:40px">99,000원</del><p><span style="font-size:30px">29,900</span>원</p><p style="font-size:14px">배송비 3,000원</p>`);
+    }
     if (!/^Bearer \S+/.test(req.headers.authorization || "")) return send(401, { error: "Missing key", code: "UNAUTHORIZED" });
     if (!url.searchParams.get("language")) return send(400, { error: "language is required", code: "BAD_REQUEST" });
     const path = url.pathname.replace(/^\/api\/v2/, "");

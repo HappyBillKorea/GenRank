@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { LinkForm } from "@/components/LinkForm";
+import { ShareGuide } from "@/components/ShareGuide";
 import { SavedPreview } from "@/components/SavedList";
 import { DIFFERENCE, HEADLINE, TAGLINE } from "@/config/site";
 import { categoryPath, featuredEntries } from "@/lib/catalog";
@@ -38,6 +39,8 @@ export default async function Home() {
         </div>
         <SavedPreview />
       </section>
+
+      <ShareGuide />
 
       <section className="border-t border-line">
         <div className="wrap grid gap-10 py-12 sm:grid-cols-[1fr_1.3fr]">
