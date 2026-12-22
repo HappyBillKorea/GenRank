@@ -12,8 +12,8 @@
 
 ## 쓰는 흐름 (처음 온 사람 기준, 약 3분)
 
-1. **입력** (`/`): 제품군(검색 또는 바로 고르기), 예산, 누가·어떤 상황에서 쓰는지, 고민 중인 후보(최대 3개, 가격은 선택).
-2. **내 목적과 가장 가까운 질문 고르기**: 그 제품군에서 GenRank가 매주 AI 서비스들에게 실제로 묻는 질문 문장 중에서 고릅니다. 이 선택이 조건 변경 시뮬레이션의 중심입니다.
+1. **제품 링크 붙여넣기** (`/`): 입력은 링크 하나입니다. 서버가 상품 페이지에서 제품 이름·브랜드·가격·분류를 읽어 제품군과 후보를 자동으로 채웁니다(`src/lib/product/`). 쇼핑몰이 자동 읽기를 막으면 우회하지 않고, 쇼핑 앱의 공유 문구나 제품 이름을 대신 받습니다.
+2. **가까운 질문 자동 선택**: 그 제품군에서 GenRank가 매주 AI 서비스들에게 실제로 묻는 질문 중 제품 이름·가격대와 낱말이 겹치는 것을 골라 둡니다. 겹치는 질문이 없으면 고르지 않고 목적 일치를 빼고 계산합니다. 사용자가 결과에서 바꿀 수 있고, 이 선택이 조건 변경 시뮬레이션의 중심입니다.
 3. **후보별 후회 위험도**: 이번 주 순위 상위 5곳과 입력한 후보마다 점수(0~100)·등급(낮음/보통/높음)·이유 문장. "계산 근거 보기"를 누르면 AI별 언급 수, 고른 질문에서의 기록, 순위 변동이 숫자로 보입니다.
 4. **조건 바꾸기**: 질문을 바꾸면 위험도와 후보 순서가 그 자리에서 다시 계산되고, 후보마다 "35점 보통 → 5점 낮음 · 3→1번째"처럼 바뀐 결과와 "되돌리기"가 뜹니다. 예산·쓰는 사람을 바꾸면 점수는 그대로이고 후회 장면과 체크리스트만 바뀐다고 알려 줍니다.
 5. **후회 장면**: 후보를 고르면 데이터 근거가 약한 지점을 "이 제품을 산 뒤 후회할 수 있는 장면"으로 풀어 줍니다(장면마다 데이터 근거와 피하는 법).
@@ -25,7 +25,7 @@
 
 | 경로 | 내용 |
 | --- | --- |
-| `/` | 첫 화면. "사기 전에 3분, 후회할 장면을 먼저 보세요" + 입력 폼 + 저장한 검증 미리보기 + 제품군 바로 열기 |
+| `/` | 첫 화면. "사기 전에 3분, 후회할 장면을 먼저 보세요" + 제품 링크 입력 + 저장한 검증 미리보기 + 제품군 바로 열기 |
 | `/category/{이름}` | 제품군마다 따로 열리는 주소. 주소는 GenRank 제품군 이름에서 띄어쓰기를 뺀 것입니다(예: `/category/유모차및카시트`, `/category/오디오및헤드폰`). 서버에서 첫 HTML에 후보·점수까지 그려서 보냅니다. 조건은 주소 뒤에 붙습니다(`?q=질문&b=10-30&who=parents&gift=1&c=QCY\|소니&pr=QCY~3`). |
 | `/category/유모차`, `/category/무선이어폰` 등 | 흔히 부르는 이름은 GenRank 제품군 주소로 보냅니다. 이름의 한 부분이 같으면(유모차 → 유모차 및 카시트, 로봇청소기 → 청소기 및 로봇청소기) 그대로, GenRank에 따로 없는 이름(무선 이어폰 → 오디오 및 헤드폰, 안마의자 → 마사지 및 리커버리 기기)은 "GenRank에 따로 없어서 ‘오디오 및 헤드폰’ 제품군 자료로 보여 드려요"라고 알립니다. 없는 제품군을 만들지 않습니다(`src/lib/catalog.ts`). |
 | `/v/{id}` | 공유한 검증 결과 + 투표 |
@@ -45,7 +45,7 @@ API 문서([`https://www.genrank.com/api/v2/docs.md`](https://www.genrank.com/ap
 | 요소 (비중) | 엔드포인트 | 쓴 필드 | 계산 |
 | --- | --- | --- | --- |
 | **추천한 AI 수** (30) | `GET /categories/{key}/matrix` | `surfaces[].model_id`, `surfaces[].name`, `surfaces[].role`(=`scored`만), `rows[].id`, `rows[].cells[].model_id`, `rows[].cells[].mentions` | k = `mentions > 0`인 AI 수, n = AI 수(한국 지수 6곳). k ≤ 1이면 1, 아니면 (n − k) / (n − 1) |
-| **목적 일치** (30) | `GET /categories/{key}/questions` | `questions[].slug`, `questions[].text`, `questions[].status` | 사용자가 실제 질문 문장 중 자기 목적과 가장 가까운 것을 **직접 고릅니다**(자유 입력과 질문을 견줘 점수 내지 않음) |
+| **목적 일치** (30) | `GET /categories/{key}/questions` | `questions[].slug`, `questions[].text`, `questions[].status` | 실제 질문 문장 중 하나를 고릅니다. 제품 링크로 들어오면 제품 이름·가격대와 낱말이 겹치는 질문을 **자동으로 골라 두고** 사용자가 바꿀 수 있습니다(겹친 정도는 점수에 넣지 않음) |
 |  | `GET /questions/{slug}/results` | `question.text`, `week_start`, `cells_4w.from_week`, `cells_4w.to_week`, `cells_4w.cells[].entity_id`, `.model_id`, `.mentions`, `.trials`, `.mean_rank` | kq = 고른 질문에서 이 후보를 언급한 AI 수. kq = 0이면 1, 아니면 0.8 × (n − kq) / (n − 1). 질문을 고르지 않으면 이 요소는 빼고 남은 비중으로 평균(이유 표시) |
 | **순위 변동** (20) | `GET /categories/{key}/rankings` | `week_start`, `previous_week`, `total`, `rankings[].id`, `.slug`, `.name`, `.rank`, `.previous_rank` | d = rank − previous_rank. 오름 0 · 그대로 0.15 · 1~2계단 내림 0.55 · 3계단 이상 내림 0.7 + 0.05 × (d − 3)(최대 1) · 지난주 순위 없음 0.5 · 상위 50곳 밖 0.8 |
 | **AI마다 갈림** (20) | `GET /categories/{key}/matrix` | `rows[].cells[].mentions`, `rows[].cells[].trials`, `rows[].total.mentions`, `rows[].total.trials`, `window.from_week`, `window.to_week` | 언급률 r_i = mentions_i / trials_i, 전체 R = total.mentions / total.trials. 평균 \|r_i − R\| ÷ R (최대 1) |
@@ -66,7 +66,7 @@ API 문서([`https://www.genrank.com/api/v2/docs.md`](https://www.genrank.com/ap
 | 입력 | 쓰는 곳 | 점수에 넣지 않는 이유 |
 | --- | --- | --- |
 | 예산 | 체크리스트 "가격 비교" 항목 | GenRank API에는 가격 데이터가 없습니다. 예산으로 후보를 거르지 않습니다. |
-| 후보 가격(사용자가 직접 입력했을 때만) | "예산 대비 가격"으로 체크리스트와 후회 장면 | 사용자가 넣은 값이지 GenRank 데이터가 아닙니다. 가격을 넣지 않으면 예산은 체크리스트 항목으로만 씁니다. |
+| 후보 가격(링크에서 읽었거나 사용자가 입력했을 때만) | "예산 대비 가격"으로 체크리스트와 후회 장면 | 상품 페이지나 사용자가 준 값이지 GenRank 데이터가 아닙니다. 가격을 넣지 않으면 예산은 체크리스트 항목으로만 씁니다. |
 | 누가 쓰는지·선물 여부·상황 메모 | 후회 장면 문장, 체크리스트(선물이면 교환 방법 등) | 자유 입력과 질문의 일치도를 임의로 점수화하지 않습니다. 입력한 낱말이 들어 있는 질문에 "입력한 낱말이 들어 있는 질문" 표시만 붙이고, 순서·점수는 바꾸지 않습니다. |
 
 ### GenRank 호출 방식과 캐시
@@ -101,7 +101,7 @@ npm run mock           # http://localhost:4010/api/v2, .env 에 GENRANK_BASE_URL
 | `npm run build` / `npm start` | 운영 빌드 / 실행(시작할 때 `prisma migrate deploy`) |
 | `npm run refresh` | 먼저 보여 줄 제품군 자료를 지금 받아 둠 |
 | `npm test` | 위험도·조건·정규화·후회 장면 단위 테스트 |
-| `npm run e2e` | 브라우저로 입력 → 위험도 → 질문 바꾸기(다시 계산 확인) → 예산 바꾸기(점수 그대로 확인) → 후회 장면 → 가격 → 체크리스트 완료 → 저장·투표 → 저장한 검증까지 따라가고 휴대폰·데스크톱 화면을 찍음(`BASE`, `OUT` 환경변수) |
+| `npm run e2e` | 브라우저로 제품 링크 입력 → 위험도 → 질문 바꾸기(다시 계산 확인) → 예산 바꾸기(점수 그대로 확인) → 후회 장면 → 가격 → 체크리스트 완료 → 저장·투표 → 저장한 검증까지 따라가고 휴대폰·데스크톱 화면을 찍음(`BASE`, `OUT` 환경변수) |
 | `npm run lint`, `npm run typecheck` | 검사 |
 
 ### 환경변수
@@ -115,6 +115,7 @@ npm run mock           # http://localhost:4010/api/v2, .env 에 GENRANK_BASE_URL
 | `GENRANK_PER_MINUTE`, `GENRANK_DAILY_LIMIT`, `GENRANK_MONTHLY_LIMIT` | 아니오 | 키 등급이 무료 키와 다를 때 |
 | `VISITOR_FETCH_PER_DAY` | 아니오 | 접속 주소당 하루 새 조회 횟수(기본 12) |
 | `GENRANK_BASE_URL` | 아니오 | 로컬 모의 서버용 |
+| `PRODUCT_LINK_DEV_HOST` | 아니오 | 로컬 모의 상품 페이지용(예: `localhost:4010`). 운영에서는 넣지 않습니다(서버 안쪽 주소 접근을 막는 검사를 이 주소만 건너뜀) |
 
 ## 공모전 제출 조건 (GenRank.com 공모전 개발 트랙)
 
@@ -144,6 +145,7 @@ npm run mock           # http://localhost:4010/api/v2, .env 에 GENRANK_BASE_URL
 ```
 src/lib/genrank/   API 클라이언트(언어·키·호출 기록), 응답 스키마(zod), 저장·갱신(gr_cache), 호출 한도
 src/lib/sim/       위험도 계산(risk.ts), 응답 정리(normalize.ts), 조건(conditions.ts), 후회 장면, 체크리스트
+src/lib/product/   제품 링크 열기(내부망 주소 차단), 제품 정보 읽기, 제품군·브랜드·질문 맞추기
 src/lib/bundle.ts  제품군 자료 묶음: 어떤 엔드포인트를 언제 부를지
 src/app/           화면(서버 렌더링), /api/sim/question · /api/sim/entity(브라우저가 질문·후보를 고를 때)
 prisma/            gr_cache · checks · check_votes · api_call_log

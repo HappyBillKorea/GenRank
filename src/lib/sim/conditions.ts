@@ -3,6 +3,7 @@
 //   b=30-50          예산(만원)       pr=이름~가격|…  사용자가 직접 넣은 후보 가격(만원)
 //   who=parents      누가 쓰나요     gift=1  선물이에요     note=…  어떤 상황에서 쓰나요
 //   c=이름|이름      고민 중인 후보(3개까지)
+//   item=제품 이름    링크에서 읽은 제품 이름(화면 표시용). 있으면 나머지 값도 링크에서 자동으로 채운 것이다.
 // 예산·가격·누가·상황은 위험도 점수에 넣지 않는다(GenRank에 가격 데이터가 없고, 자유 입력을 질문과 견줘 점수 내지 않는다).
 // 후회 장면과 체크리스트의 문장에만 쓴다.
 import { ro } from "./ko";
@@ -18,6 +19,8 @@ export type Conditions = {
   gift: boolean;
   note: string;
   cands: string[];
+  /** 링크에서 읽은 제품 이름(표시용, 점수에 쓰지 않는다) */
+  item?: string;
 };
 
 export const EMPTY: Conditions = { question: null, budget: { min: null, max: null }, prices: {}, who: null, gift: false, note: "", cands: [] };
@@ -71,6 +74,9 @@ export function priceOf(cond: Pick<Conditions, "prices">, ...names: (string | nu
 export function cleanNote(s: string): string {
   return Array.from(s.replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim()).slice(0, 40).join("");
 }
+export function cleanItem(s: string): string {
+  return Array.from(s.replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim()).slice(0, 80).join("");
+}
 export function cleanCand(s: string): string {
   return Array.from(s.replace(/[\u0000-\u001f<>|~]/g, " ").replace(/\s+/g, " ").trim()).slice(0, 30).join("");
 }
@@ -96,6 +102,7 @@ export function parseConditions(sp: Raw | URLSearchParams): Conditions {
     if (name.length >= 2 && v != null && v > 0) prices[normName(name)] = v;
   }
   const q = (get("q") ?? "").trim();
+  const item = cleanItem(get("item") ?? "");
   return {
     question: /^[\p{L}\p{N}_.-]{1,160}$/u.test(q) ? q : null,
     budget: parseBudget(get("b")),
@@ -104,6 +111,7 @@ export function parseConditions(sp: Raw | URLSearchParams): Conditions {
     gift: get("gift") === "1",
     note: cleanNote(get("note") ?? ""),
     cands,
+    ...(item ? { item } : {}),
   };
 }
 
@@ -126,6 +134,7 @@ export function conditionsQuery(c: Conditions, extra: Record<string, string | nu
   if (c.gift) p.set("gift", "1");
   if (c.note) p.set("note", c.note);
   if (c.cands.length) p.set("c", c.cands.join("|"));
+  if (c.item) p.set("item", c.item);
   for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v);
   const s = p.toString();
   return s ? `?${s}` : "";

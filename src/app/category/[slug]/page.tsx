@@ -7,7 +7,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { Simulator } from "@/components/Simulator";
 import { getBundle, refreshBundle } from "@/lib/bundle";
 import { categoryPath, featuredEntries, getCatalog, resolveEntry, type CatalogEntry } from "@/lib/catalog";
-import { parseConditions, type Conditions } from "@/lib/sim/conditions";
+import { parseConditions, priceOf, type Conditions } from "@/lib/sim/conditions";
 import { categoryPage, weekLabel } from "@/lib/sim/links";
 import { catalogForVisitor } from "@/lib/site-data";
 import { mayFetchForVisitor, take, visitor } from "@/lib/visitor";
@@ -66,7 +66,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     <main className="wrap grid grid-cols-1 gap-8 py-6 sm:py-10">
       <header className="grid gap-3">
         <Link href="/" className="inline-flex w-fit items-center gap-1 text-[14px] font-semibold text-sub hover:text-ink">
-          <ArrowLeft size={16} aria-hidden /> 다른 제품 고르기
+          <ArrowLeft size={16} aria-hidden /> 다른 제품 넣기
         </Link>
         <h1 className="text-[28px] leading-[1.2] font-extrabold tracking-[-0.03em] sm:text-[36px]">{entry.name}, 사기 전에 후회할 장면부터 보세요</h1>
         <p className="max-w-[40rem] text-[16px] leading-relaxed text-sub">
@@ -126,8 +126,37 @@ async function Data({ entry, cond, pick, featured }: { entry: CatalogEntry; cond
           ))}
         </div>
       )}
-      <Simulator bundle={b} initial={cond} initialPick={pick} />
+      {cond.item && <FromLink cond={cond} category={b.category.name} question={b.questions.find((q) => q.slug === cond.question)?.text ?? null} />}
+      <Simulator bundle={b} initial={cond} initialPick={pick ?? (cond.item ? (b.candidates.find((c) => c.origin === "user")?.key ?? null) : null)} />
     </div>
+  );
+}
+
+/** 링크에서 읽어 자동으로 채운 값. 읽지 못한 값은 읽지 못했다고 적는다. */
+function FromLink({ cond, category, question }: { cond: Conditions; category: string; question: string | null }) {
+  const price = priceOf(cond, cond.cands[0]);
+  const rows: [string, string][] = [
+    ["제품", cond.item!],
+    ["제품군", category],
+    ["브랜드", cond.cands[0] ?? "읽지 못했어요"],
+    ["가격", price != null ? `약 ${price.toLocaleString("ko-KR")}만원` : "읽지 못했어요"],
+    ["가까운 질문", question ?? "제품 이름과 맞는 질문이 없어 목적 일치는 빼고 계산했어요"],
+  ];
+  return (
+    <section className="panel grid gap-3 p-4 sm:p-5" aria-labelledby="link-h" data-from-link>
+      <h2 id="link-h" className="text-[17px] font-extrabold">
+        자동으로 채운 값
+      </h2>
+      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[15px]">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-sub">{k}</dt>
+            <dd className="font-semibold [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="note">점수는 이 모델 하나가 아니라 브랜드 기준이에요. GenRank가 브랜드 단위로 측정하기 때문이에요. 질문과 가격은 아래에서 바꿀 수 있고, 제품군이나 브랜드를 잘못 읽었으면 첫 화면에 제품 이름을 적어 다시 넣어 주세요.</p>
+    </section>
   );
 }
 

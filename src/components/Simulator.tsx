@@ -150,10 +150,10 @@ export function Simulator({ bundle, initial, initialPick }: { bundle: Bundle; in
         <div>
           <p className="eyebrow">1단계</p>
           <h2 id="q-h" className="h-section">
-            내 목적과 가장 가까운 질문을 고르세요
+            {initial.item && initial.question ? "제품에 가까운 질문을 골라 두었어요" : "내 목적과 가장 가까운 질문을 고르세요"}
           </h2>
           <p className="mt-1.5 text-[15px] leading-relaxed text-sub">
-            GenRank가 매주 AI 서비스 {bundle.surfaces.length || "여러"}곳에 실제로 묻는 {bundle.category.name} 질문이에요. 고른 질문에서 각 후보를 몇 곳의 AI가 언급했는지로 ‘목적 일치’를 계산해요. 질문을 바꾸면 위험도와 후보 순서가 바로 다시 계산돼요.
+            {initial.item && initial.question ? "제품 이름·가격대와 낱말이 겹치는 질문이에요. 내 목적과 다르면 바꾸세요. " : ""}GenRank가 매주 AI 서비스 {bundle.surfaces.length || "여러"}곳에 실제로 묻는 {bundle.category.name} 질문이에요. 고른 질문에서 각 후보를 몇 곳의 AI가 언급했는지로 ‘목적 일치’를 계산해요. 질문을 바꾸면 위험도와 후보 순서가 바로 다시 계산돼요.
           </p>
         </div>
         {bundle.questions.length === 0 ? (

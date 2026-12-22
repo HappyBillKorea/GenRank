@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- 설치된 playwright 를 그대로 쓰는 Node 스크립트 */
-// 처음 온 사람의 흐름을 브라우저로 끝까지 따라간다: 입력 → 위험도 → 목적 질문 바꾸기(다시 계산) → 예산 바꾸기 →
+// 처음 온 사람의 흐름을 브라우저로 끝까지 따라간다: 제품 링크 입력 → 위험도 → 목적 질문 바꾸기(다시 계산) → 예산 바꾸기 →
 // 후보 고르기 → 후회 장면 → 가격 넣기 → 체크리스트 완료 → 저장·투표 → 저장한 검증.
 // 사용: BASE=http://localhost:3000 OUT=./shots CAT=무선 이어폰 node scripts/e2e.cjs
 const { chromium } = require("playwright");
@@ -9,7 +9,9 @@ const path = require("node:path");
 const BASE = process.env.BASE || "http://localhost:3000";
 const OUT = process.env.OUT || path.join(process.cwd(), "e2e-shots");
 const CAT = process.env.CAT || "무선 이어폰";
-const CANDS = (process.env.CANDS || "QCY~3|소니~35").split("|").map((x) => x.split("~"));
+const SHOP = process.env.SHOP || "http://localhost:4010"; // 모의 상품 페이지(서버에 PRODUCT_LINK_DEV_HOST=localhost:4010)
+const LINK = process.env.LINK || `${SHOP}/shop/earbuds`;
+const LINK_EXPECT = (process.env.LINK_EXPECT || "소니 WF-1000XM5|소니|약 36만원|노이즈 캔슬링").split("|");
 const ERRORS = process.env.ERRORS !== "0";
 // 이 서비스는 자동 수집기(HeadlessChrome 등)에게는 GenRank 호출과 저장을 막는다. 사람처럼 보이는 브라우저 이름을 쓴다.
 const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
@@ -39,27 +41,24 @@ async function settle(page) {
 
   // 1. 첫 화면 입력
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
-  const featured = page.locator(`button.chip:text-is("${CAT}")`);
-  if (await featured.count()) await featured.first().click();
-  else {
-    await page.fill('input[aria-label="제품군 찾기"]', CAT);
-    await page.locator('[role="option"]').first().click();
+  if (ERRORS) {
+    await page.fill("#product-link", `${SHOP}/shop/blocked`);
+    await page.click('button[type="submit"]');
+    await page.waitForSelector('form [role="alert"]', { timeout: 15000 }).then(() => log("막힌 쇼핑몰 안내 표시")).catch(() => fail("막힌 링크 안내 없음"));
   }
-  await page.click('button.chip:text-is("10~30만원")');
-  await page.click('button.chip:text-is("부모님")');
-  await page.click('button.chip:text-is("선물이에요")');
-  for (let i = 0; i < CANDS.length; i++) {
-    if (i > 0) await page.click('button:has-text("후보 더 넣기")');
-    await page.fill(`input[aria-label="후보 ${i + 1} 이름"]`, CANDS[i][0]);
-    if (CANDS[i][1]) await page.fill(`input[aria-label="후보 ${i + 1} 가격(만원, 선택)"]`, CANDS[i][1]);
-  }
+  await page.fill("#product-link", LINK);
   await page.screenshot({ path: path.join(OUT, "m1-home.png"), fullPage: true });
-  await page.click('button[type="submit"]:has-text("후회 위험도 보기")');
+  await page.click('button[type="submit"]');
   await page.waitForURL(/\/category\//, { timeout: 30000 });
   await page.waitForSelector("[data-candidate]", { timeout: 60000 });
   log("결과 화면", decodeURIComponent(page.url().replace(BASE, "")));
+  const filled = await page.locator("[data-from-link]").innerText();
+  log("자동으로 채운 값:", filled.replace(/\s+/g, " "));
+  for (const x of LINK_EXPECT) if (!filled.includes(x)) fail(`링크에서 "${x}" 를 채우지 못함`);
+  await page.waitForSelector("[data-scene]", { timeout: 30000 }).then(() => log("고르지 않아도 후회 장면이 나옴")).catch(() => fail("링크 제품의 후회 장면이 바로 안 나옴"));
+  await page.screenshot({ path: path.join(OUT, "m1-result.png") });
   const start = await scores(page);
-  log("처음 위험도(목적 질문 없음)", JSON.stringify(start));
+  log("처음 위험도(자동으로 고른 질문)", JSON.stringify(start));
   const bodyText = await page.innerText("body");
   for (const must of ["출처: GenRank.com", "AI 추천 순위는 품질 순위가 아닙니다.", "이 서비스는 추천의 근거가 얼마나 단단한지를 검증합니다.", "주 측정"]) if (!bodyText.includes(must)) fail(`결과 화면에 "${must}" 없음`);
 
@@ -151,7 +150,7 @@ async function settle(page) {
   d.on("pageerror", (e) => consoleErrors.push(String(e)));
   await d.goto(BASE + "/", { waitUntil: "networkidle" });
   await d.screenshot({ path: path.join(OUT, "d1-home.png") });
-  await d.goto(`${BASE}/category/${encodeURIComponent(CAT.replace(/\s+/g, ""))}?q=${encodeURIComponent(qB.slug)}&b=10-30&who=parents&gift=1&c=${encodeURIComponent(CANDS.map((c) => c[0]).join("|"))}`, { waitUntil: "networkidle" });
+  await d.goto(`${BASE}/category/${encodeURIComponent(CAT.replace(/\s+/g, ""))}?q=${encodeURIComponent(qB.slug)}&b=10-30&who=parents&gift=1&c=${encodeURIComponent("QCY|소니")}`, { waitUntil: "networkidle" });
   await d.waitForSelector("[data-candidate]");
   await d.locator('[data-candidate] button:has-text("계산 근거 보기")').first().click();
   await d.locator("#q-h").scrollIntoViewIfNeeded();

@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { CheckForm } from "@/components/CheckForm";
+import { LinkForm } from "@/components/LinkForm";
 import { SavedPreview } from "@/components/SavedList";
 import { DIFFERENCE, HEADLINE, TAGLINE } from "@/config/site";
-import { categoryPath, featuredEntries, searchWords } from "@/lib/catalog";
+import { categoryPath, featuredEntries } from "@/lib/catalog";
 import { catalogForVisitor } from "@/lib/site-data";
 
 const STEPS = [
-  { t: "무엇을 살지 넣어요", d: "제품군, 예산, 누가 어떤 상황에서 쓰는지, 고민 중인 후보를 넣어요." },
-  { t: "내 목적에 가까운 질문을 골라요", d: "GenRank가 매주 AI 서비스들에 실제로 묻는 질문 가운데 내 상황과 가장 가까운 것을 골라요." },
+  { t: "제품 링크를 붙여 넣어요", d: "제품 이름, 브랜드, 가격, 제품군을 링크에서 읽어 자동으로 채워요." },
+  { t: "제품에 가까운 질문을 찾아 드려요", d: "GenRank가 매주 AI 서비스들에 실제로 묻는 질문 가운데 제품 이름·가격대와 맞는 것을 자동으로 골라요. 결과에서 바꿀 수 있어요." },
   { t: "후보마다 후회 위험도를 봐요", d: "추천한 AI 수, 고른 질문에서 언급됐는지, 순위 변동, AI마다 갈리는 정도로 점수와 등급을 계산해요." },
   { t: "후회 장면과 체크리스트로 마무리해요", d: "근거가 약한 곳을 장면으로 보고, 확인할 것을 다 체크하면 구매 준비가 끝나요." },
 ];
@@ -17,7 +17,6 @@ export default async function Home() {
   await connection();
   const catalog = await catalogForVisitor();
   const featured = featuredEntries(catalog.entries);
-  const opt = (e: (typeof catalog.entries)[number]) => ({ name: e.name, slug: e.slug, brands: e.brands, also: searchWords(e) });
 
   return (
     <main>
@@ -35,7 +34,7 @@ export default async function Home() {
               GenRank 제품군 목록을 아직 받지 못했어요{catalog.error ? ` (${catalog.error})` : ""}. 잠시 뒤 새로 고쳐 주세요.
             </p>
           )}
-          <CheckForm options={catalog.entries.map(opt)} featured={featured.map(opt)} />
+          <LinkForm />
         </div>
         <SavedPreview />
       </section>

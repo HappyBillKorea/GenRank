@@ -46,6 +46,7 @@ export function asConditions(v: unknown): Conditions {
     gift: o.gift === true,
     note: typeof o.note === "string" ? o.note : "",
     cands: Array.isArray(o.cands) ? o.cands.filter((x): x is string => typeof x === "string") : [],
+    ...(typeof o.item === "string" && o.item ? { item: o.item } : {}),
   };
   return parseConditions(new URLSearchParams(conditionsQuery(full).slice(1)));
 }

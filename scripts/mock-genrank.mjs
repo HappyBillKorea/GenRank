@@ -191,6 +191,13 @@ http
       res.writeHead(status, { "content-type": "application/json; charset=utf-8", "X-RateLimit-Limit": "30", "X-RateLimit-Remaining": "29", "X-Quota-Limit": "1000", "X-Quota-Remaining": String(1000 - day), "X-Quota-Month-Limit": "10000", "X-Quota-Month-Remaining": String(10000 - day), ...extra });
       res.end(JSON.stringify(body));
     };
+    // 모의 상품 페이지: 첫 화면에 http://localhost:4010/shop/earbuds 를 넣어 본다(PRODUCT_LINK_DEV_HOST=localhost:4010).
+    if (url.pathname === "/shop/earbuds") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      const ld = { "@type": "Product", name: "소니 WF-1000XM5 노이즈캔슬링 무선 이어폰", brand: { name: "SONY" }, offers: { price: "359000", priceCurrency: "KRW" } };
+      return res.end(`<title>모의 상점</title><script type="application/ld+json">${JSON.stringify(ld)}</script>`);
+    }
+    if (url.pathname === "/shop/blocked") return void res.writeHead(403).end();
     if (!/^Bearer \S+/.test(req.headers.authorization || "")) return send(401, { error: "Missing key", code: "UNAUTHORIZED" });
     if (!url.searchParams.get("language")) return send(400, { error: "language is required", code: "BAD_REQUEST" });
     const path = url.pathname.replace(/^\/api\/v2/, "");
