@@ -1,44 +1,53 @@
 import "server-only";
-import { getPrefetchStatus, runPrefetchBatch, summarizeStatus } from "@/lib/categories";
-import { dangolStats, legacyShopsByCategory } from "@/lib/dangol";
+import { refreshBundle } from "@/lib/bundle";
+import { featuredEntries, getCatalog } from "@/lib/catalog";
+import { latestRun } from "@/lib/genrank/cache";
+import { getBudget, waitForMinuteWindow } from "@/lib/genrank/budget";
 
-// 서버가 떠 있는 동안 주기적으로 수집 배치를 확인한다.
-// 배치는 캐시가 없거나 6일 넘은 카테고리만 수집하므로, 자주 확인해도 카테고리마다 주 1회만 호출된다.
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+// 서버가 떠 있는 동안 3시간마다 GenRank 측정 상태(/runs)를 확인한다.
+// 새 주 측정이 끝났으면 제품군 목록과 먼저 보여 줄 제품군들의 자료를 다시 읽어 저장해 둔다.
+// 이미 이번 주 저장본이 있으면 GenRank 를 부르지 않는다(cachedGet 이 저장 시각으로 판단).
+const CHECK_EVERY_MS = 3 * 60 * 60 * 1000;
 const FIRST_RUN_AFTER_MS = 15_000;
+const g = globalThis as { __grScheduler?: boolean; __grRunning?: boolean };
 
-const g = globalThis as { __prefetchScheduler?: boolean };
-
-export async function runScheduled(trigger: string) {
-  if (!process.env.GENRANK_API_KEY) {
-    console.log(`[prefetch:${trigger}] GENRANK_API_KEY 가 없어 수집을 건너뜁니다.`);
-    return;
+export async function runRefresh(trigger: string): Promise<string[]> {
+  const log: string[] = [];
+  if (!process.env.GENRANK_API_KEY) return ["GENRANK_API_KEY 가 없어 갱신을 건너뜁니다."];
+  if (g.__grRunning) return ["이미 갱신 중이에요."];
+  g.__grRunning = true;
+  try {
+    const run = await latestRun({ allowFetch: true, bucket: "batch" });
+    log.push(`최신 측정 주 ${run?.week ?? "?"} (완료 ${run?.completedAt ?? "?"})`);
+    const catalog = await getCatalog(true, "batch", run);
+    log.push(`제품군 ${catalog.entries.length}개${catalog.stale ? " (지난 주 저장본)" : ""}${catalog.error ? ` · ${catalog.error}` : ""}`);
+    const featured = featuredEntries(catalog.entries);
+    log.push(`먼저 보여 줄 제품군: ${featured.map((e) => `${e.name}(${e.key})`).join(", ") || "없음"}`);
+    for (const e of featured) {
+      if (!(await waitForMinuteWindow(8))) {
+        log.push(`${e.name}: 분당 한도 대기 시간 초과로 다음 확인 때로 미룸`);
+        break;
+      }
+      const r = await refreshBundle(e, "batch");
+      log.push(
+        r.kind === "ok"
+          ? `${e.name}: 후보 ${r.bundle.candidates.length} · 질문 ${r.bundle.questions.length} · AI ${r.bundle.surfaces.length}곳 · ${r.bundle.weekStart} 주${r.bundle.problems.length ? ` · 빠짐 ${r.bundle.problems.length}` : ""}`
+          : `${e.name}: ${r.reason}`,
+      );
+    }
+    const b = await getBudget();
+    log.push(`오늘 GenRank 호출 ${b.usedToday}/${b.dayLimit} (갱신 ${b.usedBatch} · 방문자 ${b.usedVisit}) · 이번 달 ${b.usedMonth}/${b.monthLimit}`);
+  } finally {
+    g.__grRunning = false;
   }
-  const log = await runPrefetchBatch({ trigger });
-  console.log(`[prefetch:${trigger}] ${log.join(" | ")}`);
-  console.log(`[prefetch:${trigger}] ${summarizeStatus(await getPrefetchStatus())}`);
+  console.log(`[refresh:${trigger}] ${log.join(" | ")}`);
+  return log;
 }
 
-/**
- * 단골집이 몇 곳 공개돼 있고, 음식 카테고리가 아니라서 공개 화면에서 뺀 예전 자료가 몇 곳인지 서버 기록에 남긴다.
- * 자료는 지우지 않는다(관리자 화면 "음식점이 아닌 기존 가게"에서 볼 수 있다). GenRank 는 호출하지 않는다.
- */
-async function logDangolCounts() {
-  const [open, legacy] = await Promise.all([dangolStats(), legacyShopsByCategory()]);
-  const total = legacy.reduce((n, c) => n + c.count, 0);
-  // 어느 예전 카테고리의 자료인지도 함께 남긴다(카테고리 key 와 수만. 가게 이름은 남기지 않는다)
-  const by = legacy.length > 0 ? ` · 예전 카테고리별: ${legacy.map((c) => `${c.categoryKey} ${c.count}곳`).join(", ")}` : "";
-  console.log(`[dangol:startup] 공개 중인 음식점 단골집 ${open.shops}곳 · 음식 카테고리가 아니라서 공개 화면에서 뺀 기존 단골집 ${total}곳 (삭제하지 않음)${by}`);
-}
-
-/** 서버 시작 직후 1회(캐시가 비어 있으면 초기 수집), 이후 6시간마다 확인한다. */
 export function startScheduler() {
-  if (g.__prefetchScheduler) return;
-  g.__prefetchScheduler = true;
-  const tick = (trigger: string) => {
-    runScheduled(trigger).catch((e) => console.error(`[prefetch:${trigger}] 실패: ${(e as Error).message}`));
-  };
-  logDangolCounts().catch((e) => console.error(`[dangol:startup] 실패: ${(e as Error).message}`));
+  if (g.__grScheduler) return;
+  g.__grScheduler = true;
+  const tick = (trigger: string) => runRefresh(trigger).catch((e) => console.error(`[refresh:${trigger}] 실패: ${(e as Error).message}`));
   setTimeout(() => tick("startup"), FIRST_RUN_AFTER_MS).unref();
   setInterval(() => tick("schedule"), CHECK_EVERY_MS).unref();
 }
