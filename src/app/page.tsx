@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { CheckForm } from "@/components/CheckForm";
 import { SavedPreview } from "@/components/SavedList";
 import { DIFFERENCE, HEADLINE, TAGLINE } from "@/config/site";
-import { categoryPath, featuredEntries } from "@/lib/catalog";
+import { categoryPath, featuredEntries, searchWords } from "@/lib/catalog";
 import { catalogForVisitor } from "@/lib/site-data";
 
 const STEPS = [
@@ -17,7 +17,7 @@ export default async function Home() {
   await connection();
   const catalog = await catalogForVisitor();
   const featured = featuredEntries(catalog.entries);
-  const opt = (e: (typeof catalog.entries)[number]) => ({ name: e.name, slug: e.slug, brands: e.brands });
+  const opt = (e: (typeof catalog.entries)[number]) => ({ name: e.name, slug: e.slug, brands: e.brands, also: searchWords(e) });
 
   return (
     <main>
