@@ -42,7 +42,7 @@ const ROWS: { factor: string; weight: number | null; endpoint: string; fields: s
 
 export default function HowPage() {
   return (
-    <main className="wrap grid gap-10 py-8 sm:py-12">
+    <main className="wrap grid grid-cols-1 gap-10 py-8 sm:py-12">
       <header className="grid gap-3">
         <h1 className="text-[30px] leading-[1.2] font-extrabold tracking-[-0.03em] sm:text-[40px]">후회 위험도 계산 방식</h1>
         <p className="max-w-[42rem] text-[17px] leading-relaxed text-sub">

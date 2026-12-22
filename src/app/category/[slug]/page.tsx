@@ -50,7 +50,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   if (!entry) {
     if (catalog.entries.length > 0) notFound();
     return (
-      <main className="wrap grid gap-4 py-10">
+      <main className="wrap grid grid-cols-1 gap-4 py-10">
         <h1 className="text-[26px] font-extrabold">GenRank 제품군 목록을 받지 못했어요</h1>
         <p className="text-sub">{catalog.error ?? "잠시 뒤 다시 열어 주세요."}</p>
         <Link href="/" className="link w-fit">
@@ -63,7 +63,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const pick = typeof sp.pick === "string" && sp.pick.length <= 120 ? sp.pick : null;
 
   return (
-    <main className="wrap grid gap-8 py-6 sm:py-10">
+    <main className="wrap grid grid-cols-1 gap-8 py-6 sm:py-10">
       <header className="grid gap-3">
         <Link href="/" className="inline-flex w-fit items-center gap-1 text-[14px] font-semibold text-sub hover:text-ink">
           <ArrowLeft size={16} aria-hidden /> 다른 제품 고르기
