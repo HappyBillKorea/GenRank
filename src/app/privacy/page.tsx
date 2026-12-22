@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main className="wrap grid gap-5 py-8 sm:py-12 text-[16px] leading-relaxed">
+    <main className="wrap grid grid-cols-1 gap-5 py-8 sm:py-12 text-[16px] leading-relaxed">
       <h1 className="text-[30px] font-extrabold tracking-[-0.03em]">저장하는 정보</h1>
       <ul className="grid list-disc gap-2 pl-5">
         <li>회원 가입이 없어요. 이름·연락처를 받지 않아요.</li>

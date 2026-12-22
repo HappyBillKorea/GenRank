@@ -21,7 +21,7 @@ export default async function Home() {
 
   return (
     <main>
-      <section className="wrap grid gap-8 pt-8 pb-12 sm:pt-14">
+      <section className="wrap grid grid-cols-1 gap-8 pt-8 pb-12 sm:pt-14">
         <div className="grid gap-3">
           <p className="eyebrow">{TAGLINE}</p>
           <h1 className="text-[32px] leading-[1.15] font-extrabold tracking-[-0.035em] sm:text-[46px]">{HEADLINE}</h1>

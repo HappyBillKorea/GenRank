@@ -108,7 +108,7 @@ export function Simulator({ bundle, initial, initialPick }: { bundle: Bundle; in
   const bLabel = budgetLabel(cond.budget);
 
   return (
-    <div className="grid gap-10">
+    <div className="grid grid-cols-1 gap-10">
       {/* 지금 조건 */}
       <section className="grid gap-3" aria-labelledby="cond-h">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -238,9 +238,9 @@ export function Simulator({ bundle, initial, initialPick }: { bundle: Bundle; in
                   if (!b) return null;
                   const d = r.score != null && b.score != null ? r.score - b.score : null;
                   return (
-                    <li key={c.key} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3">
-                      <span className="truncate font-semibold">{c.name}</span>
-                      <span className="flex items-center gap-1.5 whitespace-nowrap">
+                    <li key={c.key} className="grid gap-x-3 gap-y-0.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline">
+                      <span className="font-semibold [overflow-wrap:anywhere]">{c.name}</span>
+                      <span className="flex flex-wrap items-center gap-x-1.5">
                         <span className="text-sub">{b.score ?? "–"}점 {GRADE_LABEL[b.grade]}</span>
                         <ArrowRight size={14} aria-hidden className="text-faint" />
                         <b className={r.grade === "high" ? "text-accent-strong" : ""}>{r.score ?? "–"}점 {GRADE_LABEL[r.grade]}</b>
@@ -288,7 +288,7 @@ export function Simulator({ bundle, initial, initialPick }: { bundle: Bundle; in
                       {c.origin === "user" ? " · 입력한 후보" : ""}
                       {c.rank != null ? ` · 순위 ${c.rank}위` : c.measured ? " · 순위 상위 50곳 밖" : ""}
                     </p>
-                    <h3 className="truncate text-[19px] font-extrabold tracking-[-0.01em]">{c.name}</h3>
+                    <h3 className="text-[19px] leading-snug font-extrabold tracking-[-0.01em] [overflow-wrap:anywhere]">{c.name}</h3>
                     {c.origin === "user" && c.query && normName(c.query) !== normName(c.name) && <p className="text-[13px] text-sub">‘{c.query}’로 찾은 GenRank 브랜드</p>}
                   </div>
                   <div className="shrink-0 text-right">

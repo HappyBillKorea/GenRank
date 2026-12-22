@@ -45,7 +45,7 @@ export default async function CheckPage({ params }: Props) {
   const sameWeek = re?.bundle?.weekStart === check.snapshot.week;
 
   return (
-    <main className="wrap grid gap-10 py-8 sm:py-12">
+    <main className="wrap grid grid-cols-1 gap-10 py-8 sm:py-12">
       <header className="grid gap-2">
         <p className="eyebrow">{check.categoryName} 구매 전 검증</p>
         <h1 className="text-[30px] leading-[1.2] font-extrabold tracking-[-0.03em] sm:text-[40px]">{name}, 사도 될까?</h1>
