@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, ExternalLink, PartyPopper } from "lucide-react";
 import type { CheckItem } from "@/lib/sim/checklist";
+import { eul } from "@/lib/sim/ko";
 
 /** 구매 전 체크리스트. 체크한 항목은 이 브라우저에만 저장한다. 다 체크하면 "구매 준비 완료" 카드를 보여 준다. */
 export function Checklist({ items, storageKey, brand, children }: { items: CheckItem[]; storageKey: string; brand: string; children?: React.ReactNode }) {
@@ -80,7 +81,7 @@ export function Checklist({ items, storageKey, brand, children }: { items: Check
             <PartyPopper size={22} className="text-accent" aria-hidden /> 구매 준비 완료
           </p>
           <p className="mt-1.5 leading-relaxed text-sub">
-            {brand}를 사기 전에 확인할 것을 모두 확인했어요. 가족이나 친구에게 “이 제품, 사도 될까?”를 물어보고 결정해 보세요.
+            {eul(brand)} 사기 전에 확인할 것을 모두 확인했어요. 가족이나 친구에게 “이 제품, 사도 될까?”를 물어보고 결정해 보세요.
           </p>
           {children && <div className="mt-4">{children}</div>}
         </div>
