@@ -6,7 +6,7 @@ import { Plus, Search, X } from "lucide-react";
 import { BUDGET_PRESETS, budgetParam, cleanCand, conditionsQuery, normName as nn, type Budget, type Conditions } from "@/lib/sim/conditions";
 import { WHO, type WhoKey } from "@/lib/sim/purpose";
 
-export type CatOption = { name: string; slug: string; brands: number };
+export type CatOption = { name: string; slug: string; brands: number; also?: string[] };
 
 const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 
@@ -29,9 +29,11 @@ export function CheckForm({ options, featured, initial }: { options: CatOption[]
   const matches = useMemo(() => {
     const n = norm(q);
     if (n.length < 1) return [];
+    const hit = (o: CatOption) => norm(o.name).includes(n) || (o.also ?? []).some((w) => w.includes(n));
+    const same = (o: CatOption) => Number(norm(o.name) === n || (o.also ?? []).includes(n));
     return options
-      .filter((o) => norm(o.name).includes(n))
-      .sort((a, b) => Number(norm(b.name) === n) - Number(norm(a.name) === n) || norm(a.name).length - norm(b.name).length || b.brands - a.brands)
+      .filter(hit)
+      .sort((a, b) => same(b) - same(a) || norm(a.name).length - norm(b.name).length || b.brands - a.brands)
       .slice(0, 8);
   }, [q, options]);
 
@@ -45,7 +47,7 @@ export function CheckForm({ options, featured, initial }: { options: CatOption[]
     e.preventDefault();
     setError(null);
     let chosen = cat;
-    if (!chosen && q.trim()) chosen = options.find((o) => norm(o.name) === norm(q)) ?? (options.length === 0 ? { name: q.trim(), slug: norm(q), brands: 0 } : null);
+    if (!chosen && q.trim()) chosen = options.find((o) => norm(o.name) === norm(q) || (o.also ?? []).includes(norm(q))) ?? (options.length === 0 ? { name: q.trim(), slug: norm(q), brands: 0 } : null);
     if (!chosen) {
       setError(q.trim() ? "목록에서 제품군을 골라 주세요. 비슷한 이름이 없으면 더 넓은 이름(예: 이어폰)으로 찾아보세요." : "어떤 제품을 사려는지 먼저 골라 주세요.");
       return;

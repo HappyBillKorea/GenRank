@@ -62,14 +62,57 @@ export function findEntry(entries: CatalogEntry[], slugOrKey: string): CatalogEn
   return entries.find((e) => e.key === s) ?? entries.find((e) => normName(e.slug) === n) ?? entries.find((e) => normName(e.name) === n) ?? null;
 }
 
-/** 화면에 먼저 보여 줄 제품군: 설정한 이름과 같은 이름 → 이름을 포함하는 카테고리 순으로 찾는다. */
+// 사람들이 흔히 부르는 이름 → GenRank 제품군 이름(띄어쓰기 뺀 것). GenRank에 없는 제품군을 만들지 않고, 있는 제품군으로 안내만 한다.
+// 이름의 한 부분과 같은 말(예: 유모차 → "유모차 및 카시트", 로봇청소기 → "청소기 및 로봇청소기")은 따로 적지 않아도 찾는다.
+const ALIASES: Record<string, string> = {
+  무선이어폰: "오디오및헤드폰",
+  이어폰: "오디오및헤드폰",
+  블루투스이어폰: "오디오및헤드폰",
+  헤드셋: "오디오및헤드폰",
+  안마의자: "마사지및리커버리기기",
+  안마기: "마사지및리커버리기기",
+  마사지기: "마사지및리커버리기기",
+  전기면도기: "면도및그루밍",
+  면도기: "면도및그루밍",
+  에어컨: "공기청정기및냉난방가전",
+  모니터: "tv및디스플레이",
+  휴대폰: "스마트폰및태블릿",
+  핸드폰: "스마트폰및태블릿",
+};
+const parts = (name: string) => normName(name).split(/및|,|·|\//).filter((x) => x.length >= 2);
+
+export type Resolved = { entry: CatalogEntry; via: "exact" | "part" | "alias" };
+
+/** 주소·입력한 이름으로 제품군 찾기: 같은 이름·key → 이름의 한 부분이 같은 제품군 → 흔히 부르는 이름 순. */
+export function resolveEntry(entries: CatalogEntry[], slugOrKey: string): Resolved | null {
+  const exact = findEntry(entries, slugOrKey);
+  if (exact) return { entry: exact, via: "exact" };
+  let s = slugOrKey;
+  try {
+    s = decodeURIComponent(slugOrKey);
+  } catch {
+    /* 이미 풀린 값 */
+  }
+  const n = normName(s);
+  if (n.length < 2) return null;
+  const part = entries.filter((e) => parts(e.name).includes(n)).sort((a, b) => a.level - b.level || b.brands - a.brands)[0];
+  if (part) return { entry: part, via: "part" };
+  const target = ALIASES[n];
+  const alias = target ? entries.find((e) => normName(e.name) === target) : undefined;
+  return alias ? { entry: alias, via: "alias" } : null;
+}
+
+/** 검색창에서 이 제품군을 찾게 해 줄 다른 이름(이름의 부분 + 흔히 부르는 이름) */
+export function searchWords(e: CatalogEntry): string[] {
+  const n = normName(e.name);
+  return [...new Set([...parts(e.name), ...Object.keys(ALIASES).filter((k) => ALIASES[k] === n)])];
+}
+
+/** 화면에 먼저 보여 줄 제품군: 설정한 이름으로 resolveEntry 해서 찾는다(못 찾으면 건너뛴다). */
 export function featuredEntries(entries: CatalogEntry[]): CatalogEntry[] {
   const out: CatalogEntry[] = [];
   for (const name of FEATURED_NAMES) {
-    const n = normName(name);
-    const exact = entries.find((e) => normName(e.name) === n);
-    const partial = entries.filter((e) => normName(e.name).includes(n)).sort((a, b) => b.brands - a.brands)[0];
-    const hit = exact ?? partial;
+    const hit = resolveEntry(entries, name)?.entry;
     if (hit && !out.includes(hit)) out.push(hit);
   }
   return out;

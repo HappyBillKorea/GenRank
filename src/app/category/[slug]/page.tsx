@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { Simulator } from "@/components/Simulator";
 import { getBundle, refreshBundle } from "@/lib/bundle";
-import { categoryPath, featuredEntries, findEntry, getCatalog, type CatalogEntry } from "@/lib/catalog";
+import { categoryPath, featuredEntries, getCatalog, resolveEntry, type CatalogEntry } from "@/lib/catalog";
 import { parseConditions, type Conditions } from "@/lib/sim/conditions";
 import { categoryPage, weekLabel } from "@/lib/sim/links";
 import { catalogForVisitor } from "@/lib/site-data";
@@ -16,7 +16,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<s
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const entry = findEntry((await getCatalog()).entries, slug);
+  const entry = resolveEntry((await getCatalog()).entries, slug)?.entry;
   if (!entry) return { title: "제품군을 찾지 못했어요" };
   const description = `${entry.name} 사기 전에 3분. 고민 중인 ${entry.name} 후보마다 AI 추천의 근거가 얼마나 단단한지 GenRank.com 측정 자료로 따져, 후회 위험도와 산 뒤 후회할 수 있는 장면을 보여 드려요.`;
   return {
@@ -30,7 +30,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CategoryPage({ params, searchParams }: Props) {
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const catalog = await catalogForVisitor();
-  const entry = findEntry(catalog.entries, slug);
+  const found = resolveEntry(catalog.entries, slug);
+  // 흔히 부르는 이름(/category/무선이어폰)으로 들어오면 GenRank 제품군 주소로 보낸다. 조건은 그대로 붙인다.
+  if (found && found.via !== "exact") {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && k !== "from") qs.set(k, v);
+    let asked = slug;
+    try {
+      asked = decodeURIComponent(slug);
+    } catch {
+      /* 이미 풀린 값 */
+    }
+    if (found.via === "alias") qs.set("from", asked.slice(0, 30));
+    const q = qs.toString();
+    redirect(`${categoryPath(found.entry)}${q ? `?${q}` : ""}`);
+  }
+  const entry = found?.entry;
+  const from = typeof sp.from === "string" && sp.from.length <= 30 ? sp.from : null;
   if (!entry) {
     if (catalog.entries.length > 0) notFound();
     return (
@@ -56,6 +72,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         <p className="max-w-[40rem] text-[16px] leading-relaxed text-sub">
           AI가 추천했다는 {entry.name} 후보가 몇 곳의 AI에게, 어떤 질문에서, 얼마나 꾸준히 추천됐는지 GenRank.com 측정 자료로 따져 후회 위험도를 계산해요.
         </p>
+        {from && (
+          <p className="note">
+            ‘{from}’ 제품군은 GenRank에 따로 없어서, GenRank의 ‘{entry.name}’ 제품군 자료로 보여 드려요. 아래 질문 중 내 제품에 맞는 질문을 고르세요.
+          </p>
+        )}
       </header>
       <Suspense fallback={<Loading name={entry.name} />}>
         <Data entry={entry} cond={cond} pick={pick} featured={featuredEntries(catalog.entries).filter((e) => e.key !== entry.key).slice(0, 6)} />
