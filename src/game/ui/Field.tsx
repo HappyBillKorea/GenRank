@@ -9,7 +9,7 @@ import { statsOf, type CardData } from "../stats";
 import { artKey } from "./icons";
 import { F, FRAMES, moveOf } from "./moves";
 
-const TRAIL = 7;
+const TRAIL = 5;
 // 잔디 그림의 크기. 아래 lens 의 원근으로 한 번에 눕힌다.
 const W = 390, H = 460, L = 16, R = 36, T = 58, B = 36;
 const PW = W - L - R, PH = H - T - B, CX = L + PW / 2;
@@ -94,6 +94,24 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       img.src = `/art/${k.c.dataset.art}.webp`;
     }
     let order = "";
+    // 글자나 원처럼 다시 칠해야 하는 것은 눈에 띄게 달라질 때만 바꾼다. 매 프레임 바꾸면 느린 기기에서 끊긴다.
+    const wrote = new WeakMap<HTMLElement, { t?: string; o?: string }>();
+    const lazy = (e: HTMLElement, t: string | null, o: string | null) => {
+      const was = wrote.get(e) ?? {};
+      if (t != null && was.t !== t) e.style.transform = was.t = t;
+      if (o != null && was.o !== o) e.style.opacity = was.o = o;
+      wrote.set(e, was);
+    };
+    // 쓰지 않는 효과 · 먼지 · 벤치 선수는 화면에서 빼 둔다. 투명해도 남아 있으면 매 프레임 합성 비용이 든다.
+    const off = new WeakSet<HTMLElement>();
+    const show = (e: HTMLElement, on: boolean) => {
+      if (on !== off.has(e)) return;
+      if (on) off.delete(e);
+      else off.add(e);
+      e.style.display = on ? "" : "none";
+    };
+    const kits = { shot: q("[data-kit=shot]"), save: q("[data-kit=save]"), goal: q("[data-kit=goal]") };
+    const near = (v: number, step: number) => (Math.round(v / step) * step).toFixed(2);
     const lastStep = new Map<string, number>();
     // 발밑에 이는 흙먼지. 정해진 개수만 돌려 쓴다.
     const dust = [...el.querySelectorAll<HTMLElement>("[data-dust]")].map((e) => ({ e, x: 0, y: 0, dx: 0, life: 0, size: 1 }));
@@ -106,6 +124,9 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     };
     /** 슛: 차는 발에서 터지는 섬광과 공 뒤의 불꼬리. 선방: 골키퍼 손끝의 충격파와 튀는 파편. */
     const effects = (s: Shot, still: boolean, bx: number, by: number): { x: number; y: number } => {
+      show(kits.shot, !!s.shotFx);
+      show(kits.save, !!s.saveFx);
+      show(kits.goal, !!s.goalFx);
       const a = s.shotFx, b = s.saveFx, out = (k: number) => 1 - (1 - k) ** 3;
       if (a) {
         const k = a.t / FX.shot, { x, y } = at(a.x, a.y), m = a.big ? 1.35 : 1;
@@ -115,7 +136,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         const end = at(a.to.x, a.to.y), ang = Math.atan2(end.y - 22 - y, end.x - x), far = Math.hypot(bx - x, by - y), fly = s.flight && s.play?.shot && !s.play.done;
         put(fx.comet, bx, by, `rotate(${ang}rad) scale(${Math.min(1.25, far / 80) * m},${m})`, fly && !still ? 1 : 0);
         fx.dark.style.opacity = String(still ? 0 : 0.42 * Math.sin(Math.min(1, k) * Math.PI));
-      } else for (const e of [fx.ring, fx.burst, fx.comet, fx.dark]) e.style.opacity = "0";
+      }
       const g = s.goalFx;
       if (g) {
         // 골: 골망에서 빛살과 물결이 퍼지고 조각이 튀며, 득점 선수에게 조명이 비친다.
@@ -133,9 +154,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
           const turn = (i / (shards.length - 1) - 0.5) * 2.9, r = out(k) * (78 + ((i * 37) % 70)) * m;
           put(e, x + Math.sin(turn) * r, y + Math.cos(turn) * down * r + k * k * 46, `rotate(${i * 47 + k * 420}deg) scale(1,${Math.cos(k * 14 + i)})`, still ? 0 : 1.3 - k * 1.3);
         });
-      } else for (const e of [fx.rays, fx.gwave, fx.gwave2, fx.light, fx.spot, ...shards]) e.style.opacity = "0";
+      }
       if (!b) {
-        for (const e of [fx.wave, fx.wave2, fx.flash, ...sparks]) e.style.opacity = "0";
         const j = g && !still ? Math.max(0, 1 - g.t / 0.3) * 5 : 0;
         return { x: Math.sin((g?.t ?? 0) * 90) * j, y: Math.cos((g?.t ?? 0) * 75) * j };
       }
@@ -204,7 +224,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const stage = el.parentElement!;
     el.addEventListener("click", endReplay);
     const past: { x: number; y: number }[] = [];
-    let raf = 0, last = performance.now(), version = -1;
+    let raf = 0, last = performance.now(), version = -1, logged = -1;
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
@@ -244,12 +264,17 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         changed.current();
       }
     };
+    let beat = -1;
     const paint = (s: Shot, still: boolean) => {
+      // 다시 칠해야 하는 것(동작 그림 · 이름표 · 그림자)은 초당 20번, 모두 같은 순간에 바꾼다. 자리와 기울기는 매 프레임 움직인다.
+      const now = Math.floor(performance.now() / 50), draw = now !== beat;
+      beat = now;
       const here = new Set<string>();
       for (const a of s.actors) {
         const k = tokens.get(a.id);
         if (!k) continue;
         here.add(a.id);
+        show(k.e, true);
         const away = a.leaving ? Math.max(0, Math.min(1, (BENCH.x + 1 - a.x) / 9)) : 1;
         const spot = at(a.x, a.y);
         k.e.style.transform = `translate3d(${spot.x}px,${spot.y}px,0)`;
@@ -262,14 +287,12 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         const lean = a.bump > 0 && !still ? Math.sin(a.bump * 60) * 0.16 : 0;
         const face = diving ? a.diveTo : a.face, size = spot.s;
         k.body.style.transform = `translate(${side}px,${-up}px) scale(${face * size},${size}) rotate(${lean}rad)`;
-        k.shadow.style.transform = `scale(${size * (1 - up * 0.012)})`;
-        k.ring.style.transform = `scale(${size})`;
+        if (draw) lazy(k.shadow, `scale(${near(size * (1 - up * 0.012), 0.08)})`, null);
         // 카메라가 당겨지면 이름표가 커지지 않게 되돌리고, 공을 가진 선수와 골키퍼만 이름을 남긴다.
-        const star = a.id === s.holder || (s.play != null && a.id === s.play.e.id), show = star || cam.s < 1.22 || (a.role === "GK" && cam.s < 1.6) ? 1 : 0;
-        k.named += (show - k.named) * 0.16;
-        k.label.style.opacity = String(k.named < 0.02 ? 0 : k.named);
-        k.label.style.transform = `scale(${1.06 / cam.s})`;
-        if (k.move !== move && k.sheet) {
+        const star = a.id === s.holder || (s.play != null && a.id === s.play.e.id), seen = star || cam.s < 1.22 || (a.role === "GK" && cam.s < 1.6) ? 1 : 0;
+        k.named += (seen - k.named) * 0.16;
+        if (draw) lazy(k.label, `scale(${near(1.06 / cam.s, 0.08)})`, near(k.named, 0.25));
+        if (draw && k.move !== move && k.sheet) {
           k.move = move;
           const g = k.c.getContext("2d")!;
           g.clearRect(0, 0, CELL.w, CELL.h);
@@ -283,8 +306,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
           if (a.role !== "GK" && move === F.slide && s.clock % 0.08 < 0.017) puff(px + face * 12, py, -face * 16, 1.5);
           lastStep.set(a.id, foot);
         }
-        k.ring.style.opacity = star ? "1" : "0";
-        k.sta.style.transform = `scaleX(${Math.min(1, a.sta / 100)})`;
+        if (draw) lazy(k.ring, `scale(${near(size, 0.08)})`, star ? "1" : "0");
+        if (draw) lazy(k.sta, `scaleX(${near(Math.min(1, a.sta / 100), 0.04)})`, null);
       }
       // 앞에 선 선수가 뒤 선수를 가리게 한다. 순서가 바뀔 때만 손댄다.
       const rows = [...s.actors].sort((a, b) => a.y - b.y).map((a) => a.id), key = rows.join();
@@ -292,10 +315,15 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         order = key;
         rows.forEach((id, i) => { const k = tokens.get(id); if (k) k.e.style.zIndex = String(i + 1); });
       }
-      for (const [id, k] of tokens) if (!here.has(id)) k.e.style.opacity = "0";
+      for (const [id, k] of tokens) if (!here.has(id)) {
+        k.e.style.opacity = "0";
+        show(k.e, false);
+      }
 
       for (const d of dust) {
         d.life = Math.max(0, d.life - 0.045);
+        show(d.e, d.life > 0);
+        if (d.life === 0) continue;
         d.e.style.transform = `translate3d(${d.x + d.dx * (1 - d.life)}px,${d.y - 5 * (1 - d.life)}px,0) scale(${d.size * (1.7 - d.life)})`;
         d.e.style.opacity = String(d.life * 0.5);
       }
@@ -308,6 +336,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       past.length = Math.min(past.length, TRAIL * 2);
       const fast = s.flight ? 1 : 0;
       trail.forEach((e, i) => {
+        show(e, fast > 0);
+        if (!fast) return;
         const p = past[Math.min(past.length - 1, (i + 1) * 2 - 1)];
         e.style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${1 - i / (TRAIL + 2)})`;
         e.style.opacity = String(fast * 0.5 * (1 - i / TRAIL));
@@ -316,15 +346,19 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       zoom.style.transform = `translate3d(${w / 2 - cam.x * cam.s + jolt.x}px,${h / 2 - cam.y * cam.s + jolt.y}px,0) scale(${cam.s})`;
       // 골이 들어가면 관중석이 들썩인다.
       crowd.style.transform = s.goalFx && !still ? `translateY(${-Math.abs(Math.sin(s.goalFx.t * 11)) * 5}px)` : "none";
-      bars.style.transform = `scaleY(${play ? 1 : 0})`;
+      show(bars, play != null);
       nets.forEach((n, i) => {
         const hit = s.net && s.net.top === (i === 0) ? s.net.t / 0.7 : 0;
         n.style.transform = hit > 0 ? `scaleY(${1 + (still ? 0.25 : 0.75 * Math.abs(Math.cos((1 - hit) * 11))) * hit})` : "none";
       });
       const fuse = el.parentElement?.parentElement?.querySelector<HTMLElement>(".fuse i");
       if (fuse && runner.clutch) fuse.style.transform = `scaleX(${Math.max(0, runner.clutch.left / CLUTCH_SECONDS)})`;
-      el.dataset.log = JSON.stringify(s.log);
-      el.dataset.busy = s.play ? s.play.e.kind : "";
+      const count = s.log.pass + s.log.tackle + s.log.run + s.log.shot + s.log.save + s.log.goal, busy = s.play ? s.play.e.kind : "";
+      if (logged !== count) {
+        logged = count;
+        el.dataset.log = JSON.stringify(s.log);
+      }
+      if (el.dataset.busy !== busy) el.dataset.busy = busy;
     };
     // 탭이 숨겨지면 멈추고, 돌아오면 이어서 돈다.
     const visible = () => {
@@ -360,18 +394,18 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         ))}
         <span className="ballshade" data-ballshade />
         {Array.from({ length: TRAIL }, (_, i) => <span key={i} className="trail" data-trail />)}
-        <span className="fx dark" data-fx="dark" />
-        <span className="fx spot" data-fx="spot" />
-        <Rays name="rays" n={20} />
-        <span className="fx comet" data-fx="comet"><i /><i /></span>
-        <span className="fx ring" data-fx="ring" />
-        <Rays name="burst" n={14} />
-        <span className="fx wave" data-fx="wave" /><span className="fx wave two" data-fx="wave2" />
-        <Rays name="flash" n={8} />
-        {Array.from({ length: 11 }, (_, i) => <span key={i} className="fx spark" data-spark />)}
-        <span className="fx gwave" data-fx="gwave" /><span className="fx gwave two" data-fx="gwave2" />
-        {Array.from({ length: 18 }, (_, i) => <span key={i} className={`fx shard s${i % 3}`} data-shard />)}
-        <span className="fx light" data-fx="light" />
+        <span className="kit" data-kit="shot">
+          <span className="fx dark" data-fx="dark" /><span className="fx comet" data-fx="comet"><i /><i /></span><span className="fx ring" data-fx="ring" /><Rays name="burst" n={14} />
+        </span>
+        <span className="kit" data-kit="save">
+          <span className="fx wave" data-fx="wave" /><span className="fx wave two" data-fx="wave2" /><Rays name="flash" n={8} />
+          {Array.from({ length: 7 }, (_, i) => <span key={i} className="fx spark" data-spark />)}
+        </span>
+        <span className="kit" data-kit="goal">
+          <span className="fx spot" data-fx="spot" /><Rays name="rays" n={20} /><span className="fx gwave" data-fx="gwave" /><span className="fx gwave two" data-fx="gwave2" />
+          {Array.from({ length: 13 }, (_, i) => <span key={i} className={`fx shard s${i % 3}`} data-shard />)}
+          <span className="fx light" data-fx="light" />
+        </span>
         <span className="ball" data-ball />
       </div>
       <span className="bars" data-bars />
