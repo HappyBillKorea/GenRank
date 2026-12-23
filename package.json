@@ -1,5 +1,5 @@
 {
-  "name": "purchase-regret-simulator",
+  "name": "rankmon-manager",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,12 +9,12 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "refresh": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/refresh.ts",
-    "mock": "node scripts/mock-genrank.mjs",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
     "e2e": "node scripts/e2e.cjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@fontsource/black-han-sans": "^5.3.1",
     "@prisma/client": "^6.19.3",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",

@@ -7,11 +7,9 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// 이 서비스(구매 후회 방지 시뮬레이터)가 쓰는 표만 적는다.
-// 예전 서비스(단골집 지도 등)의 표는 운영 DB에 그대로 남아 있지만, 이 앱은 읽지도 쓰지도 않는다.
-// (지우는 것은 되돌릴 수 없어서 마이그레이션으로 지우지 않았다. README "예전 표" 참고)
+// 이 게임이 쓰는 표만 적는다. 예전 서비스(구매 후회 방지 시뮬레이터)의 표 checks·check_votes 는 운영 DB 에 남아 있지만 읽지도 쓰지도 않는다.
 
-// 작은 설정·상태 값 (GenRank 할당량 헤더, 최신 측정 주 등). 예전 서비스와 같은 표를 그대로 쓴다.
+// 작은 설정·상태 값 (GenRank 할당량 헤더, 최신 측정 주 등).
 model AppState {
   key       String   @id
   value     Json
@@ -20,7 +18,7 @@ model AppState {
   @@map("app_state")
 }
 
-// GenRank 호출 기록. 호출할 때마다 한 줄씩 남긴다(예산 계산과 확인용). 예전 서비스와 같은 표를 그대로 쓴다.
+// GenRank 호출 기록. 호출할 때마다 한 줄씩 남긴다(예산 계산과 확인용).
 model ApiCallLog {
   id        String   @id @default(cuid())
   provider  String
@@ -42,38 +40,4 @@ model GrCache {
   fetchedAt DateTime @default(now()) @map("fetched_at")
 
   @@map("gr_cache")
-}
-
-// 저장·공유한 검증. 입력한 조건과 고른 후보, 그때 계산한 위험도(측정 주 포함)를 남긴다.
-// 다음 주에 같은 조건으로 다시 계산해 위험도가 어떻게 바뀌었는지 보여 준다.
-// 사람을 알아볼 수 있는 값(이름, 연락처, 접속 주소)은 저장하지 않는다.
-model Check {
-  id           String      @id
-  categoryKey  String      @map("category_key")
-  categoryName String      @map("category_name")
-  conditions   Json
-  pickedId     String?     @map("picked_id")
-  snapshot     Json
-  ownerHash    String      @map("owner_hash")
-  createdAt    DateTime    @default(now()) @map("created_at")
-  votes        CheckVote[]
-
-  @@map("checks")
-}
-
-// "이 제품, 사도 될까?" 투표와 한 줄 의견. voter 는 브라우저마다 만든 임의 값의 해시(한 사람 한 표용)다.
-model CheckVote {
-  id        String   @id @default(cuid())
-  checkId   String   @map("check_id")
-  check     Check    @relation(fields: [checkId], references: [id], onDelete: Cascade)
-  voter     String
-  choice    String // buy | wait | skip
-  comment   String?
-  hidden    Boolean  @default(false)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@unique([checkId, voter])
-  @@index([checkId, createdAt])
-  @@map("check_votes")
 }

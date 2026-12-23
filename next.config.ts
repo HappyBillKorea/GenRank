@@ -1,16 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // 모든 화면이 DB 저장 데이터로 요청 시 렌더링되므로 Cache Components는 사용하지 않는다.
+  // 첫 화면이 DB 저장 데이터로 요청 시 렌더링되므로 Cache Components는 사용하지 않는다.
   serverExternalPackages: ["@prisma/client"],
   poweredByHeader: false,
-  // 예전 서비스(단골집 지도·사장님용 화면) 주소로 들어오면 첫 화면으로 보낸다. 임시 이동(307).
+  // 예전 서비스(구매 후회 방지 시뮬레이터 등) 주소로 들어오면 게임으로 보낸다. 임시 이동(307).
   async redirects() {
-    return ["/dangol", "/dangol/:path*", "/admin", "/admin/:path*", "/owner", "/diagnosis/:path*", "/draft/:path*", "/share/:id", "/site/:path*"].map((source) => ({
-      source,
-      destination: "/",
-      permanent: false,
-    }));
+    return ["/category/:path*", "/v/:path*", "/how", "/saved", "/privacy", "/add", "/dangol/:path*", "/admin/:path*", "/owner"].map((source) => ({ source, destination: "/", permanent: false }));
   },
   async headers() {
     return [
