@@ -153,7 +153,9 @@ export function advance(s: Scene, m: Match, t: number, dt: number, expect: Side 
     a.vy += ((d > 0.01 ? (dy / d) * want : 0) - a.vy) * ease;
     a.x += a.vx * dt;
     a.y += a.vy * dt;
-    a.step += Math.hypot(a.vx, a.vy) * dt * 0.34 + dt * 0.4;
+    // 필드 선수는 골라인 안쪽에 머문다.
+    if (a.role !== "GK" && !a.leaving) a.y = clamp(a.y, 9, 91);
+    a.step += Math.hypot(a.vx, a.vy) * dt * 0.34;
     a.poseLeft = Math.max(0, a.poseLeft - dt);
     if (a.poseLeft === 0) {
       a.pose = "run";

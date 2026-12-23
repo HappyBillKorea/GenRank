@@ -83,7 +83,7 @@ export function Field({ m, t, over }: Props) {
 
 /** 경기장 좌표 → 화면. 위쪽(먼 쪽)이 조금 좁고 선수도 조금 작다. */
 function camera(w: number, h: number) {
-  const top = 46, bottom = h - 16;
+  const top = 74, bottom = h - 16;
   return (x: number, y: number) => {
     const k = y / 100, scale = 0.78 + 0.22 * k;
     const half = (w / 2 - 14) * (0.8 + 0.2 * k);
@@ -100,9 +100,9 @@ function paint(g: CanvasRenderingContext2D, w: number, h: number, s: Scene, spri
   };
   g.fillStyle = "#0b1a12";
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 10; i++) {
+  for (let i = -2; i < 10; i++) {
     path([[-9, i * 10], [109, i * 10], [109, i * 10 + 10.3], [-9, i * 10 + 10.3]], true);
-    g.fillStyle = i % 2 ? "#1f6440" : "#1b5a39";
+    g.fillStyle = Math.abs(i % 2) ? "#1f6440" : "#1b5a39";
     g.fill();
   }
   g.strokeStyle = "rgba(255,255,255,.42)";
@@ -134,21 +134,21 @@ function paint(g: CanvasRenderingContext2D, w: number, h: number, s: Scene, spri
   };
   for (const a of order) {
     if (!drawn && s.ball.y < a.y) ball();
-    const p = at(a.x, a.y), hgt = 66 * p.scale;
+    const p = at(a.x, a.y), hgt = 92 * p.scale;
     const speed = Math.hypot(a.vx, a.vy), stride = Math.sin(a.step * Math.PI);
     g.fillStyle = "rgba(0,0,0,.42)";
-    g.beginPath(); g.ellipse(p.x, p.y, hgt * 0.24, hgt * 0.075, 0, 0, 7); g.fill();
+    g.beginPath(); g.ellipse(p.x, p.y, hgt * 0.17, hgt * 0.05, 0, 0, 7); g.fill();
     if (a.id === holder) {
       g.strokeStyle = "#e2b13c";
       g.lineWidth = 2.2;
-      g.beginPath(); g.ellipse(p.x, p.y, hgt * 0.3, hgt * 0.1, 0, 0, 7); g.stroke();
+      g.beginPath(); g.ellipse(p.x, p.y, hgt * 0.22, hgt * 0.07, 0, 0, 7); g.stroke();
     }
     const pose: Pose = a.pose !== "run" ? "c" : Math.floor(a.step) % 2 ? "b" : "a";
     const img = sprites.get(`${a.side}:${a.cat}:${pose}`);
     if (img) {
       const k = hgt / SPRITE_H, bob = calm ? 0 : Math.abs(stride) * Math.min(3.2, speed * 0.16);
       g.save();
-      g.translate(p.x, p.y - bob + 3 * k);
+      g.translate(p.x, p.y - bob + 13 * k);
       g.scale(a.face, 1);
       if (!calm && a.pose === "run") g.rotate(Math.min(0.12, speed * 0.004));
       g.drawImage(img, (-img.width * k) / 2, -img.height * k, img.width * k, img.height * k);
