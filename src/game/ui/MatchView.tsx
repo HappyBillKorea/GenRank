@@ -8,7 +8,7 @@ import { FORMATIONS, minuteOf, oddsOf, substitute, type Formation, type Match, t
 import { eul, ga } from "../ko";
 import { MatchRunner } from "../runner";
 import { statsOf, type Snapshot } from "../stats";
-import { Face, weekText } from "./bits";
+import { artOf, Face, weekText } from "./bits";
 import { Field } from "./Field";
 import { Sheet } from "./Sheet";
 
@@ -41,7 +41,11 @@ export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult }:
   const result = useRef<{ r: T } | null>(null);
   const { m, t, over, note, clutch } = run;
   useEffect(() => run.setAway(sheet != null), [run, sheet]);
+  // 승부처에서 고르면 그 선수를 크게 비춘다.
+  const [cut, setCut] = useState<{ at: number; cat: string; name: string } | null>(null);
   const pick = (c: Choice) => {
+    const star = m.home.field.find((p) => p.card.id === c.only) ?? [...m.home.field].filter((p) => p.role !== "GK").sort((a, b) => statsOf(b.card).atk - statsOf(a.card).atk)[0];
+    setCut({ at: run.t, cat: star.card.cat, name: c.name });
     run.pick(c);
     redraw();
   };
@@ -84,7 +88,29 @@ export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult }:
 
       <div className="pitch-match">
         <Field runner={run} onChange={redraw} />
-        {live?.kind === "goal" && <div className={`goaltext ${live.side}`} key={live.t}><b>골!</b><span>{run.score.home} : {run.score.away}</span></div>}
+        {live?.kind === "goal" && (
+          <div className={`goaltext ${live.side}`} key={live.t}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
+            <img src={artOf(live.id.split(":")[0])} alt="" /><div><b>골!</b><span>{run.score.home} : {run.score.away}</span><small>{live.who}</small></div>
+          </div>
+        )}
+        {!live && cut && t - cut.at < 0.8 && (
+          <div className="cutin" key={cut.at} data-cutin>
+            {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
+            <img src={artOf(cut.cat)} alt="" /><b>{cut.name}</b>
+          </div>
+        )}
+        {t < 1.5 && !over && (
+          <div className="kickoff" data-intro>
+            {([m.home, m.away] as const).map((x, i) => (
+              <div key={i} className={i ? "away" : "home"}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
+                <img src={artOf([...x.field].sort((a, b) => statsOf(b.card).base - statsOf(a.card).base)[0].card.cat)} alt="" /><b>{x.name}</b>
+              </div>
+            ))}
+            <i>VS</i>
+          </div>
+        )}
         {(live?.kind === "save" || live?.kind === "miss") && <div className={`callout ${live.side}`} key={live.t}>{live.kind === "save" ? "선방!" : "빗나감"}</div>}
         {over && <div className="callout final">경기 종료</div>}
       </div>

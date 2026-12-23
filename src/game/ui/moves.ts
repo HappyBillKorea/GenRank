@@ -5,7 +5,7 @@ export const FRAMES = 24;
 export const F = { run: 0, idle: 8, wind: 10, strike: 11, follow: 12, lunge: 13, slide: 14, stumble: 15, cheer: 16, land: 17, tired: 18, trap: 22, regret: 23 };
 
 /** 지금 이 선수가 보여 줄 동작 */
-export function moveOf(s: Scene, a: Actor): number {
+export function moveOf(s: Pick<Scene, "play" | "clock">, a: Actor): number {
   const v = Math.hypot(a.vx, a.vy);
   if (a.jump > 0) return Math.abs(Math.sin((1.3 - a.jump) * 7.2)) > 0.35 ? F.cheer : F.land;
   // 골키퍼의 13~15칸은 도약 · 다이빙 · 착지다.

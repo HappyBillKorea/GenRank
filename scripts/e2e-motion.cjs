@@ -73,7 +73,7 @@ const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(el
     await page.clock.runFor(300); await page.click("[data-finish]"); await page.waitForSelector("[data-sharecard]");
   }
   for (const k of ["idle", "build", "shot", "save", "goal", "formation", "sub"]) check(!!seen[k], `장면 확인: ${k}`);
-  check(/scale\(1\.0[5-9]|scale\(1\.1/.test(first.zoom), `슛 순간 확대: ${first.zoom}`);
+  check(Number(first.zoom.match(/scale\(([\d.]+)/)?.[1]) > 1.25, `슛 순간 카메라가 당겨짐: ${first.zoom}`);
   check(["burst", "ring", "comet"].every((x) => first.fx?.includes(x)), `슛 효과: ${first.fx}`);
   check(["wave", "flash", "spark"].every((x) => first.saveFx?.includes(x)), `선방 효과: ${[...new Set(first.saveFx)]}`);
   check(["rays", "spot", "shard"].every((x) => first.goalFx?.includes(x)), `골 효과: ${[...new Set(first.goalFx)]}`);
