@@ -45,11 +45,11 @@ const errors = [], bodies = [];
   const l0 = await locks(); await a.reload(); await a.waitForSelector("[data-rankline]"); await a.click("[data-rankline]"); await a.waitForSelector("[data-opponents]");
   check((await locks()) === l0, "새로고침해도 잠금 그대로");
   // 시즌 중반에 내가 6위인 저장본을 넣고, 5위를 이긴 경우와 못 이긴 경우를 본다
-  const base = await save(a), t = base.league.season.teams.map((x) => x.id);
+  const base = await save(a), order = [...base.league.season.teams].reverse(), t = order.map((x) => x.id); // 5위 자리에 센 팀을 둔다
   const mid = [...[6, 5, 4, 3, 2].flatMap((n, k) => Array.from({ length: n }, () => ({ a: t[k], b: "-", x: 1, y: 0 }))), { a: "me", b: "-", x: 1, y: 0 }, ...Array.from({ length: 3 }, () => ({ a: "-", b: "-", x: 0, y: 0 }))];
-  const sixth = async () => { await a.evaluate((v) => localStorage.setItem("rankmon.save", JSON.stringify(v)), { ...base, league: { tier: 0, season: { ...base.league.season, games: mid } } }); await a.reload(); await a.waitForSelector("[data-rankline]"); };
+  const sixth = async () => { await a.evaluate((v) => localStorage.setItem("rankmon.save", JSON.stringify(v)), { ...base, league: { tier: 0, season: { ...base.league.season, head: false, games: mid } } }); await a.reload(); await a.waitForSelector("[data-rankline]"); };
   const seen = {};
-  for (let i = 0; i < 40 && !(seen.win && seen.held); i++) {
+  for (let i = 0; i < 70 && !(seen.win && seen.held); i++) {
     await sixth();
     if (!i) {
       check(/현재 6위 · 다음 도전 5위 /.test(await text(a, "[data-rankline]")), `6위: ${await text(a, "[data-rankline]")}`);
@@ -61,7 +61,7 @@ const errors = [], bodies = [];
     if (out !== "win" && !seen.held) { seen.held = 1; check(!v.league.season.opened.length && !(await a.locator("[data-opened]").count()) && (await text(a, "[data-again]")).includes("재도전"), `5위와 ${out}: 열린 팀 없음, 버튼 "${await text(a, "[data-again]")}"`); await a.click("[data-again]"); await a.waitForSelector("[data-brief]"); }
     if (out === "win" && !seen.win) {
       seen.win = 1;
-      const line = await text(a, "[data-opened]"), name = base.league.season.teams[3].name;
+      const line = await text(a, "[data-opened]"), name = order[3].name;
       check(line.includes(`다음 도전이 열렸어요`) && line.includes(name) && (await text(a, "[data-again]")).includes(name), `5위를 이기면: ${line}, 버튼 "${await text(a, "[data-again]")}"`); await shot(a, "result-opened");
       await a.click("[data-rivals-open]"); await a.waitForSelector("[data-opponents]"); check((await text(a, "[data-news]")).includes(`${name} 도전 가능`), `풀린 안내: ${await text(a, "[data-news]")}`); await a.waitForTimeout(900); await shot(a, "opponents-unlocked");
       const l1 = await locks(); await a.reload(); await a.waitForSelector("[data-rankline]"); await a.click("[data-rankline]"); await a.waitForSelector("[data-opponents]"); check((await locks()) === l1 && l1.includes("locked"), `새로고침해도 유지: ${l1}`);

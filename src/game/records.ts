@@ -2,6 +2,7 @@
 import type { Formation, Match, MatchEvent } from "./engine";
 import { FORMATIONS, minuteOf } from "./engine";
 import { MAX_SUBS } from "./config";
+import { isLeague, LEAGUES, type LeagueKey } from "./leagues";
 
 export type Outcome = "win" | "draw" | "loss";
 export type Scorer = { us: boolean; name: string; minute: number };
@@ -18,6 +19,8 @@ export type MatchRecord = {
   outcome: Outcome;
   /** 경기를 치른 리그 등급(TIERS 의 번호) */
   tier: number;
+  /** 카테고리 리그. 없으면 리그가 나뉘기 전의 오픈 리그 경기 */
+  league?: LeagueKey;
   derby: string | null;
   rating: number;
   /** 아래 셋은 예전 버전에서 옮겨 온 기록이면 null(남아 있지 않은 값을 지어내지 않는다) */
@@ -73,6 +76,8 @@ export function totalsOf(matches: MatchRecord[], carry: Carry): Totals {
   };
 }
 export const derbyTally = (ms: MatchRecord[]) => tally(ms.filter((m) => m.derby));
+/** 리그별 내 전적. 치른 적 있는 리그만 */
+export const leagueTallies = (ms: MatchRecord[]) => LEAGUES.map((l) => ({ key: l.key, ...tally(ms.filter((m) => (m.league ?? "open") === l.key)) })).filter((t) => t.games > 0);
 export type RivalTally = Tally & { name: string; us: number; them: number; derby: boolean };
 /** 상대 팀별 전적. 많이 붙은 순서 */
 export function rivalTallies(ms: MatchRecord[]): RivalTally[] {
@@ -97,7 +102,7 @@ const num = (v: unknown): v is number => typeof v === "number" && Number.isFinit
 const side = (v: unknown) => !!v && typeof (v as { name?: unknown }).name === "string";
 export function validMatch(v: unknown): v is MatchRecord {
   const m = v as MatchRecord;
-  return !!m && typeof m.id === "string" && num(m.at) && side(m.mine) && side(m.rival) && num(m.us) && num(m.them) && ["win", "draw", "loss"].includes(m.outcome) && num(m.tier) && num(m.rating) &&
+  return !!m && typeof m.id === "string" && num(m.at) && side(m.mine) && side(m.rival) && num(m.us) && num(m.them) && ["win", "draw", "loss"].includes(m.outcome) && num(m.tier) && (m.league === undefined || isLeague(m.league)) && num(m.rating) &&
     (m.scorers === null || (Array.isArray(m.scorers) && m.scorers.every((s) => typeof s?.name === "string" && num(s.minute)))) &&
     (m.formations === null || (Array.isArray(m.formations) && m.formations.every((f) => f in FORMATIONS))) && (m.subs === null || num(m.subs));
 }

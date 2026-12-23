@@ -135,7 +135,7 @@ function Joined({ me, made, result, onDone }: Done & { onDone: () => void }) {
               {info.same > 0 && <li>이미 계정에 있던 {info.same}경기는 한 번만 세었어요.</li>}
               {info.fetched > 0 && <li>계정에 있던 경기 <b>{info.fetched}개</b>를 불러왔어요.</li>}
               {info.teams > 0 && <li>해금 팀 <b>{info.teams}개</b>를 계정에 저장했어요.</li>}
-              {info.fetched > 0 && save && <li>내 팀과 리그는 더 앞선 {info.from === "account" ? "계정" : "이 기기"} 쪽을 이어 가요.</li>}
+              {info.fetched > 0 && save && <li>내 팀은 {info.from === "account" ? "계정" : "이 기기"} 쪽을, 리그는 리그마다 더 앞선 쪽을 이어 가요.</li>}
             </ul>
           )}
           {save && t && <p className="muted">지금 {save.team.name} · {TIERS[save.league.tier]} · 해금 팀 {Object.keys(save.unlocked).length}개<br />누적 {t.games}경기 {t.win}승 {t.draw}무 {t.loss}패</p>}

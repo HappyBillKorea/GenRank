@@ -6,7 +6,8 @@ import { RANK_MIN_GAMES } from "../../config/account";
 import { DAILY_COINS, DEPTH_NAME, MAX_LOANS } from "../config";
 import { dailyDone } from "../daily";
 import { eun } from "../ko";
-import { autoDeck, cardMap, depthOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, switchTeam, weeklyForm, type Save } from "../save";
+import { autoDeck, cardMap, depthOf, groupOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, switchTeam, weeklyForm, type Save } from "../save";
+import { leagueName } from "../leagues";
 import { ladder } from "../season";
 import { linked, teamsOf, type CardData, type Snapshot } from "../stats";
 import type { Account } from "./account";
@@ -17,7 +18,7 @@ import { Lineup } from "./Lineup";
 import { needMore } from "./Ranking";
 import { Sheet } from "./Sheet";
 
-export function Home({ save, snap, commit, onPlay, onRivals, onDaily, account, onRanking, onJoin }: { save: Save; snap: Snapshot; commit: (v: Save) => void; onPlay: () => void; onRivals: () => void; onDaily: () => void; account: Account; onRanking: () => void; onJoin: (m: "signup" | "login") => void }) {
+export function Home({ save, snap, commit, onPlay, onRivals, onDaily, onLeagues, account, onRanking, onJoin }: { save: Save; snap: Snapshot; commit: (v: Save) => void; onPlay: () => void; onRivals: () => void; onDaily: () => void; onLeagues: () => void; account: Account; onRanking: () => void; onJoin: (m: "signup" | "login") => void }) {
   const [sheet, setSheet] = useState<"loan" | "team" | null>(null);
   const [all, setAll] = useState(false);
   const [now] = useState(() => Date.now());
@@ -42,6 +43,7 @@ export function Home({ save, snap, commit, onPlay, onRivals, onDaily, account, o
       </section>
 
       <section className="ranks" aria-label="내 순위">
+        <div className="row"><h2 data-league-name>{leagueName(groupOf(save))}</h2><button className="linkbtn" onClick={onLeagues} data-leagues-open>리그 고르기</button></div>
         <RankLine save={save} onOpen={onRivals} />
         <button className="rankline daily" onClick={onDaily} data-daily><CalendarDays size={22} aria-hidden /><span className="grow"><b>오늘의 경기</b><small>{done ? `${done.mine} ${done.us}:${done.them} ${done.rival}${done.streak > 1 ? ` · ${done.streak}일 연속` : ""}` : `모두가 같은 팀으로 겨루는 하루 한 판 · ${DAILY_COINS}코인`}</small></span><ChevronRight size={20} aria-hidden /></button>
         {link ? <button className="rankline small" onClick={onRanking} data-total-rank><span className="grow">{!rank ? "전체 감독 순위 보기" : rank.rank ? <b>전체 감독 중 {rank.rank}위</b> : `전체 감독 순위: ${needMore(rank)}`}</span></button>
@@ -94,7 +96,7 @@ export function Home({ save, snap, commit, onPlay, onRivals, onDaily, account, o
               return t ? [<button key={id} className="cardbtn" disabled={id === save.team.id} onClick={() => { commit(switchTeam(save, snap, id)); setSheet(null); }}><TeamCard team={t} small tag={id === save.team.id ? "지휘 중" : undefined} /></button>] : [];
             })}
           </div>
-          <p className="muted">뽑기에서 새 팀을 데려오면 여기서 갈아탈 수 있어요. 코인과 리그 순위는 그대로예요.</p>
+          <p className="muted">뽑기에서 새 팀을 데려오면 여기서 갈아탈 수 있어요. 코인과 리그 순위는 그대로예요. 새 팀에 지금 리그의 부문 선수가 없으면 오픈 리그로 옮겨요.</p>
         </Sheet>
       )}
     </>

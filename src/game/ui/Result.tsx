@@ -6,6 +6,7 @@ import { DISCLAIMER, GAME_NAME, SOURCE, TAGLINE, TIERS } from "../config";
 import { newTitles, TITLE_WHY } from "../career";
 import { minuteOf, type Match } from "../engine";
 import { ro } from "../ko";
+import { leagueName } from "../leagues";
 import { ladder } from "../season";
 import type { Rival, Settled } from "../save";
 import type { Snapshot } from "../stats";
@@ -29,7 +30,7 @@ export function Result({ match, rival, settled, rating, snap, onAgain, onRivals,
     const c = ref.current;
     if (!c) return;
     const text = `${GAME_NAME}${TAGLINE}${match.home.name}${match.away.name}${us.map((g) => g.name).join("")}0123456789:.`;
-    const paint = async () => draw(c, await loadImage(artOf(heroOf(match))), { match, rating, title: TITLE[outcome], tier: rival.derby ? `${TIERS[tier]} · ${rival.derby} 더비` : TIERS[tier], week: weekText(snap.week) });
+    const paint = async () => draw(c, await loadImage(artOf(heroOf(match))), { match, rating, title: TITLE[outcome], tier: rival.derby ? `${leagueName(save.matches[0].league)} · ${rival.derby} 더비` : `${leagueName(save.matches[0].league)} · ${TIERS[tier]}`, week: weekText(snap.week) });
     // 캔버스는 글꼴이 다 온 뒤에 그려야 한다.
     Promise.all([document.fonts.load("80px 'Black Han Sans'", text), document.fonts.load("600 36px 'Pretendard Variable'", text + DISCLAIMER + SOURCE)]).then(paint, paint);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 결과 한 번에 한 장

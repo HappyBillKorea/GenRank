@@ -81,11 +81,13 @@ model AccountMatch {
   matchId   String   @map("match_id")
   at        DateTime
   outcome   String
+  league    String   @default("open")
   data      Json
   account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@id([accountId, matchId])
   @@index([accountId, at])
+  @@index([league, accountId])
   @@map("account_matches")
 }
 

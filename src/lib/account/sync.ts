@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { RANK_MIN_GAMES, RANK_SHOWN } from "@/config/account";
+import { isLeague, type LeagueKey } from "@/game/leagues";
 import { mergeSaves, type Merged } from "@/game/merge";
 import { MAX_MATCHES, NO_CARRY, type MatchRecord } from "@/game/records";
 import { parseSave, type Save } from "@/game/save";
@@ -35,7 +36,7 @@ const strip = ({ matches: _m, ...rest }: Save) => (void _m, rest);
 
 /** 저장하고 누적 전적을 경기 기록에서 다시 센다. */
 async function store(tx: Tx, id: string, rev: number, save: Save, fresh: MatchRecord[], oldest: number | null) {
-  if (fresh.length) await tx.accountMatch.createMany({ skipDuplicates: true, data: fresh.map((m) => ({ accountId: id, matchId: m.id, at: new Date(m.at), outcome: m.outcome, data: m as unknown as Prisma.InputJsonValue })) });
+  if (fresh.length) await tx.accountMatch.createMany({ skipDuplicates: true, data: fresh.map((m) => ({ accountId: id, matchId: m.id, at: new Date(m.at), outcome: m.outcome, league: m.league ?? "open", data: m as unknown as Prisma.InputJsonValue })) });
   // 한도를 넘어 합계로 접힌 오래된 경기는 두 번 세지 않게 지운다.
   if (oldest != null) await tx.accountMatch.deleteMany({ where: { accountId: id, at: { lt: new Date(oldest) } } });
   const n = Object.fromEntries((await tx.accountMatch.groupBy({ by: ["outcome"], where: { accountId: id }, _count: { _all: true } })).map((g) => [g.outcome, g._count._all])) as Record<string, number>;
@@ -115,8 +116,19 @@ export async function myRank(id: string): Promise<MyRank> {
   const [a, rows, total] = await Promise.all([prisma.account.findUnique({ where: { id }, select: { games: true } }), ranked(id, 0), prisma.account.count({ where: { games: { gte: RANK_MIN_GAMES } } })]);
   return { rank: rows[0]?.rank ?? null, total, games: a?.games ?? 0 };
 }
+/** 카테고리 리그별 감독 순위. 그 리그에서 치른 경기만 센다. */
+const rankedIn = (league: LeagueKey, id: string | null) => prisma.$queryRaw<Raw[]>`
+  WITH t AS (
+    SELECT m.account_id AS id, COUNT(*)::int AS games, COUNT(*) FILTER (WHERE outcome = 'win')::int AS win, COUNT(*) FILTER (WHERE outcome = 'draw')::int AS draw, COUNT(*) FILTER (WHERE outcome = 'loss')::int AS loss
+    FROM account_matches m WHERE league = ${league} GROUP BY m.account_id HAVING COUNT(*) >= ${RANK_MIN_GAMES}
+  ), r AS (
+    SELECT t.*, win * 3 + draw AS points, RANK() OVER (ORDER BY win * 3 + draw DESC, win::float8 / games DESC)::int AS rank, COUNT(*) OVER ()::int AS total FROM t
+  )
+  SELECT r.*, a.nickname FROM r JOIN accounts a ON a.id = r.id WHERE rank <= ${RANK_SHOWN} OR r.id = ${id ?? ""} ORDER BY rank, a.created_at LIMIT ${RANK_SHOWN + 1}`;
 /** 전체 감독 순위. 닉네임과 전적만 내보낸다(이메일 · 계정 ID 없음). */
-export async function ranking(id: string | null): Promise<{ rows: RankRow[]; mine: MyRank | null; total: number }> {
-  const [rows, mine] = await Promise.all([ranked(id, RANK_SHOWN), id ? myRank(id) : null]);
+export async function ranking(id: string | null, league: unknown = null): Promise<{ rows: RankRow[]; mine: MyRank | null; total: number }> {
+  const key = isLeague(league) ? league : null;
+  const [rows, whole, games] = await Promise.all([key ? rankedIn(key, id) : ranked(id, RANK_SHOWN), id && !key ? myRank(id) : null, id && key ? prisma.accountMatch.count({ where: { accountId: id, league: key } }) : 0]);
+  const mine = id && key ? { rank: rows.find((r) => r.id === id)?.rank ?? null, total: rows[0]?.total ?? 0, games } : whole;
   return { total: rows[0]?.total ?? 0, mine, rows: rows.map((r) => ({ rank: r.rank, nickname: r.nickname, games: r.games, win: r.win, draw: r.draw, loss: r.loss, points: r.points, rate: r.win / r.games, me: r.id === id })) };
 }

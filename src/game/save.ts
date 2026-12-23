@@ -2,8 +2,9 @@
 import { BENCH_SIZE, BOSS_COINS, DEPTH_MIN, DEPTHS, DERBY_COINS, DUPLICATE_COINS, LOAN_COST, MAX_LOANS, MIN_START_CARDS, MIN_TEAM_CARDS, POS_NAME, PULL_COST, REWARD, RISER_PRICE, RISERS, RIVAL_WINDOW, SQUAD_MIN, SQUAD_SIZE, TEAM_ODDS, TIERS, type Depth, type Pos } from "./config";
 import type { DailyResult } from "./daily";
 import { FORMATIONS, makeTeam, type Formation, type Team } from "./engine";
+import { canJoin, homeLeague, isLeague, type LeagueKey } from "./leagues";
 import { addMatch, NO_CARRY, uuid, validCarry, validMatch, type Carry, type MatchRecord, type Outcome } from "./records";
-import { bossOf, canPlay, NO_SEASON, playRound, replaceTeam, seeded, validSeason, type Finish, type Rng, type Row, type Season, type SeasonTeam } from "./season";
+import { bossOf, canPlay, NO_SEASON, playedOf, playRound, replaceTeam, seeded, standings, validSeason, type Finish, type Rng, type Row, type Season, type SeasonTeam } from "./season";
 import { baseOf, formOf, linked, statsOf, teamsOf, type BrandTeam, type CardData, type Snapshot } from "./stats";
 
 /** 저장 스키마 번호. 모양이 바뀌면 올리고 migrate 에 옮기는 방법을 더한다. */
@@ -13,6 +14,7 @@ export const SAVE_KEY = "rankmon.save";
 export const OLD_SAVE_KEY = "rankmon.team.v3";
 export const SNAP_KEY = "rankmon.snapshot.v3";
 
+export type League = { tier: number; season: Season };
 export type Save = {
   v: typeof SCHEMA;
   team: { id: string; name: string };
@@ -26,8 +28,12 @@ export type Save = {
   bench: string[];
   coins: number;
   freeDay: string | null;
-  /** 리그 등급과 이번 시즌(순위표 · 도전 잠금) */
-  league: { tier: number; season: Season };
+  /** 지금 뛰는 리그의 등급과 이번 시즌(순위표 · 도전 잠금) */
+  league: League;
+  /** 지금 뛰는 카테고리 리그. 없으면 오픈 리그 */
+  group?: LeagueKey;
+  /** 잠시 쉬고 있는 다른 리그. 돌아가면 그대로 이어진다. */
+  parked?: Partial<Record<LeagueKey, League>>;
   /** 경기 기록. 최근 경기가 앞 */
   matches: MatchRecord[];
   /** 경기별 기록이 없는 예전 경기의 합계 */
@@ -93,7 +99,7 @@ export function offerTeams(s: Snapshot, rng: Rng, n = 3): BrandTeam[] {
 export function newSave(s: Snapshot, t: BrandTeam, at: number): Save {
   return startSeason(autoDeck({
     v: SCHEMA, team: { id: t.id, name: t.name }, unlocked: { [t.id]: at }, cards: t.cards, loans: [], formation: "balanced", starters: [], bench: [], coins: 0, freeDay: null,
-    league: { tier: 0, season: NO_SEASON }, matches: [], carry: NO_CARRY, form: { week: s.week, before: {} },
+    league: { tier: 0, season: NO_SEASON }, group: homeLeague(t.cards), matches: [], carry: NO_CARRY, form: { week: s.week, before: {} },
   }), s);
 }
 export function autoDeck(v: Save, fixed?: Formation): Save {
@@ -129,7 +135,9 @@ export function switchTeam(v: Save, s: Snapshot, id: string): Save {
   const t = teamsOf(s).get(id);
   if (!t || !v.unlocked[id] || id === v.team.id) return v;
   const old = teamsOf(s).get(v.team.id), season = old && v.league.season.teams.some((x) => x.id === id) ? replaceTeam(v.league.season, id, entry(old)) : v.league.season;
-  return fixSeason(autoDeck({ ...v, team: { id: t.id, name: t.name }, cards: t.cards, loans: v.loans.filter((c) => c.teamId !== id), league: { ...v.league, season }, form: { ...v.form, before: {} } }), s);
+  const next = fixSeason(autoDeck({ ...v, team: { id: t.id, name: t.name }, cards: t.cards, loans: v.loans.filter((c) => c.teamId !== id), league: { ...v.league, season }, form: { ...v.form, before: {} } }), s);
+  // 새 팀이 지금 리그의 부문 선수를 갖고 있지 않으면 오픈 리그로 옮긴다. 하던 리그는 그대로 쉰다.
+  return canJoin(t.cards, groupOf(next)) ? next : openLeague(next, s, "open");
 }
 
 /** 두 팀이 함께 순위에 오른 카테고리 중 두 팀 모두 순위가 좋은 것. 있으면 더비다. */
@@ -143,13 +151,38 @@ export type Rival = { id: string; team: Team; derby: string | null; depth: numbe
 const entry = (t: BrandTeam): SeasonTeam => ({ id: t.id, name: t.name, power: teamPower(t) });
 /** 시즌 상대 7팀. 리그 등급마다 전력 구간(선수층 + 능력치)을 정하고, 같은 카테고리 팀(더비)을 셋까지 먼저 넣는다. */
 function pickRivals(s: Snapshot, v: Save, rng: Rng, skip: string[] = []): BrandTeam[] {
-  const all = collectable(s).filter((t) => t.id !== v.team.id && !skip.includes(t.id)).sort((a, b) => might(b) - might(a));
+  const every = collectable(s).filter((t) => t.id !== v.team.id && !skip.includes(t.id)), inside = every.filter((t) => canJoin(t.cards, groupOf(v)));
+  // 한 주 자료가 적어 그 리그의 팀이 모자라면 다른 브랜드로 채운다.
+  const all = (inside.length >= Math.max(1, RIVALS - skip.length) ? inside : every).sort((a, b) => might(b) - might(a));
   const [from, to] = RIVAL_WINDOW[v.league.tier], a = Math.min(Math.floor(all.length * from), Math.max(0, all.length - RIVALS));
   const mix = all.slice(a, Math.max(a + RIVALS, Math.ceil(all.length * to))).map((t) => ({ t, k: rng() })).sort((x, y) => x.k - y.k).map((x) => x.t);
   const derby = mix.filter((t) => derbyOf(v.cards, t.cards)).slice(0, 3);
   return [...derby, ...mix.filter((t) => !derby.includes(t))].slice(0, RIVALS).sort((x, y) => might(y) - might(x));
 }
 const RIVALS = 7;
+export const groupOf = (v: Save): LeagueKey => v.group ?? "open";
+/** 시작한 리그 모두(지금 뛰는 리그 포함) */
+export const leaguesOf = (v: Save): Partial<Record<LeagueKey, League>> => ({ ...v.parked, [groupOf(v)]: v.league });
+/** 다른 리그로 옮긴다. 하던 리그는 쉬게 두고, 처음 가는 리그면 새 시즌을 연다. */
+export function openLeague(v: Save, s: Snapshot, key: LeagueKey): Save {
+  if (key === groupOf(v) || !canJoin(v.cards, key)) return v;
+  const { [key]: next, ...rest } = leaguesOf(v);
+  return fixSeason({ ...v, group: key, parked: rest, league: next ?? { tier: 0, season: NO_SEASON } }, s);
+}
+export type Total = Pick<Row, "id" | "name" | "played" | "win" | "draw" | "loss" | "gd" | "gf"> & { rank: number; ppg: number; leagues: number };
+/** 통합 순위표: 시작한 모든 리그의 이번 시즌 경기를 모은다. 리그마다 경기 수가 달라 경기당 승점으로 견주고, 시작 승점은 뺀다. */
+export function overall(v: Save): Total[] {
+  const by = new Map<string, Total>();
+  for (const l of Object.values(leaguesOf(v))) {
+    if (!playedOf(l.season)) continue;
+    for (const r of standings(l.season, v.team.name)) {
+      const t = by.get(r.id) ?? { id: r.id, name: r.name, played: 0, win: 0, draw: 0, loss: 0, gd: 0, gf: 0, rank: 0, ppg: 0, leagues: 0 };
+      by.set(r.id, { ...t, played: t.played + r.played, win: t.win + r.win, draw: t.draw + r.draw, loss: t.loss + r.loss, gd: t.gd + r.gd, gf: t.gf + r.gf, leagues: t.leagues + 1 });
+    }
+  }
+  const rows = [...by.values()].map((t) => ({ ...t, ppg: (t.win * 3 + t.draw) / t.played }));
+  return rows.sort((a, b) => b.ppg - a.ppg || b.gd / b.played - a.gd / a.played || b.gf / b.played - a.gf / a.played || a.name.localeCompare(b.name, "ko")).map((r, i) => ({ ...r, rank: i + 1 }));
+}
 export function startSeason(v: Save, s: Snapshot): Save {
   const id = uuid();
   return { ...v, league: { tier: v.league.tier, season: { ...NO_SEASON, id, head: true, no: v.league.season.no + 1, teams: pickRivals(s, v, seeded(id)).map(entry) } } };
@@ -219,14 +252,14 @@ export const loanOut = (v: Save, id: string): Save => autoDeck({ ...v, loans: v.
 
 export type Settled = { save: Save; outcome: Outcome; coins: number; /** 이번 시즌 처음으로 보스를 이겼는지 */ boss: boolean; league: { pts: number; rank: number; opened: Row | null; finish: (Finish & { from: number; to: number }) | null } | null };
 /** 경기 결과 반영: 코인 · 경기 기록 · 리그 라운드. 시즌의 마지막 경기면 승격 · 강등을 정하고 새 시즌을 연다. */
-export function settle(v: Save, s: Snapshot, r: Omit<MatchRecord, "mine" | "tier" | "outcome">): Settled {
+export function settle(v: Save, s: Snapshot, r: Omit<MatchRecord, "mine" | "tier" | "outcome" | "league">): Settled {
   // 같은 경기는 한 번만 센다. 이미 남긴 경기면 코인도 승점도 다시 주지 않는다.
   const done = v.matches.find((m) => m.id === r.id);
   if (done) return { save: v, outcome: done.outcome, coins: 0, boss: false, league: null };
   const outcome: Outcome = r.us > r.them ? "win" : r.us < r.them ? "loss" : "draw";
   const boss = outcome === "win" && r.rival.id != null && r.rival.id === bossOf(v.league.season) && !v.league.season.beaten.includes(r.rival.id);
   const coins = (boss ? BOSS_COINS : 0) + REWARD[outcome] + r.us * REWARD.perGoal + (r.derby && outcome === "win" ? DERBY_COINS : 0);
-  const item: MatchRecord = { mine: { ...v.team }, tier: v.league.tier, outcome, ...r };
+  const item: MatchRecord = { mine: { ...v.team }, tier: v.league.tier, league: groupOf(v), outcome, ...r };
   const next: Save = { ...v, coins: v.coins + coins, ...addMatch(v.matches, v.carry, item) };
   if (!r.rival.id || !v.league.season.teams.some((t) => t.id === r.rival.id)) return { save: next, outcome, coins, boss, league: null };
   const round = playRound(v.league.season, v.team.name, r.rival.id, r.us, r.them), from = v.league.tier;
@@ -293,8 +326,9 @@ export function parseSave(raw: string | null): Loaded {
     if (o?.v === 3) o = fromV3(o);
     const v = o as unknown as Save;
     const cards = (x: unknown) => Array.isArray(x) && x.every((c) => typeof c?.id === "string" && typeof c.rank === "number" && typeof c.cat === "string" && typeof c.label === "string" && Array.isArray(c.co) && typeof c.trials === "number");
+    const league = (l: League | undefined) => !!TIERS[l?.tier as number] && validSeason(l!.season);
     const ok = v?.v === SCHEMA && typeof v.team?.id === "string" && typeof v.team.name === "string" && !!v.unlocked && cards(v.cards) && cards(v.loans) && Array.isArray(v.starters) && Array.isArray(v.bench) &&
-      Array.isArray(v.matches) && v.matches.every(validMatch) && validCarry(v.carry) && v.formation in FORMATIONS && Number.isFinite(v.coins) && !!TIERS[v.league?.tier] && validSeason(v.league.season) && !!v.form?.before;
+      Array.isArray(v.matches) && v.matches.every(validMatch) && validCarry(v.carry) && v.formation in FORMATIONS && Number.isFinite(v.coins) && league(v.league) && (v.group === undefined || isLeague(v.group)) && Object.entries(v.parked ?? {}).every(([k, l]) => isLeague(k) && league(l)) && !!v.form?.before;
     return ok ? { kind: "ok", save: fixDeck(v), migrated } : { kind: "bad", raw };
   } catch {
     return { kind: "bad", raw };

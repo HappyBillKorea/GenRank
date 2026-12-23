@@ -1,8 +1,9 @@
+import type { NextRequest } from "next/server";
 import { current, json } from "@/lib/account/http";
 import { ranking } from "@/lib/account/sync";
 
-/** 전체 감독 순위. 로그인하지 않아도 볼 수 있다. */
-export async function GET() {
+/** 전체 감독 순위. 로그인하지 않아도 볼 수 있다. ?league= 이 있으면 그 리그의 순위 */
+export async function GET(req: NextRequest) {
   const me = await current();
-  return json(await ranking(me?.id ?? null));
+  return json(await ranking(me?.id ?? null, req.nextUrl.searchParams.get("league")));
 }

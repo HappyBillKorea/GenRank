@@ -268,4 +268,8 @@ h3 { font-size: 16px; font-weight: 700; }
 .fx.shard { left: -4px; top: -6px; width: 8px; height: 12px; border-radius: 2px; background: var(--fx); z-index: 22; } .fx.shard.s1 { background: #fff; } .fx.shard.s2 { background: var(--fx2); }
 .fx.spark { left: -9px; top: -2.5px; width: 18px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #8fe9ff, #fff); z-index: 22; }
 
+/* 카테고리 리그 */
+.chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .chips button { min-height: 42px; border-radius: 8px; background: var(--panel2); font-size: 14.5px; font-weight: 700; } .box .chips button { background: #26362d; } .chips [aria-pressed="true"], .box .chips [aria-pressed="true"] { background: var(--ink); color: var(--act-ink); }
+.lgname { display: block; color: var(--ink); font-size: 16.5px; } .opp small { display: block; } .opp:disabled { cursor: not-allowed; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }

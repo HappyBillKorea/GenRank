@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BookOpenCheck, House, Sparkles, Trophy } from "lucide-react";
-import { GAME_NAME, TIERS } from "../config";
+import { GAME_NAME } from "../config";
 import { weaknessOf, withPlan } from "../clutch";
 import { dailyDone, dailyOf, settleDaily, type Daily } from "../daily";
 import { createMatch, managerRating, type Match } from "../engine";
 import { detailsOf, PROFILE_KEY, readProfile, uuid, type Profile } from "../records";
-import { collectable, myTeam, newSave, OLD_SAVE_KEY, parseSave, rivalOf, SAVE_KEY, settle, SNAP_KEY, startable, syncWeek, type Loaded, squadOf, type Rival, type Save, type Settled } from "../save";
+import { collectable, groupOf, myTeam, newSave, OLD_SAVE_KEY, openLeague, parseSave, rivalOf, SAVE_KEY, settle, SNAP_KEY, startable, syncWeek, type Loaded, squadOf, type Rival, type Save, type Settled } from "../save";
+import { leagueName, type LeagueKey } from "../leagues";
 import { bossOf, ladder } from "../season";
 import type { BrandTeam, Snapshot } from "../stats";
 import { LINK_KEY, useAccount } from "./account";
@@ -19,7 +20,7 @@ import { Broken } from "./Broken";
 import { DailyView } from "./DailyView";
 import { Home } from "./Home";
 import { Join } from "./Join";
-import { Opponents } from "./League";
+import { Leagues, Opponents } from "./League";
 import { MatchView } from "./MatchView";
 import { PickTeam } from "./PickTeam";
 import { Ranking } from "./Ranking";
@@ -68,7 +69,7 @@ function NotReady() {
   );
 }
 
-type Screen = { at: "pick" } | { at: "tabs" } | { at: "rivals" } | { at: "brief"; rival: Rival } | { at: "daily"; daily: Daily; coins: number } | { at: "dailymatch"; daily: Daily } | { at: "ranking" } | { at: "account"; mode: "signup" | "login" } | { at: "match"; id: string; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
+type Screen = { at: "pick" } | { at: "tabs" } | { at: "rivals" } | { at: "leagues" } | { at: "brief"; rival: Rival } | { at: "daily"; daily: Daily; coins: number } | { at: "dailymatch"; daily: Daily } | { at: "ranking" } | { at: "account"; mode: "signup" | "login" } | { at: "match"; id: string; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
 
 // 진행 중인 경기 표시. 이 탭에서만 보여서 다른 탭의 경기를 중단으로 잘못 알리지 않는다.
 const LIVE_KEY = "rankmon.live";
@@ -167,7 +168,8 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
     }} />;
   if (screen.at === "ranking") return <Ranking link={account.link} onBack={back} onJoin={() => join("signup")} />;
   if (screen.at === "pick" || !save) return <PickTeam snap={snap} onChoose={choose} onPlay={(v) => { const r = rivalOf(snap, v, ladder(v.league.season, v.team.name).target.id, Math.random); if (r) kickoff(v, r); }} onLogin={account.link ? null : () => join("login")} />;
-  if (screen.at === "rivals") return <Opponents save={save} snap={snap} onPlay={(id) => scout(save, id)} onBack={back} />;
+  if (screen.at === "rivals") return <Opponents save={save} snap={snap} onPlay={(id) => scout(save, id)} onBack={back} onLeagues={() => go({ at: "leagues" })} />;
+  if (screen.at === "leagues") return <Leagues save={save} onBack={back} onPick={(k: LeagueKey) => { commit(openLeague(save, snap, k)); go({ at: "rivals" }); }} />;
   if (screen.at === "brief") return <Brief save={save} rival={screen.rival} commit={commit} onStart={() => kickoff(save, screen.rival)} onBack={() => go({ at: "rivals" })} />;
   if (screen.at === "daily") return <DailyView daily={screen.daily} done={dailyDone(save, Date.parse(`${screen.daily.day}T00:00:00+09:00`))} fresh={screen.coins} onStart={() => go({ at: "dailymatch", daily: screen.daily })} onBack={back} />;
   if (screen.at === "dailymatch") {
@@ -188,7 +190,7 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
       live.clear();
       return { match, rival, settled, rating };
     };
-    return <MatchView key={id} initial={screen.match} derby={rival.derby} tag={lastMatch(save)?.name ?? (bossOf(save.league.season) === rival.id ? "보스전" : TIERS[save.league.tier])} snap={snap} onWhistle={record} onResult={(r) => go({ at: "result", ...r })} />;
+    return <MatchView key={id} initial={screen.match} derby={rival.derby} tag={lastMatch(save)?.name ?? (bossOf(save.league.season) === rival.id ? "보스전" : leagueName(groupOf(save)))} snap={snap} onWhistle={record} onResult={(r) => go({ at: "result", ...r })} />;
   }
   if (screen.at === "result")
     return <Result {...screen} snap={snap} onAgain={(id) => scout(save, id)} onRivals={() => go({ at: "rivals" })} onHome={(to) => { setTab(to); go({ at: "tabs" }); }} />;
@@ -203,7 +205,7 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
       {stopped && <p className="warn" role="status" data-stopped>중단된 경기는 전적에 반영되지 않았어요. <button className="linkbtn" onClick={() => setStopped(false)}>확인</button></p>}
       {account.state === "expired" && <p className="warn" role="status" data-expired>로그인이 끝났어요. 다시 로그인하면 이어서 저장돼요. <button className="linkbtn" onClick={() => join("login")}>로그인</button></p>}
       <main className="page">
-        {tab === "home" && <Home save={save} snap={snap} commit={commit} onPlay={() => scout(save)} onRivals={() => go({ at: "rivals" })} onDaily={() => go({ at: "daily", daily: dailyOf(snap, Date.now()), coins: 0 })} account={account} onRanking={() => go({ at: "ranking" })} onJoin={join} />}
+        {tab === "home" && <Home save={save} snap={snap} commit={commit} onPlay={() => scout(save)} onRivals={() => go({ at: "rivals" })} onLeagues={() => go({ at: "leagues" })} onDaily={() => go({ at: "daily", daily: dailyOf(snap, Date.now()), coins: 0 })} account={account} onRanking={() => go({ at: "ranking" })} onJoin={join} />}
         {tab === "gacha" && <Gacha save={save} snap={snap} commit={commit} />}
         {tab === "dex" && <Dex save={save} snap={snap} commit={commit} />}
         {tab === "records" && <Records save={save} profile={profile} onRename={rename} commit={commit} onPlay={() => scout(save)} onWipe={onWipe} account={account} onRanking={() => go({ at: "ranking" })} onJoin={join} />}

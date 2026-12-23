@@ -6,7 +6,8 @@ import { RETENTION_DAYS } from "../../config/account";
 import { TIERS } from "../config";
 import { careersOf } from "../career";
 import { FORMATIONS } from "../engine";
-import { cleanNickname, derbyTally, rivalTallies, totalsOf, type MatchRecord, type Profile, type Tally } from "../records";
+import { leagueName } from "../leagues";
+import { cleanNickname, derbyTally, leagueTallies, rivalTallies, totalsOf, type MatchRecord, type Profile, type Tally } from "../records";
 import { clearRecords, type Save } from "../save";
 import { api, failText, type Account } from "./account";
 import { loginFail } from "./Join";
@@ -69,6 +70,10 @@ export function Records({ save, profile, onRename, commit, onPlay, onWipe, accou
             {stars.length === 0 ? <p className="muted">이 팀에서 골을 넣은 선수가 아직 없어요.</p> : (
               <ul className="hist">{stars.slice(0, 5).map((c, i) => <li key={c.name}><b className="opp-rank">{i + 1}</b><span className="grow">{c.name}{c.title && <em className="nick">{c.title}</em>}<small>{c.games}경기에서 득점{c.run >= 2 ? ` · ${c.run}경기 연속` : ""}</small></span><b className="wdl-s">{c.goals}골</b></li>)}</ul>
             )}
+          </section>
+          <section aria-labelledby="byl-h" data-by-league>
+            <h2 id="byl-h">리그별 내 전적</h2>
+            <ul className="hist">{leagueTallies(save.matches).map((l) => <li key={l.key}><span className="grow">{leagueName(l.key)}<small>{l.games}경기 · 승률 {pct(l.win / l.games)}</small></span><b className="wdl-s">{wdl(l)}</b></li>)}</ul>
           </section>
           <section aria-labelledby="derby-h" data-derby-record>
             <div className="row"><h2 id="derby-h">더비 전적</h2>{derby.games > 0 && <b className="nums">{wdl(derby)}</b>}</div>
@@ -219,13 +224,14 @@ function Game({ m }: { m: MatchRecord }) {
     <details className="game" data-game={m.id}>
       <summary>
         <span className={`pill ${m.outcome}`}>{NAME[m.outcome]}</span>
-        <span className="grow">{m.rival.name}<small>{clock(m.at)} · {TIERS[m.tier] ?? "리그"}{m.derby ? " · 더비" : ""}</small></span>
+        <span className="grow">{m.rival.name}<small>{clock(m.at)} · {leagueName(m.league)}{m.derby ? " · 더비" : ""}</small></span>
         <b className="nums">{m.us} : {m.them}</b>
         <ChevronDown size={18} aria-hidden />
       </summary>
       <dl className="game-more">
         <div><dt>감독 평점</dt><dd><b>{m.rating.toFixed(1)}</b></dd></div>
         <div><dt>맡은 팀</dt><dd>{m.mine.name}</dd></div>
+        <div><dt>리그</dt><dd>{leagueName(m.league)} · {TIERS[m.tier] ?? ""}</dd></div>
         {m.derby && <div><dt>더비</dt><dd>{m.derby} 더비</dd></div>}
         {m.scorers && <div><dt>우리 득점</dt><dd>{goals(true)}</dd></div>}
         {m.scorers && <div><dt>상대 득점</dt><dd>{goals(false)}</dd></div>}
@@ -253,7 +259,7 @@ function Reset({ save, games, linked, onClose, onGo }: { save: Save; games: numb
   const [sure, setSure] = useState(false);
   const all = scope === "all";
   const teams = `해금한 팀 ${Object.keys(save.unlocked).length}개`;
-  const league = `리그 등급(${TIERS[save.league.tier]})과 이번 시즌 순위`;
+  const league = "모든 리그의 등급과 이번 시즌 순위";
   const gone = all ? [`경기 기록 ${games}경기와 전적`, `내 팀(${save.team.name})`, teams, "임대 선수", `코인 ${save.coins}`, league, "닉네임과 시작일"] : [`경기 기록 ${games}경기`, "승무패, 연승, 득점·실점", "더비와 상대 팀별 전적"];
   const kept = [`내 팀(${save.team.name})`, teams, "임대 선수", `코인 ${save.coins}`, league, "닉네임과 시작일"];
   return (

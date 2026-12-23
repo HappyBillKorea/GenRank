@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MyRank, SyncReply } from "@/lib/account/sync";
 import type { FieldErrors, SignupForm } from "../../config/account";
+import type { LeagueKey } from "../leagues";
 import type { Merged } from "../merge";
 import { parseSave, type Save } from "../save";
 import { erase, read, write } from "./store";
@@ -41,7 +42,7 @@ export const api = {
   logout: () => call("/api/account/logout", {}),
   withdraw: (password: string) => call("/api/account", { password }, "DELETE"),
   reset: (all: boolean) => call<{ rev: number }>("/api/account/reset", { scope: all ? "all" : "records" }),
-  ranking: () => call<{ rows: import("@/lib/account/sync").RankRow[]; mine: MyRank | null; total: number }>("/api/ranking"),
+  ranking: (league: LeagueKey | null) => call<{ rows: import("@/lib/account/sync").RankRow[]; mine: MyRank | null; total: number }>(`/api/ranking${league ? `?league=${league}` : ""}`),
 };
 
 type Pushed = { reply: Reply<SyncReply>; save: Save | null; link: Link };
