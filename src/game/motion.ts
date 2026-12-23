@@ -24,6 +24,10 @@ export type Actor = {
   face: 1 | -1; step: number; kick: number; pass: number; trap: number; slide: number; regret: number;
 };
 type Vec = { x: number; y: number };
+/** 특수효과: 생긴 자리, 지난 시간, 공이 나아가는 방향, 공격한 팀. big 은 승부처에서 고른 슛 */
+export type Fx = { x: number; y: number; to: Vec; t: number; side: Side; big: boolean };
+/** 특수효과가 보이는 시간(초) */
+export const FX = { shot: 0.5, save: 0.7 };
 type Flight = { from: Vec; to: Vec; t: number; dur: number; toId: string | null };
 export type Scene = {
   actors: Actor[]; ball: Vec; holder: string | null; flight: Flight | null; hold: number;
@@ -32,7 +36,7 @@ export type Scene = {
   play: { e: MatchEvent; t: number; build: number; shot: boolean; done: boolean; spot: Vec; target: Vec } | null;
   tackle: { thief: string; victim: string; t: number } | null;
   /** 그리는 쪽에서 쓰는 효과: 슛 확대(남은 초), 골망 흔들림(남은 초와 어느 골문) */
-  zoom: number; net: { t: number; top: boolean } | null;
+  shotFx: Fx | null; saveFx: Fx | null; zoom: number; net: { t: number; top: boolean } | null;
   calm: number; clock: number; nextRun: number;
   /** 무엇이 재생됐는지. 테스트와 화면 확인에 쓴다. */
   log: { pass: number; tackle: number; run: number; shot: number; save: number; goal: number };
@@ -64,7 +68,7 @@ export function createScene(m: Match): Scene {
   const actors = (["home", "away"] as Side[]).flatMap((side) => bases(m, side).map(({ p, x, y }, i) => actorOf(p, side, { x, y }, i * 1.7 + (side === "home" ? 0 : 0.9))));
   const first = actors.find((a) => a.side === "home" && a.role === "MF")!;
   return {
-    actors, ball: { x: 50, y: 50 }, holder: first.id, flight: null, hold: 0.6, queue: [], play: null, tackle: null, zoom: 0, net: null, calm: 0, clock: 0, nextRun: 1.2,
+    actors, ball: { x: 50, y: 50 }, holder: first.id, flight: null, hold: 0.6, queue: [], play: null, tackle: null, shotFx: null, saveFx: null, zoom: 0, net: null, calm: 0, clock: 0, nextRun: 1.2,
     log: { pass: 0, tackle: 0, run: 0, shot: 0, save: 0, goal: 0 },
   };
 }
@@ -122,6 +126,7 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
         shooter.face = play.target.x >= shooter.x ? 1 : -1;
         s.ball = { x: shooter.x + shooter.face * 5, y: shooter.y };
       }
+      s.shotFx = { ...s.ball, to: play.target, t: 0, side: play.e.side, big: !!play.e.parts?.choice };
       kick(play.target, null, 1);
       s.flight!.dur = BUDGET.strike;
       gk.dive = 0.75;
@@ -140,6 +145,7 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
       } else if (play.e.kind === "save") {
         // 골키퍼 손에 맞고 옆으로 튕겨 나간다.
         s.log.save += 1;
+        s.saveFx = { ...play.target, to: { x: play.target.x, y: play.target.y - d }, t: 0, side: other(play.e.side), big: !!play.e.parts?.choice };
         gk.bump = 0.25;
         kick({ x: clamp(play.target.x + (play.target.x > 50 ? 1 : -1) * (16 + rnd() * 10), 8, 92), y: play.target.y - d * (12 + rnd() * 8) }, null, 62);
       }
@@ -163,6 +169,8 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
   }
   s.calm = Math.max(0, s.calm - dt);
   s.zoom = Math.max(0, s.zoom - dt);
+  if (s.shotFx && (s.shotFx.t += dt) > FX.shot) s.shotFx = null;
+  if (s.saveFx && (s.saveFx.t += dt) > FX.save) s.saveFx = null;
   if (s.net && (s.net.t -= dt) <= 0) s.net = null;
 
   // ── 공 ──

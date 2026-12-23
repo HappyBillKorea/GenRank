@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CLUTCH_SECONDS } from "../config";
 import type { Side } from "../engine";
-import { BENCH, type Scene } from "../motion";
+import { BENCH, FX, type Scene } from "../motion";
 import type { MatchRunner } from "../runner";
 import { statsOf, type CardData } from "../stats";
 import { artKey } from "./icons";
@@ -68,6 +68,40 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const lastStep = new Map<string, number>();
     // 발밑에 이는 흙먼지. 정해진 개수만 돌려 쓴다.
     const dust = [...el.querySelectorAll<HTMLElement>("[data-dust]")].map((e) => ({ e, x: 0, y: 0, dx: 0, life: 0, size: 1 }));
+    const fx = { dark: q("[data-fx=dark]"), burst: q("[data-fx=burst]"), ring: q("[data-fx=ring]"), comet: q("[data-fx=comet]"), wave: q("[data-fx=wave]"), wave2: q("[data-fx=wave2]"), flash: q("[data-fx=flash]") };
+    const sparks = [...el.querySelectorAll<HTMLElement>("[data-spark]")];
+    const put = (e: HTMLElement, x: number, y: number, rest: string, opacity: number) => {
+      e.style.transform = `translate3d(${x}px,${y}px,0) ${rest}`;
+      e.style.opacity = String(Math.max(0, Math.min(1, opacity)));
+    };
+    /** 슛: 차는 발에서 터지는 섬광과 공 뒤의 불꼬리. 선방: 골키퍼 손끝의 충격파와 튀는 파편. */
+    const effects = (s: Scene, still: boolean, bx: number, by: number): { x: number; y: number } => {
+      const a = s.shotFx, b = s.saveFx, out = (k: number) => 1 - (1 - k) ** 3;
+      if (a) {
+        const k = a.t / FX.shot, x = sx(a.x) * w, y = sy(a.y) * h, m = a.big ? 1.35 : 1;
+        el.dataset.fx = a.side;
+        put(fx.ring, x, y, `scale(${still ? 1 : (0.2 + out(k) * 1.5) * m})`, 1 - k);
+        put(fx.burst, x, y, `rotate(${a.x * 7}deg) scale(${still ? 0.8 : (0.35 + out(Math.min(1, k * 2.2)) * 0.95) * m})`, k < 0.25 ? 1 : 1 - (k - 0.25) / 0.45);
+        const ang = Math.atan2(sy(a.to.y) * h - y, sx(a.to.x) * w - x), far = Math.hypot(bx - x, by - y), fly = s.flight && s.play?.shot && !s.play.done;
+        put(fx.comet, bx, by, `rotate(${ang}rad) scale(${Math.min(1.25, far / 80) * m},${m})`, fly && !still ? 1 : 0);
+        fx.dark.style.opacity = String(still ? 0 : 0.42 * Math.sin(Math.min(1, k) * Math.PI));
+      } else for (const e of [fx.ring, fx.burst, fx.comet, fx.dark]) e.style.opacity = "0";
+      if (!b) {
+        for (const e of [fx.wave, fx.wave2, fx.flash, ...sparks]) e.style.opacity = "0";
+        return { x: 0, y: 0 };
+      }
+      const k = b.t / FX.save, x = sx(b.x) * w, y = sy(b.y) * h - 14, m = b.big ? 1.3 : 1;
+      put(fx.wave, x, y, `scale(${still ? 0.8 : (0.15 + out(k) * 1.5) * m})`, 1 - k);
+      put(fx.wave2, x, y, `scale(${still ? 0.5 : (0.1 + out(Math.max(0, k - 0.12)) * 1.05) * m})`, k < 0.12 ? 0 : 1.1 - k);
+      put(fx.flash, x, y, `rotate(${k * 24}deg) scale(${still ? 0.7 : 0.5 + out(Math.min(1, k * 3)) * 0.7})`, 1 - k * 1.9);
+      const down = Math.sign(b.to.y - b.y);
+      sparks.forEach((e, i) => {
+        const turn = (i / (sparks.length - 1) - 0.5) * 2.7, dx = Math.sin(turn), dy = Math.cos(turn) * down, r = out(k) * (46 + (i % 3) * 17) * m;
+        put(e, x + dx * r, y + dy * r + k * k * 14, `rotate(${Math.atan2(dy, dx)}rad) scale(${1.25 - k},1)`, still ? 0 : 1.15 - k);
+      });
+      const j = still ? 0 : Math.max(0, 1 - b.t / 0.22) * 4;
+      return { x: Math.sin(b.t * 95) * j, y: Math.cos(b.t * 80) * j };
+    };
     let nextDust = 0;
     const puff = (x: number, y: number, dx: number, size: number) => { Object.assign(dust[nextDust], { x, y, dx, size, life: 1 }); nextDust = (nextDust + 1) % DUST; };
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -146,10 +180,11 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         e.style.transform = `translate3d(${p.x}px,${p.y}px,0) scale(${1 - i / (TRAIL + 2)})`;
         e.style.opacity = String(fast * 0.5 * (1 - i / TRAIL));
       });
+      const jolt = effects(s, still, bx, by);
       // 슛 순간 0.3초 동안만 살짝 다가간다.
       const z = still || over ? 0 : Math.sin((Math.max(0, s.zoom) / 0.3) * Math.PI);
       const ox = w / 2 - bx, oy = h / 2 - by;
-      zoom.style.transform = z > 0 ? `translate3d(${ox * 0.1 * z}px,${oy * 0.1 * z}px,0) scale(${1 + 0.1 * z})` : "none";
+      zoom.style.transform = z > 0 ? `translate3d(${ox * 0.1 * z}px,${oy * 0.1 * z}px,0) scale(${1 + 0.1 * z})` : jolt.x || jolt.y ? `translate3d(${jolt.x}px,${jolt.y}px,0)` : "none";
       nets.forEach((n, i) => {
         const hit = s.net && s.net.top === (i === 0) ? s.net.t / 0.7 : 0;
         n.style.transform = hit > 0 ? `scaleY(${1 + (still ? 0.25 : 0.75 * Math.abs(Math.cos((1 - hit) * 11))) * hit})` : "none";
@@ -191,10 +226,26 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
           </div>
         ))}
         {Array.from({ length: TRAIL }, (_, i) => <span key={i} className="trail" data-trail />)}
+        <span className="fx dark" data-fx="dark" />
+        <span className="fx comet" data-fx="comet"><i /><i /></span>
+        <span className="fx ring" data-fx="ring" />
+        <Rays name="burst" n={14} />
+        <span className="fx wave" data-fx="wave" /><span className="fx wave two" data-fx="wave2" />
+        <Rays name="flash" n={8} />
+        {Array.from({ length: 11 }, (_, i) => <span key={i} className="fx spark" data-spark />)}
         <span className="ball" data-ball />
       </div>
     </div>
   );
+}
+
+/** 가운데에서 뻗는 뾰족한 빛살. 길고 짧은 것을 번갈아 둔다. */
+function Rays({ name, n }: { name: "burst" | "flash"; n: number }) {
+  const d = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2, r = i % 2 ? 34 : 49, half = Math.PI / n / 1.9, p = (ang: number, len: number) => `${(50 + Math.cos(ang) * len).toFixed(1)} ${(50 + Math.sin(ang) * len).toFixed(1)}`;
+    return `M${p(a - half, 13)}L${p(a, r)}L${p(a + half, 13)}Z`;
+  }).join("");
+  return <svg className={`fx ${name}`} data-fx={name} viewBox="0 0 100 100" aria-hidden><defs><radialGradient id={`glow-${name}`}><stop offset="0" stopColor="#fff" stopOpacity=".95" /><stop offset=".45" stopColor="currentColor" stopOpacity=".6" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></radialGradient></defs><circle cx="50" cy="50" r="36" fill={`url(#glow-${name})`} /><path d={d} fill="currentColor" /></svg>;
 }
 
 const line = { fill: "none", stroke: "rgba(255,255,255,.5)", strokeWidth: 1.6 };
