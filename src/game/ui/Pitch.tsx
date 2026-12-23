@@ -3,7 +3,8 @@
 import { arrange } from "../engine";
 import type { Save } from "../save";
 import { statsOf } from "../stats";
-import { Face, FormMark, nick, spots } from "./bits";
+import { spots } from "../layout";
+import { Face, FormMark, nick } from "./bits";
 
 /** 내 팀 포메이션. onPick 이 있으면 선수를 눌러 바꿀 수 있다. */
 export function Pitch({ save, onPick }: { save: Save; onPick?: (id: string) => void }) {

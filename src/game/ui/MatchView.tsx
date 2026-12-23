@@ -6,13 +6,16 @@ import { TIERS } from "../config";
 import { attack, changeFormation, COOLDOWN_SECONDS, FORMATIONS, MATCH_SECONDS, minuteOf, oddsOf, substitute, type Formation, type Intervention, type Match, type MatchEvent, type Player, type Side } from "../engine";
 import { ga, eul } from "../ko";
 import { statsOf, type Snapshot } from "../stats";
-import { Face, nick, spots, weekText } from "./bits";
+import { REVEAL } from "../motion";
+import { Face, nick, weekText } from "./bits";
+import { Field } from "./Field";
 import { Sheet } from "./Sheet";
 
 type Note = { title: string; before: Intervention["before"]; after: Intervention["after"]; at: number };
 type State = { m: Match; t: number; note: Note | null };
 type Action = { type: "tick"; dt: number } | { type: "formation"; f: Formation } | { type: "sub"; out: string; inn: string };
 
+const showAt = (e: MatchEvent) => e.t + (e.p == null ? 0 : REVEAL);
 const word = (a: number, b: number) => (Math.abs(b - a) < 0.0005 ? "유지" : b > a ? "상승" : "하락");
 /** 개입으로 좋아진 쪽을 먼저 알린다. 좋아진 것이 없으면 득점 확률의 변화를 그대로 알린다. */
 const headline = ({ before: b, after: a }: Intervention) => (a.score <= b.score && a.concede < b.concede - 0.0005 ? "실점 확률 하락" : `득점 확률 ${word(b.score, a.score)}`);
@@ -63,22 +66,24 @@ export function MatchView({ initial, tier, snap, onEnd }: { initial: Match; tier
   }, [over]);
 
   const odds = oddsOf(m);
-  const ev = m.events.at(-1) ?? null;
-  const live = ev && t - ev.t < 2.6 ? ev : null;
+  // 슛이 골문에 닿을 때까지는 점수와 중계를 미리 보여 주지 않는다.
+  const shown = m.events.filter((e) => e.p == null || over || t >= e.t + REVEAL).sort((a, b) => showAt(a) - showAt(b));
+  const ev = shown.at(-1) ?? null;
+  const live = ev && t - showAt(ev) < 1.6 ? ev : null;
+  const scored = (side: Side) => shown.filter((e) => e.kind === "goal" && e.side === side).length;
   const cool = Math.max(0, Math.ceil(COOLDOWN_SECONDS - (t - m.lastFormationAt)));
 
   return (
     <main className="match" data-t={t.toFixed(1)}>
       <header className="score">
         <span className="tname">{m.home.name}<small>{FORMATIONS[m.home.formation].name}</small></span>
-        <span className="nums"><b data-us>{m.score.home}</b><i>:</i><b data-them>{m.score.away}</b></span>
+        <span className="nums"><b data-us>{scored("home")}</b><i>:</i><b data-them>{scored("away")}</b></span>
         <span className="tname">{m.away.name}<small>{FORMATIONS[m.away.formation].name}</small></span>
         <span className="clock">{over ? "경기 종료" : `${minuteOf(t)}분`} · {TIERS[tier]}</span>
       </header>
 
-      <div className={`pitch pitch-match ${live?.kind === "goal" ? `goal-${live.side}` : ""}`}>
-        <Eleven side="away" players={m.away.field} live={live} />
-        <Eleven side="home" players={m.home.field} live={live} />
+      <div className="pitch-match">
+        <Field m={m} t={t} over={over} />
         {live?.kind === "goal" && <div className="goaltext" key={live.t}>골!</div>}
       </div>
 
@@ -114,21 +119,6 @@ export function MatchView({ initial, tier, snap, onEnd }: { initial: Match; tier
   );
 }
 
-function Eleven({ side, players, live }: { side: Side; players: Player[]; live: MatchEvent | null }) {
-  const at = spots(players.map((p) => p.role), true);
-  return players.map((p, i) => {
-    // 우리 팀은 아래 절반, 상대는 위 절반
-    const y = side === "home" ? 50 + at[i].y / 2.05 : 50 - at[i].y / 2.05;
-    const on = live?.side === side && live.id === p.card.id;
-    return (
-      <div key={p.card.id} className={`tok mini ${side} ${on ? "on" : ""}`} style={{ left: `${side === "home" ? at[i].x : 100 - at[i].x}%`, top: `${y}%` }}>
-        <span className="disc"><Face cat={p.card.cat} /></span>
-        <span className="tok-name">{nick(p.card.name)}</span>
-        <Sta v={p.sta} />
-      </div>
-    );
-  });
-}
 function Sta({ v }: { v: number }) {
   return <span className={`sta ${v < 45 ? "low" : ""}`} aria-label={`체력 ${Math.round(v)}`}><i style={{ width: `${v}%` }} /></span>;
 }

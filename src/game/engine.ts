@@ -87,7 +87,7 @@ export function makeTeam(name: string, formation: Formation, starters: CardData[
 
 export function createMatch(home: Team, away: Team, seed: number): Match {
   const m: Match = { home, away, score: { home: 0, away: 0 }, events: [], goals: [], schedule: [], seed, lastFormationAt: -COOLDOWN_SECONDS, gain: 0, aiMoved: false };
-  for (let t = 3; t < MATCH_SECONDS - 1; t += 4.4 + rand(m) * 1.2) m.schedule.push(t);
+  for (let t = 3; t < MATCH_SECONDS - 2; t += 4.4 + rand(m) * 1.2) m.schedule.push(t);
   return m;
 }
 
