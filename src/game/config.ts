@@ -190,7 +190,7 @@ export const LOAN_COST: Record<Rarity, number> = { legend: 150, epic: 100, rare:
 export const REWARD = { win: 100, draw: 40, loss: 20, perGoal: 10 };
 export const DERBY_COINS = 30;
 
-export const TIERS = ["동네리그", "시티리그", "내셔널리그", "챔피언스리그"];
+export const TIERS = ["브랜드리그", "시티리그", "내셔널리그", "챔피언스리그"];
 /** 승부처: 우리 공격 직전에 고르는 순간. 경기 시계가 이 시각(초)을 지난 뒤 첫 우리 공격에 나온다. */
 export const CLUTCH_AT = [13, 40];
 /** 고르는 데 주는 실제 시간(초). 그동안 경기 시계는 CLUTCH_SLOW 배로 느려진다. 고르지 않으면 아무 효과도 없다. */
