@@ -28,6 +28,7 @@ const check = (ok, m) => (ok ? log(m) : fail(m));
   await page.waitForSelector("[data-open]");
   check((await page.innerText("body")).includes("브랜드를 뽑아 감독이 되는 게임"), "첫 화면 한 줄 소개");
   await source("첫 화면"); await shot("01-first"); await wide("첫 화면");
+  await page.waitForTimeout(500); await shot("01-first");
   await page.click("[data-open]");
   await page.waitForTimeout(2100); await shot("02-starter-flip");
   await page.waitForSelector("[data-first]", { timeout: 15000 });

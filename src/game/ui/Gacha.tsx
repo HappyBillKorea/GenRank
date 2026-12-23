@@ -22,7 +22,7 @@ export function Gacha({ save, snap, commit }: { save: Save; snap: Snapshot; comm
     <>
       <section className="stage" aria-live="polite">
         {got ? (
-          <div key={got.n} className={`flip big auto f-${rarity}`} data-reveal>
+          <div key={got.n} className={`flip auto f-${rarity}`} data-reveal>
             <div className="flip-in"><div className="flip-back" aria-hidden /><div className="flip-front">{!got.duplicate && <span className="card-new">NEW</span>}<Card card={got.card} /></div></div>
           </div>
         ) : (
