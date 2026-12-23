@@ -23,10 +23,10 @@ export function Gacha({ save, snap, commit }: { save: Save; snap: Snapshot; comm
       <section className="stage" aria-live="polite">
         {got ? (
           <div key={got.n} className={`flip big auto f-${rarity}`} data-reveal>
-            <div className="flip-in"><div className="flip-back" aria-hidden /><div className="flip-front"><Card card={got.card} tag={got.duplicate ? undefined : "NEW"} /></div></div>
+            <div className="flip-in"><div className="flip-back" aria-hidden /><div className="flip-front">{!got.duplicate && <span className="card-new">NEW</span>}<Card card={got.card} /></div></div>
           </div>
         ) : (
-          <button className="pack" onClick={draw} disabled={!can}><span className="pack-n">1</span><span>선수 팩</span></button>
+          <button className="pack" onClick={draw} disabled={!can} aria-label="선수 팩 뜯기" />
         )}
         <p className={`stage-msg ${got ? "late" : ""}`} key={got?.n ?? 0}>{got ? (got.duplicate ? `이미 있는 선수라 ${DUPLICATE_COINS}코인으로 돌려받았어요` : `${RARITY_NAME[rarity!]} 선수가 들어왔어요`) : free ? "오늘의 무료 뽑기가 남아 있어요" : "경기에서 이기면 코인을 많이 받아요"}</p>
       </section>

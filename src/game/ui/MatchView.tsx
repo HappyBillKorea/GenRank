@@ -6,7 +6,7 @@ import { TIERS } from "../config";
 import { attack, changeFormation, COOLDOWN_SECONDS, FORMATIONS, MATCH_SECONDS, minuteOf, oddsOf, substitute, type Formation, type Intervention, type Match, type MatchEvent, type Player, type Side } from "../engine";
 import { ga, eul } from "../ko";
 import { statsOf, type Snapshot } from "../stats";
-import { CatIcon, nick, spots, weekText } from "./bits";
+import { Face, nick, spots, weekText } from "./bits";
 import { Sheet } from "./Sheet";
 
 type Note = { title: string; before: Intervention["before"]; after: Intervention["after"]; at: number };
@@ -122,7 +122,7 @@ function Eleven({ side, players, live }: { side: Side; players: Player[]; live: 
     const on = live?.side === side && live.id === p.card.id;
     return (
       <div key={p.card.id} className={`tok mini ${side} ${on ? "on" : ""}`} style={{ left: `${side === "home" ? at[i].x : 100 - at[i].x}%`, top: `${y}%` }}>
-        <span className="disc"><CatIcon cat={p.card.cat} size={18} /></span>
+        <span className="disc"><Face cat={p.card.cat} /></span>
         <span className="tok-name">{nick(p.card.name)}</span>
         <Sta v={p.sta} />
       </div>
@@ -160,7 +160,7 @@ function Pick({ p, on, onClick }: { p: { card: Player["card"]; sta: number }; on
   const s = statsOf(p.card);
   return (
     <button className="pick" aria-pressed={on} onClick={onClick}>
-      <span className={`disc r-${s.rarity}`}><CatIcon cat={p.card.cat} size={20} /><b>{s.base}</b></span>
+      <span className={`disc r-${s.rarity}`}><Face cat={p.card.cat} /><b>{s.base}</b></span>
       <span className="tok-name">{nick(p.card.name)}</span>
       <Sta v={p.sta} />
       <small>체력 {Math.round(p.sta)}</small>

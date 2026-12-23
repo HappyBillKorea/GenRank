@@ -6,7 +6,7 @@ import { FORMATIONS, type Formation } from "../engine";
 import { eun } from "../ko";
 import { autoBench, autoDeck, ownedCards, setStarter, weeklyForm, type Save } from "../save";
 import { statsOf, type Snapshot } from "../stats";
-import { Card, CatIcon, FormMark, nick, weekText } from "./bits";
+import { Card, Face, FormMark, nick, weekText } from "./bits";
 import { Pitch } from "./Pitch";
 import { Sheet } from "./Sheet";
 
@@ -31,7 +31,7 @@ export function Home({ save, snap, commit, onPlay }: { save: Save; snap: Snapsho
         <ul>
           {shown.map(({ card, before, after, form }) => (
             <li key={card.id}>
-              <CatIcon cat={card.cat} size={20} />
+              <Face cat={card.cat} />
               <span className="grow">{nick(card.name)}{save.starters.includes(card.id) && <em>선발</em>}</span>
               <span className="nums">{before} → <b className={after < before ? "down" : "up"}>{after}</b></span>
               <FormMark v={form} />

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { POS_NAME, POS_SHORT, positionOf, type Pos } from "../config";
 import { ownedCards, poolOf, type Save } from "../save";
 import type { CardData, Snapshot } from "../stats";
-import { Card, CatIcon } from "./bits";
+import { artOf, Card, CatIcon } from "./bits";
 
 export function Dex({ save, snap }: { save: Save; snap: Snapshot }) {
   const [pos, setPos] = useState<Pos | null>(null);
@@ -32,7 +32,11 @@ export function Dex({ save, snap }: { save: Save; snap: Snapshot }) {
             </div>
             <div className="dexrow">
               {[...got, ...extra].map((x) => <Card key={x.id} card={x} small />)}
-              {Array.from({ length: slots.length - got.length }, (_, i) => <div key={i} className="shade" aria-label="아직 못 모은 선수"><CatIcon cat={c.key} size={30} /><span>?</span></div>)}
+              {Array.from({ length: slots.length - got.length }, (_, i) => <div key={i} className="shade" role="img" aria-label="아직 못 모은 선수">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
+                  <img src={artOf(c.key)} alt="" loading="lazy" />
+                  <span>?</span>
+                </div>)}
             </div>
           </section>
         );

@@ -28,24 +28,32 @@ export function FormMark({ v }: { v: number }) {
   return <span className={`form ${v > 0 ? "up" : v < 0 ? "down" : ""}`} aria-label={`컨디션 ${v > 0 ? "+" : ""}${v}`}>{v > 0 ? `▲${v}` : v < 0 ? `▼${-v}` : "–"}</span>;
 }
 
-/** 선수 카드. 로고 없이 이름 · 카테고리 아이콘 · 희귀도 색으로만 만든다. */
-export function Card({ card, small, tag }: { card: CardData; small?: boolean; tag?: string }) {
+/** 카테고리 선수 그림. 같은 카테고리의 브랜드는 같은 그림을 쓰고 이름과 희귀도 색으로 구분한다. */
+export const artOf = (cat: string, small?: boolean) => `/art/${cat}${small ? "-s" : ""}.webp`;
+export function Face({ cat }: { cat: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림
+  return <img src={artOf(cat, true)} alt="" width={96} height={96} draggable={false} className="face" />;
+}
+
+/** 선수 카드. 로고 없이 이름 · 카테고리 선수 그림 · 희귀도 색으로만 만든다. */
+export function Card({ card, small }: { card: CardData; small?: boolean }) {
   const s = statsOf(card);
   return (
     <div className={`card r-${s.rarity} ${small ? "card-s" : ""}`} data-card={card.id}>
-      <div className="card-top">
-        <span className="card-ovr">{s.base}</span>
-        <span className="card-pos" title={POS_NAME[s.pos]}>{POS_SHORT[s.pos]}</span>
+      {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
+      <img className="card-art" src={artOf(card.cat)} alt="" loading="lazy" draggable={false} />
+      <div className="card-in">
+        <div className="card-top"><span className="card-ovr">{s.base}</span><span className="card-pos">{small ? POS_SHORT[s.pos] : POS_NAME[s.pos]}</span></div>
+        <div>
+          <div className="card-name">{nick(card.name)}</div>
+          <dl className="card-stats">
+            <div><dt>{small ? "공" : "공격"}</dt><dd>{s.atk}</dd></div>
+            <div><dt>{small ? "수" : "수비"}</dt><dd>{s.def}</dd></div>
+            <div><dt>{small ? "체" : "체력"}</dt><dd>{s.sta}</dd></div>
+          </dl>
+          <div className="card-foot"><span>{RARITY_NAME[s.rarity]}</span><FormMark v={s.form} /></div>
+        </div>
       </div>
-      <div className="card-art"><CatIcon cat={card.cat} size={small ? 30 : 44} /></div>
-      <div className="card-name">{nick(card.name)}</div>
-      <dl className="card-stats">
-        <div><dt>공격</dt><dd>{s.atk}</dd></div>
-        <div><dt>수비</dt><dd>{s.def}</dd></div>
-        <div><dt>체력</dt><dd>{s.sta}</dd></div>
-      </dl>
-      <div className="card-foot"><span>{RARITY_NAME[s.rarity]}</span><FormMark v={s.form} /></div>
-      {tag && <span className="card-tag">{tag}</span>}
     </div>
   );
 }

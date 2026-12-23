@@ -3,7 +3,7 @@
 import { arrange } from "../engine";
 import type { Save } from "../save";
 import { statsOf } from "../stats";
-import { CatIcon, FormMark, nick, spots } from "./bits";
+import { Face, FormMark, nick, spots } from "./bits";
 
 /** 내 팀 포메이션. onPick 이 있으면 선수를 눌러 바꿀 수 있다. */
 export function Pitch({ save, onPick }: { save: Save; onPick?: (id: string) => void }) {
@@ -15,7 +15,7 @@ export function Pitch({ save, onPick }: { save: Save; onPick?: (id: string) => v
         const s = statsOf(card);
         const body = (
           <>
-            <span className={`disc r-${s.rarity}`}><CatIcon cat={card.cat} size={26} /><b>{s.base}</b></span>
+            <span className={`disc r-${s.rarity}`}><Face cat={card.cat} /><b>{s.base}</b></span>
             <span className="tok-name">{nick(card.name)}</span>
             <FormMark v={s.form} />
           </>

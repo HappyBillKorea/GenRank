@@ -6,7 +6,7 @@ import { DISCLAIMER, GAME_NAME, SOURCE, TAGLINE, TIERS } from "../config";
 import { minuteOf, type Match } from "../engine";
 import type { Settled } from "../save";
 import type { Snapshot } from "../stats";
-import { nick, Source, weekText } from "./bits";
+import { artOf, nick, Source, weekText } from "./bits";
 
 const TITLE = { win: "승리", draw: "무승부", loss: "패배" };
 
@@ -22,7 +22,7 @@ export function Result({ match, settled, rating, snap, onAgain, onHome }: Props)
     const c = ref.current;
     if (!c) return;
     const text = `${GAME_NAME}${TAGLINE}${match.home.name}${match.away.name}${us.map((g) => g.name).join("")}0123456789:.`;
-    const paint = () => draw(c, { match, rating, title: TITLE[outcome], tier: TIERS[tier], week: weekText(snap.week) });
+    const paint = async () => draw(c, await loadImage(artOf(heroOf(match))), { match, rating, title: TITLE[outcome], tier: TIERS[tier], week: weekText(snap.week) });
     // 캔버스는 글꼴이 다 온 뒤에 그려야 한다.
     Promise.all([document.fonts.load("80px 'Black Han Sans'", text), document.fonts.load("600 36px 'Pretendard Variable'", text + DISCLAIMER + SOURCE)]).then(paint, paint);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 결과 한 번에 한 장
@@ -78,39 +78,54 @@ export function Result({ match, settled, rating, snap, onAgain, onHome }: Props)
   );
 }
 
-function draw(c: HTMLCanvasElement, r: { match: Match; rating: number; title: string; tier: string; week: string }) {
+/** 이 경기의 간판 선수: 우리 팀에서 골을 가장 많이 넣은 선수, 없으면 최전방 선수 */
+function heroOf(m: Match): string {
+  const n = new Map<string, number>();
+  for (const g of m.goals) if (g.side === "home") n.set(g.id, (n.get(g.id) ?? 0) + 1);
+  const top = [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
+  // 카드 id 는 "카테고리:브랜드 id" 다. 넣고 교체된 선수도 찾을 수 있게 id 에서 카테고리를 읽는다.
+  return (top ?? m.home.field.find((p) => p.role === "FW")!.card.id).split(":")[0];
+}
+const loadImage = (src: string) => new Promise<HTMLImageElement | null>((ok) => {
+  const i = new Image();
+  i.onload = () => ok(i);
+  i.onerror = () => ok(null);
+  i.src = src;
+});
+
+function draw(c: HTMLCanvasElement, hero: HTMLImageElement | null, r: { match: Match; rating: number; title: string; tier: string; week: string }) {
   const g = c.getContext("2d");
   if (!g) return;
   const W = 1080, H = 1200, big = "'Black Han Sans', sans-serif", body = "'Pretendard Variable', Pretendard, sans-serif";
-  for (let i = 0; i < 8; i++) {
-    g.fillStyle = i % 2 ? "#12703f" : "#0f6538";
-    g.fillRect(0, (i * H) / 8, W, H / 8);
-  }
-  g.strokeStyle = "rgba(255,255,255,.22)";
-  g.lineWidth = 6;
-  g.strokeRect(40, 40, W - 80, H - 80);
-  g.beginPath();
-  g.arc(W / 2, 505, 210, 0, Math.PI * 2);
-  g.stroke();
-  g.textAlign = "center";
-  const put = (s: string, x: number, y: number, font: string, color = "#fff", max = 900) => {
+  g.fillStyle = "#0a120e";
+  g.fillRect(0, 0, W, H);
+  if (hero) g.drawImage(hero, 90, 0, 900, (900 * hero.naturalHeight) / hero.naturalWidth);
+  const shade = (x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) => {
+    const l = g.createLinearGradient(x0, y0, x1, y1);
+    for (const [at, color] of stops) l.addColorStop(at, color);
+    g.fillStyle = l;
+    g.fillRect(0, 0, W, H);
+  };
+  shade(0, 0, W, 0, [[0.08, "#0a120e"], [0.24, "rgba(10,18,14,0)"], [0.76, "rgba(10,18,14,0)"], [0.92, "#0a120e"]]);
+  shade(0, 0, 0, H, [[0, "rgba(10,18,14,.55)"], [0.14, "rgba(10,18,14,0)"], [0.34, "rgba(10,18,14,0)"], [0.6, "rgba(10,18,14,.94)"], [1, "#0a120e"]]);
+  const put = (s: string, x: number, y: number, font: string, color = "#fff", max = 900, align: CanvasTextAlign = "center") => {
     g.font = font;
     g.fillStyle = color;
+    g.textAlign = align;
     g.fillText(s, x, y, max);
   };
-  put(GAME_NAME, W / 2, 130, `64px ${big}`, "#ffd84a");
-  put(TAGLINE, W / 2, 184, `600 34px ${body}`);
-  put(`${r.tier} · ${r.title}`, W / 2, 278, `52px ${big}`);
-  put(`${r.match.score.home} : ${r.match.score.away}`, W / 2, 575, `240px ${big}`);
-  put(r.match.home.name, 270, 690, `44px ${big}`, "#fff", 420);
-  put(r.match.away.name, 810, 690, `44px ${big}`, "#fff", 420);
-  const by = (side: "home" | "away") => r.match.goals.filter((x) => x.side === side);
-  for (const [side, x] of [["home", 270], ["away", 810]] as const) {
-    const gs = by(side);
-    gs.slice(0, 4).forEach((e, i) => put(`${nick(e.name)} ${minuteOf(e.t)}분`, x, 746 + i * 46, `600 32px ${body}`, "#e6f5ea", 430));
-    if (gs.length > 4) put(`외 ${gs.length - 4}골`, x, 746 + 4 * 46, `600 30px ${body}`, "#e6f5ea");
+  put(GAME_NAME, 56, 100, `56px ${big}`, "#fff", 420, "left");
+  put(TAGLINE, 56, 146, `600 26px ${body}`, "#c3cfc8", 420, "left");
+  put(r.title, W - 56, 100, `56px ${big}`, "#e2b13c", 300, "right");
+  put(r.tier, W - 56, 146, `600 26px ${body}`, "#c3cfc8", 300, "right");
+  put(`${r.match.score.home} : ${r.match.score.away}`, W / 2, 800, `230px ${big}`);
+  for (const [side, x] of [["home", 250], ["away", 830]] as const) {
+    put(r.match[side].name, x, 878, `42px ${big}`, "#fff", 420);
+    const gs = r.match.goals.filter((e) => e.side === side);
+    gs.slice(0, 4).forEach((e, i) => put(`${nick(e.name)} ${minuteOf(e.t)}분`, x, 930 + i * 42, `600 29px ${body}`, "#c3cfc8", 430));
+    if (gs.length > 4) put(`외 ${gs.length - 4}골`, x, 930 + 4 * 42, `600 28px ${body}`, "#c3cfc8");
   }
-  put("감독 평점", W / 2, 1000, `600 34px ${body}`);
-  put(r.rating.toFixed(1), W / 2, 1082, `88px ${big}`, "#ffd84a");
-  put(`${SOURCE} · ${r.week} · ${DISCLAIMER}`, W / 2, 1136, `500 26px ${body}`, "#d3ead9");
+  put("감독 평점", W / 2, 912, `600 28px ${body}`, "#c3cfc8");
+  put(r.rating.toFixed(1), W / 2, 994, `84px ${big}`, "#e2b13c");
+  put(`${SOURCE} · ${r.week} · ${DISCLAIMER}`, W / 2, 1158, `500 26px ${body}`, "#a3b3aa");
 }

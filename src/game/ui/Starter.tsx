@@ -40,10 +40,6 @@ export function Starter({ snap, onOpen, onPlay }: { snap: Snapshot; onOpen: (c: 
       <main className="splash intro">
         <h1 className="title">{GAME_NAME}</h1>
         <p className="lead">{TAGLINE}</p>
-        <button className="pack" onClick={open} aria-label="스타터 팩 뜯기">
-          <span className="pack-n">11</span>
-          <span>스타터 팩</span>
-        </button>
         <button className="btn btn-xl" onClick={open} data-open>11장 뜯고 첫 경기 가기</button>
         <Source snap={snap} />
       </main>

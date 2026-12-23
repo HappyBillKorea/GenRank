@@ -15,9 +15,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
   openGraph: { type: "website", locale: "ko_KR", siteName: GAME_NAME, title, description: DESCRIPTION, url: "/" },
   twitter: { card: "summary_large_image", title, description: DESCRIPTION },
-  appleWebApp: { capable: true, title: GAME_NAME, statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: GAME_NAME, statusBarStyle: "black" },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0f6538" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0a120e" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

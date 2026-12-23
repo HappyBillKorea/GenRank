@@ -60,6 +60,8 @@
 | 수비수 | `services-financial` `services-telecom` `services-auto` `products-vehicles` | 은행 및 뱅킹, 보험, 투자 및 증권, 결제 서비스, 이동통신, 승용차 및 세단, 전기차 |
 | 골키퍼 | `orgs-government` `orgs-nonprofit` `services-logistics` `services-auto-ev-charging` `services-home-security` `services-hosting` `software-security` | 정부 및 공공 부문, 택배 및 퀵서비스, 전기차 충전, 홈시큐리티 업체, 호스팅·클라우드 및 도메인 |
 
+카드 그림은 브랜드가 아니라 카테고리마다 한 장(28종)이고, 같은 카테고리의 브랜드는 이름과 희귀도 색으로 구분합니다. 브랜드 로고와 실제 제품 모습은 쓰지 않습니다.
+
 카테고리마다 상위 10곳, 모두 280장입니다. 실존 인물(`people`) 카테고리는 쓰지 않습니다.
 
 ## 쓰는 API 필드
@@ -111,6 +113,7 @@ npm run dev
 
 - **도구:** Claude Code (Anthropic)
 - **범위:** 게임 컨셉 · 능력치 공식 · 규칙 · 화면 구성은 개발자가 정했고, 그 요구사항에 따라 코드 · 테스트 · 이 문서를 Claude Code로 작성했습니다.
+- **이미지:** CellCog로 만든 선수 28종, 첫 화면, 카드 팩, 카드 뒷면, 앱 아이콘, 대표 이미지 배경(`public/art`, `src/app/og-art.jpg`). 실존 인물이나 브랜드 로고는 넣지 않았습니다.
 - 게임 실행 중에는 AI 모델을 부르지 않습니다. 중계 문구는 정해 둔 문장입니다.
 
 > 이 저장소에 있던 이전 서비스(구매 후회 방지 시뮬레이터)의 코드는 지웠습니다. 운영 DB의 표 `checks`, `check_votes`는 남아 있지만 이 게임은 쓰지 않습니다.
