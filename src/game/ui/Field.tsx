@@ -45,6 +45,8 @@ const snap = (s: Scene): Shot => ({ actors: s.actors.map((a) => ({ ...a })), bal
 
 const TEAM: Record<Side, string> = { home: "#ffffff", away: "#ff6a4d" };
 const DUST = 10;
+/** 팀 색 외곽선의 두께(부위 그림의 px) */
+const LINE = 0.375;
 /** 부위 그림을 세 줄로 준비해 둔다: 그대로 · 먼 쪽 팔다리용으로 어둡게 · 팀 색 외곽선. 같은 그림은 나눠 쓴다. */
 function prepare(img: HTMLImageElement, color: string): HTMLCanvasElement {
   const w = CELL.w * PARTS, h = CELL.h, make = (rows: number) => Object.assign(document.createElement("canvas"), { width: w, height: h * rows });
@@ -59,7 +61,7 @@ function prepare(img: HTMLImageElement, color: string): HTMLCanvasElement {
   const out = make(3), g = out.getContext("2d")!, shape = tint(color);
   g.drawImage(img, 0, 0);
   g.drawImage(tint("rgb(4 10 8 / .34)"), 0, h);
-  for (let i = 0; i < 12; i++) g.drawImage(shape, Math.cos((i / 6) * Math.PI) * 3, h * 2 + Math.sin((i / 6) * Math.PI) * 3);
+  for (let i = 0; i < 12; i++) g.drawImage(shape, Math.cos((i / 6) * Math.PI) * LINE, h * 2 + Math.sin((i / 6) * Math.PI) * LINE);
   return out;
 }
 
