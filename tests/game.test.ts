@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { CATEGORIES, MAX_LOANS, MIN_START_CARDS, MIN_TEAM_CARDS, positionOf, SQUAD_SIZE, TEAM_ODDS, type Pos } from "../src/game/config";
 import { reasons } from "../src/game/evidence";
 import { attack, attackGap, attackShare, changeFormation, createMatch, goalChance, makeTeam, oddsOf, rand, substitute, type Match } from "../src/game/engine";
-import { buildSquad, collectable, depthOf, derbyOf, loanCost, loanIn, loanMarket, loanOut, newSave, offerTeams, parseSave, powerOf, pullTeam, rivalFor, settle, squadOf, startable, switchTeam, syncWeek, teamPower, weeklyForm, type Save } from "../src/game/save";
+import { addMatch, cleanNickname, derbyTally, NO_CARRY, readProfile, rivalTallies, totalsOf, type MatchRecord } from "../src/game/records";
+import { buildSquad, clearRecords, collectable, depthOf, derbyOf, loanCost, loanIn, loanMarket, loanOut, newSave, offerTeams, parseSave, powerOf, pullTeam, rivalFor, settle, squadOf, startable, switchTeam, syncWeek, teamPower, weeklyForm, type Save } from "../src/game/save";
 import { buildCategory, buildSnapshot, comparable } from "../src/game/server";
 import { baseOf, chanceOf, formOf, growthOf, passOf, rarityOf, shortCat, staminaOf, statsOf, linked, teamsOf, type CardData } from "../src/game/stats";
 
@@ -176,10 +177,11 @@ test("임대: 다른 팀 선수를 2명까지, 원래 팀이 남고, 돌려보�
 
 test("리그: 3승이면 승격, 강등 포인트 4면 강등", () => {
   let v = start();
-  const play = (us: number, them: number) => { const r = settle(v, { us, them, rating: 7, rival: "x", derby: null, week: snap.week, at: 1 }); v = r.save; return r.move; };
+  const play = (us: number, them: number) => { const r = settle(v, { us, them, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: snap.week, at: 1, scorers: [], formations: ["balanced"], subs: 0 }); v = r.save; return r.move; };
   assert.deepEqual([play(1, 0), play(1, 0), play(1, 0)], [null, null, "up"]);
   assert.deepEqual([play(0, 1), play(0, 1), play(0, 1), play(0, 1)], [null, null, null, "down"]);
-  assert.deepEqual(v.record, { win: 3, draw: 0, loss: 4 });
+  const t = totalsOf(v.matches, v.carry);
+  assert.deepEqual([t.win, t.draw, t.loss, t.best, t.streak], [3, 0, 4, 3, 0]);
 });
 
 test("새 주차: 능력치 변화와 순위에서 빠진 선수가 보인다", () => {
@@ -200,8 +202,53 @@ test("새 주차: 능력치 변화와 순위에서 빠진 선수가 보인다", 
 
 test("저장본: 그대로 돌아오고, 깨진 값은 버린다", () => {
   const v = start();
-  assert.deepEqual(parseSave(JSON.stringify(v)), v);
-  assert.equal(parseSave("{"), null);
-  assert.equal(parseSave('{"v":2,"team":{}}'), null);
+  assert.deepEqual(parseSave(JSON.stringify(v)), { kind: "ok", save: v, migrated: false });
+  for (const bad of ["{", "null", '{"v":3,"team":{}}', '{"v":99}', JSON.stringify({ ...v, matches: [{ id: 1 }] })]) assert.deepEqual(parseSave(bad), { kind: "bad", raw: bad });
+  assert.deepEqual(parseSave(null), { kind: "none" });
   assert.ok(MIN_TEAM_CARDS < MIN_START_CARDS);
+});
+
+test("예전 저장본(스키마 2)을 옮겨도 팀·해금·리그·전적이 남는다", () => {
+  const { matches: _m, carry: _c, ...rest } = start();
+  void _m; void _c;
+  const h = (i: number, outcome: string) => ({ at: 1000 - i, week: "2026-12-20", tier: 1, mine: "우리", rival: `상대${i % 3}`, derby: i % 2 ? "은행" : null, us: 2, them: outcome === "win" ? 0 : 3, rating: 6.5, outcome });
+  const history = Array.from({ length: 30 }, (_, i) => h(i, i < 4 ? "win" : "loss"));
+  const old = { ...rest, v: 2, unlocked: { ...rest.unlocked, zzz: 5 }, coins: 321, league: { tier: 2, up: 3, down: 1 }, record: { win: 10, draw: 2, loss: 26 + 1 }, history };
+  const got = parseSave(JSON.stringify(old));
+  assert.ok(got.kind === "ok" && got.migrated);
+  const s = got.save, t = totalsOf(s.matches, s.carry);
+  assert.deepEqual([s.team, s.unlocked, s.coins, s.league], [old.team, old.unlocked, 321, old.league]);
+  assert.deepEqual([t.games, t.win, t.draw, t.loss, t.streak, t.best, t.us, t.noGoals], [39, 10, 2, 27, 4, 4, 60, 9]);
+  assert.deepEqual([s.matches[0].scorers, s.matches[0].formations, s.matches[0].subs], [null, null, null], "없는 값은 지어내지 않는다");
+  const again = parseSave(JSON.stringify(s));
+  assert.ok(again.kind === "ok" && !again.migrated);
+  assert.deepEqual(again.save, s);
+});
+
+test("누적 전적 · 더비 · 상대별 전적 · 오래된 경기 접기", () => {
+  const g = (id: number, outcome: "win" | "draw" | "loss", rival = "A", derby: string | null = null): MatchRecord => ({ id: `${id}`, at: id, week: "", mine: { id: "m", name: "m" }, rival: { id: rival, name: rival }, us: outcome === "win" ? 2 : 1, them: outcome === "loss" ? 3 : 1, outcome, tier: 0, derby, rating: 7, scorers: [], formations: ["attack"], subs: 1 });
+  let r = { matches: [] as MatchRecord[], carry: NO_CARRY };
+  const order = ["win", "win", "win", "loss", "draw", "win", "win"] as const;
+  order.forEach((o, i) => { r = addMatch(r.matches, r.carry, g(i, o, i % 2 ? "B" : "A", i < 2 ? "은행" : null)); });
+  const t = totalsOf(r.matches, r.carry);
+  assert.deepEqual(t, { games: 7, win: 5, draw: 1, loss: 1, rate: 5 / 7, streak: 2, best: 3, us: 12, them: 9, noGoals: 0 });
+  assert.deepEqual(derbyTally(r.matches), { games: 2, win: 2, draw: 0, loss: 0 });
+  assert.deepEqual(rivalTallies(r.matches).map((x) => [x.name, x.games, x.win]), [["A", 4, 3], ["B", 3, 2]]);
+  assert.equal(addMatch(r.matches, r.carry, r.matches[3]).matches.length, 7, "같은 경기는 두 번 세지 않는다");
+  let f = { matches: [] as MatchRecord[], carry: NO_CARRY };
+  order.forEach((o, i) => { f = addMatch(f.matches, f.carry, g(i, o), 3); });
+  assert.equal(f.matches.length, 3);
+  assert.deepEqual(totalsOf(f.matches, f.carry), t, "접어도 누적 숫자는 같다");
+  const v = settle(start(), { us: 2, them: 1, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: "", at: 1, scorers: [], formations: ["balanced"], subs: 0 }).save;
+  const c = clearRecords(v);
+  assert.deepEqual([c.matches, c.carry, c.team, c.unlocked, c.league, c.coins], [[], NO_CARRY, v.team, v.unlocked, v.league, v.coins]);
+});
+
+test("프로필: 익명 UUID 를 한 번 발급하고, 깨진 칸만 새로 채운다", () => {
+  const p = readProfile(null, 100);
+  assert.match(p.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.deepEqual([p.nickname, p.since], ["", 100]);
+  assert.deepEqual(readProfile(JSON.stringify({ ...p, nickname: "감독" }), 999), { ...p, nickname: "감독" });
+  assert.equal(readProfile("{깨짐", 5).since, 5);
+  assert.equal(Array.from(cleanNickname("<b>가나다라마바사아자차카타파하")).length, 12);
 });

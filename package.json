@@ -11,6 +11,7 @@
     "refresh": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/refresh.ts",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
     "e2e": "node scripts/e2e.cjs",
+    "e2e:records": "node scripts/e2e-records.cjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

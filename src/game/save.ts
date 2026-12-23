@@ -1,15 +1,18 @@
 // localStorage 에 남기는 내 팀 기록과 그 규칙. 화면과 떨어진 순수 코드다.
 import { BENCH_SIZE, DEMOTE_AT, DEPTH_MIN, DEPTHS, DERBY_COINS, DUPLICATE_COINS, LOAN_COST, MAX_LOANS, MIN_START_CARDS, MIN_TEAM_CARDS, POS_NAME, PROMOTE_AT, PULL_COST, REWARD, RIVAL_WINDOW, SQUAD_MIN, SQUAD_SIZE, TEAM_ODDS, TIERS, type Depth, type Pos } from "./config";
 import { FORMATIONS, makeTeam, type Formation, type Team } from "./engine";
+import { addMatch, NO_CARRY, uuid, validCarry, validMatch, type Carry, type MatchRecord, type Outcome } from "./records";
 import { baseOf, formOf, linked, statsOf, teamsOf, type BrandTeam, type CardData, type Snapshot } from "./stats";
 
-export const SAVE_KEY = "rankmon.team.v3";
+/** 저장 스키마 번호. 모양이 바뀌면 올리고 migrate 에 옮기는 방법을 더한다. */
+export const SCHEMA = 3;
+export const SAVE_KEY = "rankmon.save";
+/** 경기 기록이 생기기 전(스키마 2)의 저장본. 옮긴 뒤에도 그대로 남겨 둔다. */
+export const OLD_SAVE_KEY = "rankmon.team.v3";
 export const SNAP_KEY = "rankmon.snapshot.v3";
 
-export type Outcome = "win" | "draw" | "loss";
-export type HistoryItem = { at: number; week: string; tier: number; mine: string; rival: string; derby: string | null; us: number; them: number; rating: number; outcome: Outcome };
 export type Save = {
-  v: 2;
+  v: typeof SCHEMA;
   team: { id: string; name: string };
   /** 해금한 팀 → 해금한 시각 */
   unlocked: Record<string, number>;
@@ -22,8 +25,10 @@ export type Save = {
   coins: number;
   freeDay: string | null;
   league: { tier: number; up: number; down: number };
-  record: { win: number; draw: number; loss: number };
-  history: HistoryItem[];
+  /** 경기 기록. 최근 경기가 앞 */
+  matches: MatchRecord[];
+  /** 경기별 기록이 없는 예전 경기의 합계 */
+  carry: Carry;
   /** 이번 주 폼 변화의 비교 대상: 주가 바뀔 때 들고 있던 지난 자료 */
   form: { week: string; before: Record<string, { rank: number; label: string }> };
 };
@@ -83,8 +88,8 @@ export function offerTeams(s: Snapshot, rng: Rng, n = 3): BrandTeam[] {
 
 export function newSave(s: Snapshot, t: BrandTeam, at: number): Save {
   return autoDeck({
-    v: 2, team: { id: t.id, name: t.name }, unlocked: { [t.id]: at }, cards: t.cards, loans: [], formation: "balanced", starters: [], bench: [], coins: 0, freeDay: null,
-    league: { tier: 0, up: 0, down: 0 }, record: { win: 0, draw: 0, loss: 0 }, history: [], form: { week: s.week, before: {} },
+    v: SCHEMA, team: { id: t.id, name: t.name }, unlocked: { [t.id]: at }, cards: t.cards, loans: [], formation: "balanced", starters: [], bench: [], coins: 0, freeDay: null,
+    league: { tier: 0, up: 0, down: 0 }, matches: [], carry: NO_CARRY, form: { week: s.week, before: {} },
   });
 }
 export function autoDeck(v: Save, fixed?: Formation): Save {
@@ -138,7 +143,7 @@ export function rivalFor(s: Snapshot, v: Save, rng: Rng): Rival {
   const all = collectable(s).filter((t) => t.id !== v.team.id).sort((a, b) => might(b) - might(a));
   const [from, to] = RIVAL_WINDOW[v.league.tier];
   const band = all.slice(Math.floor(all.length * from), Math.max(Math.floor(all.length * from) + 6, Math.ceil(all.length * to)));
-  const recent = v.history.slice(0, 4).map((h) => h.rival);
+  const recent = v.matches.slice(0, 4).map((m) => m.rival.name);
   const derby = band.filter((t) => derbyOf(v.cards, t.cards));
   const pool = [derby.filter((t) => !recent.includes(t.name)), derby, band].find((x) => x.length)!;
   const t = pickOne(pool, rng);
@@ -199,7 +204,7 @@ export const loanOut = (v: Save, id: string): Save => autoDeck({ ...v, loans: v.
 
 export type Settled = { save: Save; outcome: Outcome; coins: number; move: "up" | "down" | null };
 /** 경기 결과 반영: 이기면 승격 포인트 +3, 비기면 +1, 지면 강등 포인트 +1(이기면 1 줄어든다) */
-export function settle(v: Save, r: { us: number; them: number; rating: number; rival: string; derby: string | null; week: string; at: number }): Settled {
+export function settle(v: Save, r: Pick<MatchRecord, "us" | "them" | "rating" | "rival" | "derby" | "week" | "at" | "scorers" | "formations" | "subs">): Settled {
   const outcome: Outcome = r.us > r.them ? "win" : r.us < r.them ? "loss" : "draw";
   const coins = REWARD[outcome] + r.us * REWARD.perGoal + (r.derby && outcome === "win" ? DERBY_COINS : 0);
   let { tier, up, down } = v.league;
@@ -213,9 +218,11 @@ export function settle(v: Save, r: { us: number; them: number; rating: number; r
     if (tier > 0) [tier, up, down, move] = [tier - 1, 0, 0, "down"];
     else down = DEMOTE_AT;
   }
-  const item: HistoryItem = { at: r.at, week: r.week, tier: v.league.tier, mine: v.team.name, rival: r.rival, derby: r.derby, us: r.us, them: r.them, rating: r.rating, outcome };
-  return { save: { ...v, coins: v.coins + coins, league: { tier, up, down }, record: { ...v.record, [outcome]: v.record[outcome] + 1 }, history: [item, ...v.history].slice(0, 30) }, outcome, coins, move };
+  const item: MatchRecord = { id: uuid(), mine: { ...v.team }, tier: v.league.tier, outcome, ...r };
+  return { save: { ...v, coins: v.coins + coins, league: { tier, up, down }, ...addMatch(v.matches, v.carry, item) }, outcome, coins, move };
 }
+/** 경기 기록만 지운다. 팀 · 해금 · 임대 · 코인 · 리그 등급은 그대로 둔다. */
+export const clearRecords = (v: Save): Save => ({ ...v, matches: [], carry: NO_CARRY });
 
 /** 새 자료를 내 팀에 입힌다. 주가 바뀌었으면 들고 있던 순위를 비교 대상으로 남긴다. */
 export function syncWeek(v: Save, s: Snapshot): Save {
@@ -242,16 +249,34 @@ export function weeklyForm(v: Save): { rows: FormRow[]; ace: FormRow | null; gon
   };
 }
 
-/** 저장본 읽기. 모양이 깨졌으면 null */
-export function parseSave(raw: string | null): Save | null {
-  if (!raw) return null;
+type OldHistory = { at: number; week: string; tier: number; mine: string; rival: string; derby: string | null; us: number; them: number; rating: number; outcome: Outcome };
+/** 스키마 2 → 3: 최근 30경기는 경기 기록으로, 그보다 오래된 경기는 승무패 합계로 옮긴다. 남아 있지 않은 값은 null 로 둔다. */
+function fromV2(o: Record<string, unknown>): unknown {
+  const { record, history, ...rest } = o as { record: { win: number; draw: number; loss: number }; history: OldHistory[] };
+  const matches = history.map((h): MatchRecord => ({
+    id: uuid(), at: h.at, week: h.week, mine: { id: null, name: h.mine }, rival: { id: null, name: h.rival }, us: h.us, them: h.them, outcome: h.outcome, tier: h.tier, derby: h.derby ?? null, rating: h.rating,
+    scorers: null, formations: null, subs: null,
+  }));
+  const lost = (k: Outcome) => Math.max(0, record[k] - matches.filter((m) => m.outcome === k).length);
+  const old = { win: lost("win"), draw: lost("draw"), loss: lost("loss") };
+  const unknown = old.win + old.draw + old.loss > 0;
+  return { ...rest, v: 3, matches, carry: { ...old, us: unknown ? null : 0, them: unknown ? null : 0, best: 0 } };
+}
+
+export type Loaded = { kind: "none" } | { kind: "ok"; save: Save; migrated: boolean } | { kind: "bad"; raw: string };
+/** 저장본 읽기. 예전 스키마면 옮기고, 깨졌으면 원본을 돌려줘 지우기 전에 물어볼 수 있게 한다. */
+export function parseSave(raw: string | null): Loaded {
+  if (!raw) return { kind: "none" };
   try {
-    const v = JSON.parse(raw) as Save;
+    let o = JSON.parse(raw) as Record<string, unknown>;
+    const migrated = o?.v === 2;
+    if (migrated) o = fromV2(o) as Record<string, unknown>;
+    const v = o as unknown as Save;
     const cards = (x: unknown) => Array.isArray(x) && x.every((c) => typeof c?.id === "string" && typeof c.rank === "number" && typeof c.cat === "string" && typeof c.label === "string" && Array.isArray(c.co) && typeof c.trials === "number");
-    const ok = v?.v === 2 && typeof v.team?.id === "string" && typeof v.team.name === "string" && !!v.unlocked && cards(v.cards) && cards(v.loans) && Array.isArray(v.starters) && Array.isArray(v.bench) &&
-      Array.isArray(v.history) && v.formation in FORMATIONS && Number.isFinite(v.coins) && !!TIERS[v.league?.tier] && !!v.record && !!v.form?.before;
-    return ok ? fixDeck(v) : null;
+    const ok = v?.v === SCHEMA && typeof v.team?.id === "string" && typeof v.team.name === "string" && !!v.unlocked && cards(v.cards) && cards(v.loans) && Array.isArray(v.starters) && Array.isArray(v.bench) &&
+      Array.isArray(v.matches) && v.matches.every(validMatch) && validCarry(v.carry) && v.formation in FORMATIONS && Number.isFinite(v.coins) && !!TIERS[v.league?.tier] && !!v.form?.before;
+    return ok ? { kind: "ok", save: fixDeck(v), migrated } : { kind: "bad", raw };
   } catch {
-    return null;
+    return { kind: "bad", raw };
   }
 }

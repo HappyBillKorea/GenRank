@@ -183,4 +183,16 @@ h3 { font-size: 16px; font-weight: 700; }
 .hist li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-weight: 700; } .hist small { display: block; font-weight: 500; color: var(--sub); font-size: 13px; } .hist .nums { font: 400 24px/1 var(--big); }
 .pill { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; background: var(--panel2); } .pill.win { background: #1c6b43; } .pill.loss { background: #8a3323; }
 
+.me { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .me p { display: grid; gap: 2px; } .me .club { font-size: 25px; font-weight: 400; }
+.input { flex: 1; min-width: 0; min-height: 48px; padding: 0 14px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); font-size: 16px; } .input::placeholder { color: #93a39a; }
+.empty { justify-items: center; text-align: center; padding: 28px 16px; }
+.sums { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; } .sums dt { font-size: 12.5px; color: var(--sub); } .sums dd { font: 400 23px/1.3 var(--big); }
+.wdl-s { font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.game { border-bottom: 1px solid var(--line); } .game summary { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 0; font-weight: 700; cursor: pointer; list-style: none; } .game summary::-webkit-details-marker { display: none; } .game summary svg { color: var(--sub); transition: rotate .15s; } .game[open] summary svg { rotate: 180deg; }
+.game-more { display: grid; gap: 7px; padding: 2px 0 14px 46px; font-size: 14px; } .game-more div { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; } .game-more dt { color: var(--sub); } .game-more b { font: 400 20px/1.1 var(--big); color: var(--gold); } .game > p { padding: 0 0 14px 46px; }
+.keep { padding-top: 14px; border-top: 1px solid var(--line); }
+.scopes { display: grid; gap: 8px; } .scopes button { display: grid; gap: 2px; padding: 13px 14px; border-radius: 8px; background: var(--panel2); text-align: left; } .scopes span { font-size: 13.5px; color: var(--sub); } .scopes [aria-checked="true"] { box-shadow: inset 0 0 0 2.5px #fff; }
+.danger { display: grid; gap: 7px; background: #2a1612; } .danger ul { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14.5px; } .danger h3 { color: #ffb3a3; } .danger h3 + ul.muted { color: #d7c3bd; }
+.btn-danger { background: #c23a20; color: #fff; min-height: 50px; } .btn-danger:active { background: #9b2c17; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }

@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { BookOpenCheck, House, Sparkles, Trophy } from "lucide-react";
 import { GAME_NAME } from "../config";
 import { createMatch, managerRating, type Match } from "../engine";
-import { collectable, myTeam, newSave, parseSave, rivalFor, SAVE_KEY, settle, SNAP_KEY, startable, syncWeek, type Rival, type Save, type Settled } from "../save";
+import { detailsOf, PROFILE_KEY, readProfile, type Profile } from "../records";
+import { collectable, myTeam, newSave, OLD_SAVE_KEY, parseSave, rivalFor, SAVE_KEY, settle, SNAP_KEY, startable, syncWeek, type Loaded, type Rival, type Save, type Settled } from "../save";
 import type { BrandTeam, Snapshot } from "../stats";
 import { Source } from "./bits";
 import { Dex } from "./Dex";
 import { Gacha } from "./Gacha";
+import { Broken } from "./Broken";
 import { Home } from "./Home";
 import { MatchView } from "./MatchView";
 import { PickTeam } from "./PickTeam";
@@ -52,7 +54,7 @@ export default function App({ snapshot }: { snapshot: Snapshot | null }) {
   const [snap] = useState<Snapshot | null>(() => snapshot ?? localSnapshot());
   if (!snap || collectable(snap).length < 8 || startable(snap).length < 1)
     return <NotReady />;
-  return <Play snap={snap} fromServer={!!snapshot} />;
+  return <Load snap={snap} fromServer={!!snapshot} />;
 }
 
 /** 자료가 없을 때. 서버가 처음 자료를 받는 데 10분쯤 걸리므로, 준비되면 저절로 열리게 다시 불러온다. */
@@ -73,13 +75,39 @@ function NotReady() {
 
 type Screen = { at: "pick" } | { at: "tabs" } | { at: "match"; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
 
-function Play({ snap, fromServer }: { snap: Snapshot; fromServer: boolean }) {
-  const [save, setSave] = useState<Save | null>(() => {
-    const raw = read(SAVE_KEY);
-    const v = parseSave(raw);
-    // 읽지 못한 저장본은 덮어쓰기 전에 따로 남겨 둔다.
-    if (raw && !v) write(`${SAVE_KEY}.broken`, raw);
-    return v && syncWeek(v, snap);
+const erase = (k: string) => {
+  try {
+    localStorage.removeItem(k);
+  } catch {
+    /* 저장이 막힌 브라우저 */
+  }
+};
+/** 새 저장본이 있으면 그것을, 없으면 예전 스키마의 저장본을 읽는다. */
+const loadSave = (): Loaded => parseSave(read(SAVE_KEY) ?? read(OLD_SAVE_KEY));
+
+/** 저장본을 읽어 게임을 연다. 깨졌으면 아무것도 덮어쓰지 않고 먼저 알린다. */
+function Load({ snap, fromServer }: { snap: Snapshot; fromServer: boolean }) {
+  const [loaded, setLoaded] = useState<Loaded>(loadSave);
+  const [round, setRound] = useState(0);
+  const wipe = () => {
+    for (const k of [SAVE_KEY, OLD_SAVE_KEY]) erase(k);
+    setLoaded({ kind: "none" });
+    setRound((n) => n + 1);
+  };
+  if (loaded.kind === "bad") return <Broken raw={loaded.raw} onReset={wipe} />;
+  const all = () => {
+    erase(PROFILE_KEY);
+    wipe();
+  };
+  return <Play key={round} snap={snap} fromServer={fromServer} loaded={loaded} onWipe={all} />;
+}
+
+function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer: boolean; loaded: Loaded; onWipe: () => void }) {
+  const [save, setSave] = useState<Save | null>(() => (loaded.kind === "ok" ? syncWeek(loaded.save, snap) : null));
+  const [profile, setProfile] = useState<Profile>(() => {
+    // 예전 저장본에서 옮겨 왔으면 처음 팀을 맡은 날이 시작일이다.
+    const first = loaded.kind === "ok" ? Math.min(...Object.values(loaded.save.unlocked)) : Date.now();
+    return readProfile(read(PROFILE_KEY), first);
   });
   const [screen, setScreen] = useState<Screen>(() => ({ at: save ? "tabs" : "pick" }));
   const [tab, setTab] = useState<Tab>("home");
@@ -91,9 +119,16 @@ function Play({ snap, fromServer }: { snap: Snapshot; fromServer: boolean }) {
   };
   useEffect(() => {
     if (fromServer) write(SNAP_KEY, JSON.stringify(snap));
+    write(PROFILE_KEY, JSON.stringify(profile));
     if (save) write(SAVE_KEY, JSON.stringify(save));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 열었을 때 한 번: 새 주 자료를 저장본에 반영
   }, []);
+
+  const rename = (nickname: string) => {
+    const next = { ...profile, nickname };
+    setProfile(next);
+    setSaved(write(PROFILE_KEY, JSON.stringify(next)));
+  };
 
   const go = (s: Screen) => {
     setScreen(s);
@@ -114,7 +149,7 @@ function Play({ snap, fromServer }: { snap: Snapshot; fromServer: boolean }) {
     const { rival } = screen;
     const finish = (match: Match) => {
       const rating = managerRating(match);
-      const settled = settle(save, { us: match.score.home, them: match.score.away, rating, rival: match.away.name, derby: rival.derby, week: snap.week, at: Date.now() });
+      const settled = settle(save, { us: match.score.home, them: match.score.away, rating, rival: { id: rival.id, name: match.away.name }, derby: rival.derby, week: snap.week, at: Date.now(), ...detailsOf(match, screen.match.home.formation) });
       commit(settled.save);
       go({ at: "result", match, rival, settled, rating });
     };
@@ -134,7 +169,7 @@ function Play({ snap, fromServer }: { snap: Snapshot; fromServer: boolean }) {
         {tab === "home" && <Home save={save} snap={snap} commit={commit} onPlay={() => kickoff(save)} />}
         {tab === "gacha" && <Gacha save={save} snap={snap} commit={commit} />}
         {tab === "dex" && <Dex save={save} snap={snap} commit={commit} />}
-        {tab === "records" && <Records save={save} />}
+        {tab === "records" && <Records save={save} profile={profile} onRename={rename} commit={commit} onPlay={() => kickoff(save)} onWipe={onWipe} />}
       </main>
       <Source snap={snap} />
       <nav className="tabs" aria-label="화면">

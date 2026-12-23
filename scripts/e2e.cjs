@@ -21,7 +21,7 @@ const check = (ok, m) => (ok ? log(m) : fail(m));
   page.on("request", (r) => !r.url().startsWith(BASE) && !/^(data|blob):/.test(r.url()) && calls.push(r.url()));
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}.png`) });
   const wide = async (where) => { const w = await page.evaluate(() => document.documentElement.scrollWidth); if (w > 390) fail(`${where}: 가로로 넘침 ${w}px`); };
-  const store = () => page.evaluate(() => JSON.parse(localStorage.getItem("rankmon.team.v3")));
+  const store = () => page.evaluate(() => JSON.parse(localStorage.getItem("rankmon.save")));
   const source = async (where) => { const t = await page.innerText("body"); if (!t.includes("출처: GenRank.com") || !t.includes("주 측정") || !t.includes("브랜드와 무관한 비공식 게임")) fail(`${where}: 출처·주차·비공식 문구 없음`); };
 
   await page.goto(BASE);
@@ -81,7 +81,7 @@ const check = (ok, m) => (ok ? log(m) : fail(m));
   await page.click("[data-pull]");
   await page.waitForTimeout(1900); await shot("09-gacha"); await source("뽑기"); await wide("뽑기");
   // 임대: 코인을 채워 두고 영입
-  await page.evaluate(() => { const v = JSON.parse(localStorage.getItem("rankmon.team.v3")); v.coins = 500; localStorage.setItem("rankmon.team.v3", JSON.stringify(v)); });
+  await page.evaluate(() => { const v = JSON.parse(localStorage.getItem("rankmon.save")); v.coins = 500; localStorage.setItem("rankmon.save", JSON.stringify(v)); });
   await page.reload(); await page.waitForSelector("[data-loan]");
   await page.click("[data-loan]"); await page.waitForTimeout(500); await shot("10-loan");
   await page.locator("[data-market] .deal > .btn").first().click(); await page.locator("[data-market] .deal > .btn").first().click();
@@ -96,9 +96,9 @@ const check = (ok, m) => (ok ? log(m) : fail(m));
   const a = JSON.stringify(await store());
   await page.reload(); await page.waitForSelector("[data-play]");
   const b = await store();
-  check(JSON.stringify(b) === a, `새로고침 뒤 그대로: ${b.team.name} · 해금 ${Object.keys(b.unlocked).length}팀 · 전적 ${JSON.stringify(b.record)} · 리그 ${JSON.stringify(b.league)} · 코인 ${b.coins}`);
+  check(JSON.stringify(b) === a, `새로고침 뒤 그대로: ${b.team.name} · 해금 ${Object.keys(b.unlocked).length}팀 · 경기 기록 ${b.matches.length}판 · 리그 ${JSON.stringify(b.league)} · 코인 ${b.coins}`);
   // 새 주차: 저장본을 지난주 것으로 되돌려 열면 비교가 나온다
-  await page.evaluate(() => { const v = JSON.parse(localStorage.getItem("rankmon.team.v3")); v.form = { week: "2026-12-13", before: {} }; const c = [...v.cards].sort((x, y) => y.rank - x.rank)[0]; c.rank = 1; localStorage.setItem("rankmon.team.v3", JSON.stringify(v)); });
+  await page.evaluate(() => { const v = JSON.parse(localStorage.getItem("rankmon.save")); v.form = { week: "2026-12-13", before: {} }; const c = [...v.cards].sort((x, y) => y.rank - x.rank)[0]; c.rank = 1; localStorage.setItem("rankmon.save", JSON.stringify(v)); });
   await page.reload(); await page.waitForSelector("[data-play]");
   log("새 주차 첫 화면:", (await page.innerText(".ace")).replace(/\s+/g, " ")); await shot("14-new-week");
   check(calls.length === 0, `브라우저가 다른 서버를 부르지 않음 ${calls.slice(0, 2)}`);

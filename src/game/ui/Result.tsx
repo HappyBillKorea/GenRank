@@ -15,7 +15,7 @@ export function Result({ match, rival, settled, rating, snap, onAgain, onHome }:
   const ref = useRef<HTMLCanvasElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const { outcome, coins, move, save } = settled;
-  const tier = save.history[0].tier;
+  const tier = save.matches[0].tier;
   const us = match.goals.filter((g) => g.side === "home");
 
   useEffect(() => {
