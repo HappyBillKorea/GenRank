@@ -73,12 +73,12 @@ export function canSpend(b: BudgetStatus, bucket: Bucket, n = 1): boolean {
   return used + n <= Math.floor((b.dayLimit * share) / 100);
 }
 
-/** 배치용: 분당 한도에 n건의 자리가 날 때까지 기다린다. 끝내 자리가 나지 않으면 false. */
+/** 배치용: 분당 한도에 n건의 자리가 날 때까지 기다린다. 끝내 자리가 나지 않으면 false. 분의 경계에서 걸리지 않게 여유를 둔다. */
 export async function waitForMinuteWindow(n: number, maxWaitMs = 90_000): Promise<boolean> {
   const until = Date.now() + maxWaitMs;
   for (;;) {
     const b = await getBudget();
-    if (b.usedLastMinute + n <= b.perMinute) return true;
+    if (b.usedLastMinute + n <= Math.max(1, Math.floor(b.perMinute * 0.85))) return true;
     if (Date.now() >= until) return false;
     await new Promise((r) => setTimeout(r, 4_000));
   }

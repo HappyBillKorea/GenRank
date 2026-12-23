@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { attack, type Match, type Side } from "../engine";
 import { advance, createScene, type Actor, type Scene } from "../motion";
-import { nick } from "./bits";
+import { artKey } from "./icons";
 
 type Props = { m: Match; t: number; over: boolean };
 type Pose = "a" | "b" | "c";
@@ -49,7 +49,7 @@ export function Field({ m, t, over }: Props) {
       for (const p of POSES) {
         const i = new Image();
         i.onload = () => sprites.set(`${k}:${p}`, outlined(i, TEAM[a.side]));
-        i.src = `/art/${a.cat}-${p}.webp`;
+        i.src = `/art/${artKey(a.cat, a.role === "GK")}-${p}.webp`;
       }
     };
     let raf = 0, last = performance.now(), peeked: Match | null = null, expect: Side | null = null;
@@ -164,7 +164,7 @@ function paint(g: CanvasRenderingContext2D, w: number, h: number, s: Scene, spri
   // 이름과 체력은 선수 그림에 가리지 않게 마지막에 쓴다.
   for (const a of order) {
     const p = at(a.x, a.y);
-    const label = nick(a.name);
+    const label = a.name;
     g.font = "800 11.5px 'Pretendard Variable', Pretendard, sans-serif";
     g.textAlign = "center";
     const max = 78, text = g.measureText(label).width > max ? cut(g, label, max) : label;

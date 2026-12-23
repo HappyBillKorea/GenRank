@@ -1,20 +1,69 @@
 // 게임 이름은 여기 한 곳만 바꾸면 화면·메타 태그·공유 카드·앱 이름이 모두 바뀐다.
 export const GAME_NAME = "랭크몬 감독";
-export const TAGLINE = "브랜드를 뽑아 감독이 되는 게임";
-export const DESCRIPTION = "브랜드가 선수가 되는 감독 게임. 카드를 뽑아 팀을 짜고, 자동으로 진행되는 경기에 교체와 포메이션 변경으로 개입하세요. 선수 능력치는 GenRank.com 측정 자료로 매주 바뀝니다.";
+export const TAGLINE = "브랜드 팀의 감독이 되는 게임";
+/** 첫 화면에서 게임을 소개하는 한 줄 */
+export const PITCH_LINE = "AI 순위가 만든 선수단으로, 브랜드 팀을 이끌어 보세요";
+export const DESCRIPTION = "브랜드 팀의 감독이 되는 게임. GenRank.com의 AI 추천 순위에 오른 카테고리가 그대로 선수가 됩니다. 팀을 고르고, 자동으로 진행되는 경기에 교체와 포메이션 변경으로 개입하세요.";
 export const SOURCE = "출처: GenRank.com";
 export const DISCLAIMER = "브랜드와 무관한 비공식 게임";
+
+// ── 조정하는 값 ──
+/** 처음 고를 수 있는 팀의 실제 카테고리 카드 수 */
+export const MIN_START_CARDS = 8;
+/** 뽑기 · 도감 · 상대로 나오는 팀의 실제 카드 수 */
+export const MIN_TEAM_CARDS = 3;
+/** 임대 영입 한도 */
+export const MAX_LOANS = 2;
+/** 경기 시간(초). 90분을 이 시간으로 압축한다. */
+export const MATCH_SECONDS = 60;
+export const COOLDOWN_SECONDS = 10;
+export const MAX_SUBS = 3;
+export const BENCH_SIZE = 5;
+export const SQUAD_SIZE = 10;
 
 export type Pos = "FW" | "MF" | "DF" | "GK";
 export const POS_NAME: Record<Pos, string> = { FW: "공격수", MF: "미드필더", DF: "수비수", GK: "골키퍼" };
 export const POS_SHORT: Record<Pos, string> = { FW: "공", MF: "미", DF: "수", GK: "골" };
+/** 어느 포메이션이든 짤 수 있게 포지션마다 갖추는 최소 인원. 모자라면 유소년으로 채운다. */
+export const SQUAD_MIN: Record<Pos, number> = { FW: 2, MF: 2, DF: 2, GK: 1 };
+/** 유소년 기본 능력치의 가운데 값(번호에 따라 -2~+2) */
+export const YOUTH_BASE = 50;
+/** 유소년이 경기에서 쓰는 체력. 측정값이 아니라 카드에는 보여 주지 않는다. */
+export const YOUTH_STAMINA = 60;
+
+// ── 변수 능력치 ──
+/** 패스가 최고가 되는 인용 출처(사이트) 수 */
+export const SOURCES_FULL = 20;
+/** 성장성을 견주는 주 간격 */
+export const GROWTH_WEEKS = 4;
+export type Trait = "all" | "special" | "chem";
+export const TRAIT_NAME: Record<Trait, string> = { all: "올라운더", special: "스페셜리스트", chem: "케미 좋음" };
+/** 경기 계산에서 변수 능력치와 특성이 미치는 크기. README 표와 같은 값이다. */
+export const EFFECT = {
+  /** 공격력 - 수비력 1점마다 득점 확률 */
+  power: 0.007,
+  /** 찬스 메이킹이 75보다 1 높을 때마다 득점 확률 */
+  chance: 0.0025,
+  /** 패스 평균이 75보다 1 높을 때마다 공격권 확률 */
+  passShare: 0.006,
+  /** 두 팀 패스 평균이 75보다 1 높을 때마다 공격 간격이 줄어드는 초 */
+  passTempo: 0.03,
+  /** 성장성이 70보다 10 높을 때마다 공격력·수비력 */
+  growth: 1,
+  /** 스페셜리스트가 슛할 때 득점 확률 */
+  special: 0.04,
+  /** 케미 좋은 선수의 공격력·수비력 */
+  chem: 3,
+  /** 올라운더의 체력 소모 배율 */
+  allDrain: 0.75,
+};
 
 /**
  * 카테고리 → 포지션. 키 앞부분이 가장 길게 맞는 줄을 쓴다. 맞는 줄이 없으면 미드필더.
  * 키는 GenRank GET /categories 의 key 그대로다(2026-12-23 확인).
  */
 export const POSITION_MAP: [prefix: string, pos: Pos][] = [
-  // 외식 · 쇼핑 · 패션 = 공격수
+  // 외식 · 식품 · 쇼핑 · 패션 · 뷰티 · 주방 = 공격수
   ["services-restaurant", "FW"],
   ["services-food", "FW"],
   ["services-retail", "FW"],
@@ -25,18 +74,27 @@ export const POSITION_MAP: [prefix: string, pos: Pos][] = [
   ["products-fashion", "FW"],
   ["products-beauty", "FW"],
   ["software-ecommerce", "FW"],
-  // 영화 · 게임 · 여행 · 문화 = 미드필더
+  ["products-home-cookware", "FW"],
+  ["products-home-tableware", "FW"],
+  ["products-home-coffee-machines", "FW"],
+  ["products-home-appliances-small", "FW"],
+  // 콘텐츠 · 여행 · 문화 · 소셜 = 미드필더
   ["content", "MF"],
   ["events", "MF"],
   ["places", "MF"],
   ["services-travel", "MF"],
   ["software-entertainment", "MF"],
-  // 은행 · 보험 · 통신 · 자동차 = 수비수
+  ["software-social", "MF"],
+  // 금융 · 통신 · 자동차 · 렌탈과 큰 가전 = 수비수
   ["services-financial", "DF"],
+  ["software-finance", "DF"],
   ["services-telecom", "DF"],
   ["services-auto", "DF"],
   ["products-vehicles", "DF"],
-  // 공공 · 인프라 = 골키퍼
+  ["services-rental", "DF"],
+  ["products-home-appliances-major", "DF"],
+  ["products-home-vacuums", "DF"],
+  // 공공 · 물류 · 보안 · 전산 · 집 안 설비 등 인프라 성격 = 골키퍼
   ["orgs-government", "GK"],
   ["orgs-nonprofit", "GK"],
   ["services-logistics", "GK"],
@@ -44,6 +102,14 @@ export const POSITION_MAP: [prefix: string, pos: Pos][] = [
   ["services-home-security", "GK"],
   ["services-hosting", "GK"],
   ["software-security", "GK"],
+  ["software-productivity-storage", "GK"],
+  ["software-lifestyle-search", "GK"],
+  ["software-lifestyle-navigation", "GK"],
+  ["products-electronics-smarthome", "GK"],
+  ["products-electronics-networking", "GK"],
+  ["products-home-air", "GK"],
+  ["products-home-storage", "GK"],
+  ["products-home-lighting", "GK"],
 ];
 export function positionOf(key: string): Pos {
   let best: [string, Pos] | null = null;
@@ -51,42 +117,82 @@ export function positionOf(key: string): Pos {
   return best?.[1] ?? "MF";
 }
 
-/** 선수단으로 쓰는 카테고리. 이름은 GenRank 응답의 name_ko 를 쓴다. 실존 인물(people) 카테고리는 쓰지 않는다. */
-export const SQUAD_CATEGORIES = [
-  "services-restaurant-brands", "places-cafes", "products-food-instant", "products-food-snacks", "software-ecommerce-shopping", "products-fashion-shoes", "products-fashion-activewear", "products-fashion-bags",
-  "content-gaming-mobile", "content-gaming-pc", "content-film-korean", "content-webtoons", "software-entertainment-videostreaming", "services-travel-airlines", "services-travel-booking", "places-entertainment",
-  "services-financial-banks", "services-financial-insurance", "services-financial-investing", "services-financial-payments", "services-telecom-mobile", "products-vehicles-cars", "products-vehicles-ev",
-  "orgs-government", "services-logistics-courier", "services-auto-ev-charging", "services-home-security", "services-hosting",
+/** 선수단을 만드는 카테고리와 그 상징 그림(public/art). 이름은 GenRank 응답의 name_ko 를 쓴다. */
+export const CATEGORIES: { key: string; art: string }[] = [
+  { key: "places-cafes", art: "places-cafes" },
+  { key: "products-beauty-makeup", art: "software-ecommerce-shopping" },
+  { key: "products-fashion-accessories", art: "products-fashion-bags" },
+  { key: "products-fashion-activewear", art: "products-fashion-activewear" },
+  { key: "products-fashion-bags", art: "products-fashion-bags" },
+  { key: "products-fashion-casual", art: "products-fashion-shoes" },
+  { key: "products-fashion-denim", art: "products-fashion-activewear" },
+  { key: "products-fashion-eyewear", art: "content-gaming-mobile" },
+  { key: "products-fashion-luggage", art: "products-fashion-bags" },
+  { key: "products-fashion-outerwear", art: "products-fashion-shoes" },
+  { key: "products-fashion-suits", art: "software-ecommerce-shopping" },
+  { key: "products-fashion-underwear", art: "products-fashion-activewear" },
+  { key: "products-home-cookware", art: "services-restaurant-brands" },
+  { key: "products-home-tableware", art: "products-food-snacks" },
+  { key: "services-restaurant-brands", art: "services-restaurant-brands" },
+  { key: "software-ecommerce-shopping", art: "software-ecommerce-shopping" },
+  { key: "orgs-brands", art: "services-financial-insurance" },
+  { key: "products-baby-nursery", art: "places-entertainment" },
+  { key: "products-baby-toys", art: "places-entertainment" },
+  { key: "products-home-decor", art: "services-travel-booking" },
+  { key: "products-sports-team", art: "products-fashion-shoes" },
+  { key: "services-travel-booking", art: "services-travel-booking" },
+  { key: "software-ai-assistants", art: "content-gaming-pc" },
+  { key: "software-ai-image", art: "content-film-korean" },
+  { key: "software-ai-meetings", art: "services-telecom-mobile" },
+  { key: "software-ai-writing", art: "content-webtoons" },
+  { key: "software-education-languages", art: "services-travel-airlines" },
+  { key: "software-education-study", art: "content-webtoons" },
+  { key: "software-entertainment-live", art: "content-film-korean" },
+  { key: "software-entertainment-musicstreaming", art: "content-gaming-mobile" },
+  { key: "software-entertainment-videostreaming", art: "software-entertainment-videostreaming" },
+  { key: "software-lifestyle-translation", art: "services-travel-airlines" },
+  { key: "products-home-appliances-major", art: "products-vehicles-ev" },
+  { key: "services-financial-advisors", art: "services-financial-investing" },
+  { key: "services-financial-banks", art: "services-financial-banks" },
+  { key: "services-financial-insurance", art: "services-financial-insurance" },
+  { key: "services-financial-loans", art: "services-financial-investing" },
+  { key: "services-financial-payments", art: "services-financial-payments" },
+  { key: "services-rental", art: "products-vehicles-cars" },
+  { key: "services-telecom-mobile", art: "services-telecom-mobile" },
+  { key: "software-finance-budgeting", art: "services-financial-payments" },
+  { key: "software-finance-tax", art: "services-financial-banks" },
+  { key: "orgs-government", art: "orgs-government" },
+  { key: "products-electronics-smarthome", art: "services-home-security" },
+  { key: "products-home-air", art: "services-auto-ev-charging" },
+  { key: "products-home-storage", art: "services-logistics-courier" },
+  { key: "services-hosting", art: "services-hosting" },
+  { key: "services-logistics-courier", art: "services-logistics-courier" },
+  { key: "software-lifestyle-search", art: "services-hosting" },
+  { key: "software-security-spam", art: "services-home-security" },
 ];
-/** 카테고리마다 뽑기에 나오는 상위 브랜드 수 */
-export const POOL_PER_CATEGORY = 10;
-/** 순위권에서 밀려난 내 선수를 따라가려고 함께 받아 두는 순위 */
+/** 카테고리마다 받아 두는 순위(AI 언급 수를 한 번에 받을 수 있는 최대) */
 export const TRACK_PER_CATEGORY = 50;
 
-export type Rarity = "legend" | "epic" | "rare" | "common";
-export const RARITIES: Rarity[] = ["legend", "epic", "rare", "common"];
-export const RARITY_NAME: Record<Rarity, string> = { legend: "전설", epic: "영웅", rare: "희귀", common: "일반" };
-/** 뽑기 확률(%) */
-export const ODDS: Record<Rarity, number> = { legend: 3, epic: 12, rare: 30, common: 55 };
+export type Rarity = "legend" | "epic" | "rare" | "common" | "youth";
+export const RARITY_NAME: Record<Rarity, string> = { legend: "전설", epic: "영웅", rare: "희귀", common: "일반", youth: "유소년" };
+
+/** 선수층 등급: 실제 카테고리 카드 수로 정한다 */
+export type Depth = "elite" | "thick" | "mid" | "thin";
+export const DEPTHS: Depth[] = ["elite", "thick", "mid", "thin"];
+export const DEPTH_NAME: Record<Depth, string> = { elite: "초호화", thick: "두꺼움", mid: "보통", thin: "얇음" };
+export const DEPTH_MIN: Record<Depth, number> = { elite: 8, thick: 6, mid: 4, thin: MIN_TEAM_CARDS };
+/** 팀 뽑기 확률(%). 선수층이 두꺼울수록 드물다. */
+export const TEAM_ODDS: Record<Depth, number> = { elite: 3, thick: 12, mid: 30, thin: 55 };
 
 export const PULL_COST = 100;
 export const DUPLICATE_COINS = 20;
+export const LOAN_COST: Record<Rarity, number> = { legend: 150, epic: 100, rare: 60, common: 30, youth: 0 };
 export const REWARD = { win: 100, draw: 40, loss: 20, perGoal: 10 };
+export const DERBY_COINS = 30;
 
 export const TIERS = ["동네리그", "시티리그", "내셔널리그", "챔피언스리그"];
 /** 승격 포인트가 다 차면 승격, 강등 포인트가 다 차면 강등 */
 export const PROMOTE_AT = 9;
 export const DEMOTE_AT = 4;
-/** 리그 등급별 상대 선수의 희귀도 비중(%). 위로 갈수록 상위 순위 브랜드가 많다. */
-export const RIVAL_MIX: Record<Rarity, number>[] = [
-  { legend: 2, epic: 8, rare: 30, common: 60 },
-  { legend: 8, epic: 24, rare: 38, common: 30 },
-  { legend: 22, epic: 38, rare: 28, common: 12 },
-  { legend: 48, epic: 36, rare: 12, common: 4 },
-];
-export const RIVAL_NAMES = [
-  ["골목 유나이티드", "공터 FC", "약수터 원더러스", "놀이터 시티"],
-  ["중앙로 시티", "강변 유나이티드", "역전 FC", "신시가지 로버스"],
-  ["대륙횡단 FC", "국도 원정대", "팔도 올스타", "한마루 유나이티드"],
-  ["골든컵 FC", "블랙타이 유나이티드", "왕좌 시티", "피날레 FC"],
-];
+/** 리그 등급별 상대 구간. 모든 팀을 센 순서로 세웠을 때 어디부터 어디까지에서 고르는지(0 = 가장 센 팀) */
+export const RIVAL_WINDOW: [from: number, to: number][] = [[0.45, 1], [0.22, 0.6], [0.08, 0.32], [0, 0.12]];

@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Share2 } from "lucide-react";
 import { DISCLAIMER, GAME_NAME, SOURCE, TAGLINE, TIERS } from "../config";
 import { minuteOf, type Match } from "../engine";
-import type { Settled } from "../save";
+import type { Rival, Settled } from "../save";
 import type { Snapshot } from "../stats";
-import { artOf, nick, Source, weekText } from "./bits";
+import { artOf, Source, weekText } from "./bits";
 
 const TITLE = { win: "승리", draw: "무승부", loss: "패배" };
 
-type Props = { match: Match; settled: Settled; rating: number; snap: Snapshot; onAgain: () => void; onHome: (tab: "home" | "gacha") => void };
-export function Result({ match, settled, rating, snap, onAgain, onHome }: Props) {
+type Props = { match: Match; rival: Rival; settled: Settled; rating: number; snap: Snapshot; onAgain: () => void; onHome: (tab: "home" | "gacha") => void };
+export function Result({ match, rival, settled, rating, snap, onAgain, onHome }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const { outcome, coins, move, save } = settled;
@@ -22,7 +22,7 @@ export function Result({ match, settled, rating, snap, onAgain, onHome }: Props)
     const c = ref.current;
     if (!c) return;
     const text = `${GAME_NAME}${TAGLINE}${match.home.name}${match.away.name}${us.map((g) => g.name).join("")}0123456789:.`;
-    const paint = async () => draw(c, await loadImage(artOf(heroOf(match))), { match, rating, title: TITLE[outcome], tier: TIERS[tier], week: weekText(snap.week) });
+    const paint = async () => draw(c, await loadImage(artOf(heroOf(match))), { match, rating, title: TITLE[outcome], tier: rival.derby ? `${TIERS[tier]} · ${rival.derby} 더비` : TIERS[tier], week: weekText(snap.week) });
     // 캔버스는 글꼴이 다 온 뒤에 그려야 한다.
     Promise.all([document.fonts.load("80px 'Black Han Sans'", text), document.fonts.load("600 36px 'Pretendard Variable'", text + DISCLAIMER + SOURCE)]).then(paint, paint);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 결과 한 번에 한 장
@@ -41,7 +41,7 @@ export function Result({ match, settled, rating, snap, onAgain, onHome }: Props)
   };
   const share = async () => {
     const f = await file();
-    const data: ShareData = { title: GAME_NAME, text: `${GAME_NAME} ${match.score.home}:${match.score.away} ${TITLE[outcome]}. ${TAGLINE}`, url: window.location.origin };
+    const data: ShareData = { title: GAME_NAME, text: `${match.home.name} ${match.score.home}:${match.score.away} ${match.away.name}. ${GAME_NAME}, ${TAGLINE}`, url: window.location.origin };
     const withFile = f ? { ...data, files: [f] } : data;
     try {
       if (f && navigator.canShare?.(withFile)) await navigator.share(withFile);
@@ -122,7 +122,7 @@ function draw(c: HTMLCanvasElement, hero: HTMLImageElement | null, r: { match: M
   for (const [side, x] of [["home", 250], ["away", 830]] as const) {
     put(r.match[side].name, x, 878, `42px ${big}`, "#fff", 420);
     const gs = r.match.goals.filter((e) => e.side === side);
-    gs.slice(0, 4).forEach((e, i) => put(`${nick(e.name)} ${minuteOf(e.t)}분`, x, 930 + i * 42, `600 29px ${body}`, "#c3cfc8", 430));
+    gs.slice(0, 4).forEach((e, i) => put(`${e.name} ${minuteOf(e.t)}분`, x, 930 + i * 42, `600 29px ${body}`, "#c3cfc8", 430));
     if (gs.length > 4) put(`외 ${gs.length - 4}골`, x, 930 + 4 * 42, `600 28px ${body}`, "#c3cfc8");
   }
   put("감독 평점", W / 2, 912, `600 28px ${body}`, "#c3cfc8");

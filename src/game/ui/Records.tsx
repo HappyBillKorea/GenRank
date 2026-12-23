@@ -20,7 +20,7 @@ export function Records({ save }: { save: Save }) {
       {save.history.length === 0 ? <p className="muted">아직 치른 경기가 없어요. 홈에서 경기를 시작해 보세요.</p> : (
         <ul className="hist">
           {save.history.map((h) => (
-            <li key={h.at}><span className={`pill ${h.outcome}`}>{NAME[h.outcome]}</span><span className="grow">{h.rival}<small>{TIERS[h.tier]} · 감독 평점 {h.rating.toFixed(1)}</small></span><b className="nums">{h.us} : {h.them}</b></li>
+            <li key={h.at}><span className={`pill ${h.outcome}`}>{NAME[h.outcome]}</span><span className="grow">{h.rival}<small>{h.mine} · {TIERS[h.tier]}{h.derby ? ` · ${h.derby} 더비` : ""} · 감독 평점 {h.rating.toFixed(1)}</small></span><b className="nums">{h.us} : {h.them}</b></li>
           ))}
         </ul>
       )}

@@ -2,12 +2,13 @@
 
 import { useEffect, useReducer, useState } from "react";
 import { ArrowRightLeft } from "lucide-react";
-import { TIERS } from "../config";
-import { attack, changeFormation, COOLDOWN_SECONDS, FORMATIONS, MATCH_SECONDS, minuteOf, oddsOf, substitute, type Formation, type Intervention, type Match, type MatchEvent, type Player, type Side } from "../engine";
+import { COOLDOWN_SECONDS, MATCH_SECONDS, TIERS } from "../config";
+import type { Rival } from "../save";
+import { attack, changeFormation, FORMATIONS, minuteOf, oddsOf, substitute, type Formation, type Intervention, type Match, type MatchEvent, type Player, type Side } from "../engine";
 import { ga, eul } from "../ko";
 import { statsOf, type Snapshot } from "../stats";
 import { REVEAL } from "../motion";
-import { Face, nick, weekText } from "./bits";
+import { Face, weekText } from "./bits";
 import { Field } from "./Field";
 import { Sheet } from "./Sheet";
 
@@ -20,35 +21,34 @@ const word = (a: number, b: number) => (Math.abs(b - a) < 0.0005 ? "유지" : b 
 /** 개입으로 좋아진 쪽을 먼저 알린다. 좋아진 것이 없으면 득점 확률의 변화를 그대로 알린다. */
 const headline = ({ before: b, after: a }: Intervention) => (a.score <= b.score && a.concede < b.concede - 0.0005 ? "실점 확률 하락" : `득점 확률 ${word(b.score, a.score)}`);
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+const signed = (v: number) => `${v < 0 ? "-" : "+"}${(Math.abs(v) * 100).toFixed(1)}`;
 
 function reduce(s: State, a: Action): State {
   if (a.type === "tick") {
     const t = Math.min(MATCH_SECONDS, s.t + a.dt);
     let m = s.m;
-    while (m.schedule.length && m.schedule[0] <= t) {
-      const [at, ...schedule] = m.schedule;
-      m = { ...attack(m, at), schedule };
-    }
+    while (m.schedule.length && m.schedule[0] <= t) m = attack(m, m.schedule[0]);
     return { m, t, note: s.note && t - s.note.at > 4.5 ? null : s.note };
   }
   if (s.t >= MATCH_SECONDS) return s;
   const r = a.type === "formation" ? changeFormation(s.m, a.f, s.t) : substitute(s.m, a.out, a.inn, s.t);
   if (!r) return s;
-  const what = a.type === "formation" ? `${FORMATIONS[a.f].name} 전환` : `${nick(r.match.events.at(-1)!.who)} 투입`;
+  const what = a.type === "formation" ? `${FORMATIONS[a.f].name} 전환` : `${r.match.events.at(-1)!.who} 투입`;
   return { ...s, m: r.match, note: { title: `${what} — ${headline(r)}`, before: r.before, after: r.after, at: s.t } };
 }
 
 function say(e: MatchEvent, m: Match): string {
-  const who = nick(e.who);
-  if (e.kind === "sub") return `${m[e.side].name} 교체. ${ga(who)} ${nick(e.other!)} 대신 들어옵니다.`;
+  // 어느 팀의 어느 부문인지 함께 부른다.
+  const who = `${m[e.side].name} ${e.who}`;
+  if (e.kind === "sub") return `${m[e.side].name} 교체. ${ga(who)} ${e.other} 대신 들어옵니다.`;
   if (e.kind === "formation") return `${ga(m[e.side].name)} ${e.who}으로 바꿉니다.`;
   const k = Math.floor(e.t * 7) % 3;
   if (e.kind === "goal") return [`골! ${ga(who)} 골망을 흔듭니다!`, `${who}, 왼발 슛… 들어갑니다!`, `빈틈을 놓치지 않은 ${who}, 골입니다!`][k];
-  if (e.kind === "save") return [`${who}의 슛, ${ga(nick(e.other!))} 막아 냅니다!`, `${nick(e.other!)} 선방! ${ga(who)} 아쉬워합니다.`, `${ga(who)} 때렸지만 골키퍼 정면입니다.`][k];
+  if (e.kind === "save") return [`${who}의 슛, 골키퍼 ${ga(e.other!)} 막아 냅니다!`, `골키퍼 ${e.other} 선방! ${ga(who)} 아쉬워합니다.`, `${ga(who)} 때렸지만 골키퍼 정면입니다.`][k];
   return [`${who}의 슛이 골대를 살짝 벗어납니다.`, `${ga(who)} 돌파했지만 마무리가 높았습니다.`, `${who}, 골대를 맞힙니다!`][k];
 }
 
-export function MatchView({ initial, tier, snap, onEnd }: { initial: Match; tier: number; snap: Snapshot; onEnd: (m: Match) => void }) {
+export function MatchView({ initial, rival, tier, snap, onEnd }: { initial: Match; rival: Rival; tier: number; snap: Snapshot; onEnd: (m: Match) => void }) {
   const [{ m, t, note }, act] = useReducer(reduce, { m: initial, t: 0, note: null });
   const [subbing, setSubbing] = useState(false);
   const over = t >= MATCH_SECONDS;
@@ -79,7 +79,7 @@ export function MatchView({ initial, tier, snap, onEnd }: { initial: Match; tier
         <span className="tname">{m.home.name}<small>{FORMATIONS[m.home.formation].name}</small></span>
         <span className="nums"><b data-us>{scored("home")}</b><i>:</i><b data-them>{scored("away")}</b></span>
         <span className="tname">{m.away.name}<small>{FORMATIONS[m.away.formation].name}</small></span>
-        <span className="clock">{over ? "경기 종료" : `${minuteOf(t)}분`} · {TIERS[tier]}</span>
+        <span className="clock">{over ? "경기 종료" : `${minuteOf(t)}분`} · {TIERS[tier]}{rival.derby && <em className="derby" data-derby>{rival.derby} 더비</em>}</span>
       </header>
 
       <div className="pitch-match">
@@ -88,14 +88,14 @@ export function MatchView({ initial, tier, snap, onEnd }: { initial: Match; tier
       </div>
 
       <div className="say" aria-live="polite">
-        {ev ? <p key={ev.t + ev.kind}><b>{minuteOf(ev.t)}분</b> {say(ev, m)}{ev.p != null && <small>{ev.side === "home" ? "우리 공격" : "상대 공격"} · 득점 확률 {pct(ev.p)}</small>}</p> : <p><b>0분</b> 경기 시작합니다. 감독님, 벤치를 준비하세요.</p>}
+        {ev ? <p key={ev.t + ev.kind}><b>{minuteOf(ev.t)}분</b> {say(ev, m)}{ev.p != null && <small data-parts>득점 확률 {pct(ev.p)} = 공격·수비 {pct(ev.parts!.base)}, 찬스 {signed(ev.parts!.chance)}{ev.parts!.special > 0 && `, 특성 ${signed(ev.parts!.special)}`}</small>}</p> : <p><b>0분</b> {rival.derby ? `${rival.derby} 더비! ` : ""}{m.away.name} 상대로 경기 시작합니다.</p>}
       </div>
 
       <div className="controls">
         {note ? (
-          <div className="note" role="status" data-note key={note.at}><b>{note.title}</b><span>득점 {pct(note.before.score)} → {pct(note.after.score)} · 실점 {pct(note.before.concede)} → {pct(note.after.concede)}</span></div>
+          <div className="note" role="status" data-note key={note.at}><b>{note.title}</b><span>득점 {pct(note.before.score)} → {pct(note.after.score)} · 실점 {pct(note.before.concede)} → {pct(note.after.concede)} · 공격권 {Math.round(note.before.share * 100)} → {Math.round(note.after.share * 100)}%</span></div>
         ) : (
-          <div className="odds2" data-odds><span>득점 확률 <b>{pct(odds.score)}</b></span><span>실점 확률 <b>{pct(odds.concede)}</b></span></div>
+          <div className="odds2" data-odds><span>득점 확률 <b>{pct(odds.score)}</b></span><span>실점 확률 <b>{pct(odds.concede)}</b></span><span>공격권 <b>{Math.round(odds.share * 100)}%</b></span></div>
         )}
         {over ? (
           <button className="btn btn-xl" onClick={() => onEnd(m)} data-finish>결과 보기</button>
@@ -142,7 +142,7 @@ function SubSheet({ m, t, onClose, onSub }: { m: Match; t: number; onClose: () =
         <div className="subs" data-bench>{bench.map((b) => <Pick key={b.card.id} p={b} on={chosen === b.card.id} onClick={() => setInn(b.card.id)} />)}</div>
       )}
       <p className="preview">{pre && outP ? <>득점 {pct(pre.before.score)} → <b>{pct(pre.after.score)}</b> · 실점 {pct(pre.before.concede)} → <b>{pct(pre.after.concede)}</b></> : "들어갈 선수를 고르면 확률 변화를 보여 드려요."}</p>
-      <button className="btn btn-xl" disabled={!pre} onClick={() => chosen && onSub(out, chosen)} data-confirm>{chosen ? `${eul(nick(bench.find((b) => b.card.id === chosen)!.card.name))} 투입` : "들어갈 선수를 고르세요"}</button>
+      <button className="btn btn-xl" disabled={!pre} onClick={() => chosen && onSub(out, chosen)} data-confirm>{chosen ? `${eul(bench.find((b) => b.card.id === chosen)!.card.label)} 투입` : "들어갈 선수를 고르세요"}</button>
     </Sheet>
   );
 }
@@ -151,9 +151,9 @@ function Pick({ p, on, onClick }: { p: { card: Player["card"]; sta: number }; on
   return (
     <button className="pick" aria-pressed={on} onClick={onClick}>
       <span className={`disc r-${s.rarity}`}><Face cat={p.card.cat} /><b>{s.base}</b></span>
-      <span className="tok-name">{nick(p.card.name)}</span>
+      <span className="tok-name">{p.card.label}</span>
       <Sta v={p.sta} />
-      <small>체력 {Math.round(p.sta)}</small>
+      <small>{p.card.youth ? "유소년 " : ""}체력 {Math.round(p.sta)}</small>
     </button>
   );
 }

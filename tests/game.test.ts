@@ -1,144 +1,207 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ODDS, positionOf, SQUAD_CATEGORIES } from "../src/game/config";
-import { attack, changeFormation, createMatch, makeTeam, oddsOf, rand, substitute, type Match } from "../src/game/engine";
-import { autoDeck, addCards, deckReady, myTeam, newSave, parseSave, poolOf, pull, rivalTeam, settle, starterPack, syncWeek, weeklyForm, type Save } from "../src/game/save";
-import { buildCategory } from "../src/game/server";
-import { baseOf, formOf, rarityOf, staminaOf, statsOf, type CardData, type Snapshot } from "../src/game/stats";
+import { CATEGORIES, MAX_LOANS, MIN_START_CARDS, MIN_TEAM_CARDS, positionOf, SQUAD_SIZE, TEAM_ODDS, type Pos } from "../src/game/config";
+import { reasons } from "../src/game/evidence";
+import { attack, attackGap, attackShare, changeFormation, createMatch, goalChance, makeTeam, oddsOf, rand, substitute, type Match } from "../src/game/engine";
+import { buildSquad, collectable, depthOf, derbyOf, loanCost, loanIn, loanMarket, loanOut, newSave, offerTeams, parseSave, powerOf, pullTeam, rivalFor, settle, squadOf, startable, switchTeam, syncWeek, teamPower, weeklyForm, type Save } from "../src/game/save";
+import { buildCategory, buildSnapshot, comparable } from "../src/game/server";
+import { baseOf, chanceOf, formOf, growthOf, passOf, rarityOf, shortCat, staminaOf, statsOf, linked, teamsOf, type CardData } from "../src/game/stats";
 
-// 계산 규칙만 확인하는 시험용 자료. 화면·운영에는 쓰지 않는다.
-const snapOf = (week: string, shift = 0): Snapshot => ({
-  week, fetchedAt: "", stale: false,
-  cats: SQUAD_CATEGORIES.map((key) => ({ key, name: key, aiTotal: 6, rows: Array.from({ length: 50 }, (_, i) => [`b${(i + shift) % 50}`, `시험 ${key} ${(i + shift) % 50}`, i + 1, i + 2, 6 - (i % 5)]) })),
-});
+// 계산 규칙만 확인하는 시험용 자료. 화면·운영에는 쓰지 않는다. 브랜드 i 는 카테고리 (i % 14) + 2 개에 나온다.
+const N = CATEGORIES.length;
+const snapOf = (week: string, shift = 0) => buildSnapshot(CATEGORIES.map(({ key }, c) => {
+  const ids = Array.from({ length: 90 }, (_, i) => i).filter((i) => ((c * 7 + i * 5) % N) < (i % 14) + 2);
+  const rot = [...ids.slice(shift % ids.length), ...ids.slice(0, shift % ids.length)];
+  return { key, name: `${key} 및 시험`, aiTotal: 6, trials: 24, questions: 6, rows: rot.map((i, r) => ({ id: `b${i}`, name: `시험${i}`, rank: r + 1, prev: r + 2, ai: 1 + ((r * 5) % 6), mentions: 24 - (r % 24), sources: r > 30 ? null : 25 - r, old: null })) };
+}), new Map(Array.from({ length: 90 }, (_, i) => [`b${i}`, { categories: CATEGORIES.map(({ key }, c) => ({ key, questions: (i + c) % 7 })), co_mentions: [{ id: `b${(i + 14) % 90}`, answers: 5 }] }])), week, "");
 const snap = snapOf("2026-12-20");
 const rng = (seed: number) => { const s = { seed }; return () => rand(s); };
-const starter = (seed = 1): Save => autoDeck(addCards(newSave(snap), starterPack(snap, rng(seed)), 1));
-const card = (cat: string, rank: number, ai = 6, prev: number | null = rank): CardData => ({ id: `${cat}:${rank}`, name: `${rank}`, cat, rank, prev, ai, aiTotal: 6 });
+const start = (seed = 1): Save => newSave(snap, offerTeams(snap, rng(seed))[0], 1);
+const card = (cat: string, rank: number, team = "t", more: Partial<CardData> = {}): CardData => ({ id: `${cat}:${team}`, label: cat, cat, catName: cat, teamId: team, team, rank, prev: rank, ai: 4, aiTotal: 6, mentions: 12, trials: 24, asked: 3, questions: 6, sources: 10, old: null, co: [], ...more });
+const catOf = (p: Pos) => CATEGORIES.filter((c) => positionOf(c.key) === p).map((c) => c.key);
 
 test("능력치 공식", () => {
   assert.deepEqual([1, 2, 3, 12, 13, 50].map(baseOf), [99, 96, 92, 56, 55, 55]);
   assert.deepEqual([formOf(1, 3), formOf(9, 2), formOf(1, 30), formOf(5, null)], [4, -10, 10, 0]);
-  assert.deepEqual([staminaOf(6, 6), staminaOf(3, 6), staminaOf(0, 6)], [100, 75, 50]);
+  const sta = (mentions: number, trials: number, ai = 3) => staminaOf({ mentions, trials, ai, aiTotal: 6 });
+  assert.deepEqual([sta(24, 24), sta(12, 24), sta(0, 24), sta(0, 0)], [99, 75, 50, 75], "언급률이 없을 때만 AI 비율을 쓴다");
+  assert.deepEqual([chanceOf(6, 6), chanceOf(3, 6), chanceOf(0, 6), chanceOf(null, 6), chanceOf(3, 0)], [99, 75, 50, null, null]);
+  assert.deepEqual([passOf(0), passOf(10), passOf(20), passOf(60), passOf(null)], [50, 75, 99, 99, null]);
+  assert.deepEqual([growthOf(3, 7), growthOf(20, 2), growthOf(1, 40), growthOf(1, null)], [82, 50, 99, null]);
   assert.deepEqual([1, 2, 3, 4, 6, 7].map(rarityOf), ["legend", "epic", "epic", "rare", "rare", "common"]);
-  const s = (cat: string) => { const x = statsOf(card(cat, 2)); return [x.pos, x.atk, x.def]; };
-  assert.deepEqual(s("products-fashion-bags"), ["FW", 102, 90]);
-  assert.deepEqual(s("services-financial-banks"), ["DF", 90, 102]);
-  assert.deepEqual(s("content-film-korean"), ["MF", 98, 98]);
-  assert.deepEqual(s("orgs-government"), ["GK", 96, 104]);
-});
-
-test("포지션: 가장 길게 맞는 줄, 없으면 미드필더", () => {
-  assert.equal(positionOf("services-auto-repair"), "DF");
-  assert.equal(positionOf("services-auto-ev-charging"), "GK");
-  assert.equal(positionOf("places-cafes"), "FW");
+  const s = (p: Pos) => { const x = statsOf(card(catOf(p)[0], 2)); return [x.pos, x.atk, x.def]; };
+  assert.deepEqual([s("FW"), s("MF"), s("DF"), s("GK")], [["FW", 99, 90], ["MF", 98, 98], ["DF", 90, 99], ["GK", 96, 99]]);
   assert.equal(positionOf("animals-dogs"), "MF");
+  assert.equal(shortCat("TV 및 디스플레이"), "TV");
 });
 
-test("API 응답 → 선수: 채점 AI만 세고, 언급 수가 없는 브랜드는 뺀다", () => {
-  const rankings = Array.from({ length: 11 }, (_, i) => ({ id: `e${i}`, slug: null, name: `n${i}`, rank: i + 1, previous_rank: i ? i : null }));
-  const cells = (n: number) => ["a", "b", "x"].map((model_id, i) => ({ model_id, trials: 4, mentions: i < n || model_id === "x" ? 2 : 0 }));
-  const c = buildCategory("k", { category: { key: "k", name_ko: "이름" }, week_start: "2026-12-20", previous_week: null, total: 11, rankings },
-    { window: null, surfaces: [["a", "scored"], ["b", "scored"], ["x", "observed"]].map(([model_id, role]) => ({ model_id, role, name: null, weight: 1 })), rows: rankings.slice(0, 10).map((r, i) => ({ id: r.id, slug: null, name: r.name, rank: r.rank, cells: cells(i % 3), total: null })) });
-  assert.equal(c?.aiTotal, 2);
-  assert.equal(c?.rows.length, 10);
-  assert.deepEqual(c?.rows[1], ["e1", "n1", 2, 1, 1]);
+test("팀 선수단은 카테고리 등장 기록에서만 나오고, 없는 변수는 null 이다", () => {
+  const mk = (key: string, i: number, graph: boolean) => buildCategory(key, { category: { key, name_ko: `${key} 및 이름` }, week_start: "2026-12-20", previous_week: null, total: 3, rankings: [{ id: "A", slug: null, name: "가나 (GANA)", rank: 1 + i, previous_rank: 2 }, { id: "B", slug: null, name: "다라", rank: 5, previous_rank: null }].slice(0, i === 0 ? 2 : 1) },
+    { window: null, surfaces: [["x", "scored"], ["y", "scored"], ["z", "observed"]].map(([model_id, role]) => ({ model_id, role, name: null, weight: 1 })), rows: [{ id: "A", slug: null, name: "가나", rank: 1, cells: [{ model_id: "x", trials: 4, mentions: 2 }, { model_id: "y", trials: 4, mentions: 0 }, { model_id: "z", trials: 4, mentions: 3 }], total: null }, { id: "B", slug: null, name: "다라", rank: 5, cells: [], total: null }] },
+    graph ? { sources: { entities: [{ id: "A" }], links: [{ domain: "a.kr", entity_id: "A", answers: 2 }, { domain: "b.kr", entity_id: "A", answers: 1 }, { domain: "a.kr", entity_id: "Z", answers: 1 }] } } : null, null, 5)!;
+  const raw = [mk("products-electronics-tv", 0, true), mk("products-food-coffee", 1, false), mk("services-hosting", 2, true)];
+  const teams = teamsOf(buildSnapshot(raw, new Map([["A", { categories: [{ key: "services-hosting", questions: 4 }], co_mentions: [] }]]), "2026-12-20", ""));
+  assert.deepEqual([...teams.keys()], ["A"], "한 카테고리에만 나온 브랜드는 팀이 아니다");
+  const t = teams.get("A")!;
+  assert.equal(t.name, "가나");
+  assert.deepEqual(t.cards.map((c) => [c.cat, c.rank, c.ai, c.aiTotal, c.mentions, c.trials, c.sources, c.asked]), [["products-electronics-tv", 1, 1, 2, 2, 8, 2, null], ["products-food-coffee", 2, 1, 2, 2, 8, null, null], ["services-hosting", 3, 1, 2, 2, 8, 2, 4]]);
+  const s = t.cards.map(statsOf);
+  assert.deepEqual(s.map((x) => [x.chance, x.pass, x.growth, x.special, x.all]), [[null, 55, null, true, false], [null, null, null, true, false], [89, 55, null, true, false]]);
+  assert.deepEqual(reasons(t.cards[1]).map((r) => r.stat), ["체력", "컨디션"], "없는 변수는 근거 문장도 없다");
 });
 
-test("스타터 팩: 공3·미4·수3·골1, 겹치지 않고 자동 편성이 된다", () => {
-  for (let i = 0; i < 200; i++) {
-    const v = starter(i);
-    const n: Record<string, number> = {};
-    for (const o of Object.values(v.owned)) n[statsOf(o.last).pos] = (n[statsOf(o.last).pos] ?? 0) + 1;
-    assert.deepEqual([n.FW, n.MF, n.DF, n.GK], [3, 4, 3, 1]);
-    assert.ok(deckReady(v));
-    assert.equal(v.bench.length, 5);
+test("4주 전 순위는 측정 방식의 큰 버전이 같을 때만 쓴다", () => {
+  const h = (v: string) => ({ weeks: [{ week_start: "2026-11-22", methodology_version: v }, { week_start: "2026-12-20", methodology_version: "7.2" }], points: [{ week_start: "2026-11-22", entity_id: "A", rank: 9 }] });
+  assert.equal(comparable(h("4.3"), "2026-12-20"), null);
+  assert.equal(comparable(h("7.0"), "2026-12-20")?.get("A"), 9);
+  assert.equal(comparable(null, "2026-12-20"), null);
+});
+
+test("변수 능력치와 특성이 경기 계산에 반영된다", () => {
+  const cats = [catOf("GK")[0], catOf("FW")[0], catOf("MF")[0], catOf("MF")[1], catOf("DF")[0]];
+  const team = (name: string, more: Partial<CardData> = {}, only?: number) => makeTeam(name, "balanced", cats.map((c, i) => card(c, 5, name, only == null || only === i ? more : {})), []);
+  const rival = team("b"), plain = team("a"), base = goalChance(plain, rival);
+  const log: string[] = [];
+  const show = (what: string, v: number, from: number, up = true) => { log.push(`${what}: ${from.toFixed(3)} → ${v.toFixed(3)}`); assert.ok(up ? v > from : v < from, log.at(-1)); };
+  show("찬스 메이킹 75→99, 득점 확률", goalChance(team("a", { asked: 6 }), rival), base);
+  show("찬스 메이킹 75→50, 득점 확률", goalChance(team("a", { asked: 0 }), rival), base, false);
+  show("패스 75→99, 공격권", attackShare(team("a", { sources: 20 }), rival), attackShare(plain, rival));
+  show("패스 75→99, 공격 간격(초)", attackGap(team("a", { sources: 20 }), team("b", { sources: 20 })), attackGap(plain, rival), false);
+  show("체력 75→99, 득점 확률", goalChance(team("a", { mentions: 24 }), rival), base);
+  show("컨디션 0→+10, 득점 확률", goalChance(team("a", { prev: 15 }), rival), base);
+  show("성장성 70→99, 득점 확률", goalChance(team("a", { old: 15 }), rival), goalChance(team("a", { old: 5 }), rival));
+  show("스페셜리스트 슛, 득점 확률", goalChance(team("a", { ai: 1 }, 1), rival, team("a", { ai: 1 }, 1).field[1]), goalChance(plain, rival, plain.field[1]));
+  const mix = (co: string[]) => makeTeam("a", "balanced", cats.map((c, i) => card(c, 5, i === 2 ? "loan" : "a", i === 2 ? { co } : {})), []);
+  show("임대 선수 케미, 득점 확률", goalChance(mix(["a"]), rival), goalChance(mix([]), rival));
+  const tired = (ai: number) => attack(createMatch(team("a", { ai }), rival, 1), 3).home.field[1].sta;
+  show("올라운더, 공격 한 번 뒤 체력", tired(6), tired(4));
+  assert.equal(goalChance(team("a", { asked: null, sources: null }), rival), goalChance(team("a", { asked: 3 }), rival), "없는 변수는 계산에서 빠진다");
+  console.log(log.map((l) => `# ${l}`).join("\n"));
+});
+
+test("모자란 자리는 유소년으로 채우고, 유소년은 따로 표시된다", () => {
+  const squad = buildSquad([card(catOf("FW")[0], 1), card(catOf("FW")[1], 4)], "t", "팀");
+  assert.equal(squad.length, SQUAD_SIZE);
+  const youth = squad.filter((c) => c.youth);
+  assert.equal(youth.length, SQUAD_SIZE - 2);
+  for (const y of youth) {
+    const s = statsOf(y);
+    assert.ok(s.base >= 48 && s.base <= 52 && s.rarity === "youth" && s.form === 0 && s.chance == null && s.pass == null && s.growth == null && !s.all && !s.special);
+    assert.match(y.label, /^(공격수|미드필더|수비수|골키퍼) \d+번$/);
   }
+  assert.equal(new Set(squad.map((c) => c.id)).size, SQUAD_SIZE);
 });
 
-const match = (mine = starter()): Match => createMatch(myTeam(mine, "내 팀"), rivalTeam(snap, 0, mine.starters, rng(5)), 7);
+test("첫 화면: 카드가 기준 이상인 팀 셋, 고르면 바로 뛸 수 있다", () => {
+  for (let i = 0; i < 60; i++) {
+    const teams = offerTeams(snap, rng(i));
+    assert.equal(new Set(teams.map((t) => t.id)).size, 3);
+    assert.ok(teams.every((t) => t.cards.length >= MIN_START_CARDS));
+    const v = newSave(snap, teams[0], 1);
+    assert.equal(v.starters.length, 5);
+    assert.equal(v.bench.length, 5);
+    const m = new Map(squadOf(v).map((c) => [c.id, c]));
+    assert.equal(powerOf(v.starters.map((id) => m.get(id)!)), teamPower(teams[0]));
+  }
+  assert.ok(startable(snap).length < collectable(snap).length);
+});
 
 test("포메이션 변경이 확률에 반영되고 10초 쿨다운이 있다", () => {
-  const f = (["products-fashion-bags", "content-film-korean", "content-webtoons", "services-financial-banks", "orgs-government"]).map((c) => card(c, 5));
-  const m = createMatch(makeTeam("a", "balanced", f, []), makeTeam("b", "balanced", f, []), 1);
+  const f = (t: string) => [catOf("FW")[0], catOf("MF")[0], catOf("MF")[1], catOf("DF")[0], catOf("GK")[0]].map((c) => card(c, 5, t));
+  const m = createMatch(makeTeam("a", "balanced", f("a"), []), makeTeam("b", "balanced", f("b"), []), 1);
   const a = changeFormation(m, "attack", 5)!;
-  assert.ok(a.after.score > a.before.score + 0.02, `${a.before.score} → ${a.after.score}`);
-  assert.ok(a.after.concede > a.before.concede);
+  assert.ok(a.after.score > a.before.score + 0.02 && a.after.concede > a.before.concede);
   const d = changeFormation(m, "defense", 5)!;
-  assert.ok(d.after.concede < d.before.concede - 0.02);
-  assert.ok(d.after.score < d.before.score);
+  assert.ok(d.after.concede < d.before.concede - 0.02 && d.after.score < d.before.score);
   assert.equal(changeFormation(a.match, "defense", 14.9), null);
   assert.ok(changeFormation(a.match, "defense", 15));
   assert.deepEqual(oddsOf(m), a.before);
 });
 
 test("교체: 지친 선수를 바꾸면 확률이 오르고, 3번까지, 골키퍼는 골키퍼끼리", () => {
-  let m = match();
-  m.away = { ...structuredClone(m.home), name: "대등한 팀" };
+  const f = (t: string) => [catOf("FW")[0], catOf("MF")[0], catOf("MF")[1], catOf("DF")[0], catOf("GK")[0]].map((c) => card(c, 5, t));
+  const bench = [catOf("MF")[2], catOf("FW")[1], catOf("DF")[1], catOf("FW")[2]].map((c) => card(c, 5, "a"));
+  let m: Match = createMatch(makeTeam("a", "balanced", f("a"), bench), makeTeam("b", "balanced", f("b"), []), 1);
   for (const t of [3, 8, 13, 18]) m = attack(m, t);
-  const tired = m.home.field.find((p) => p.role === "MF")!;
-  tired.sta = 10;
-  const inn = m.home.bench.find((b) => statsOf(b.card).pos === "MF")!;
-  inn.card = { ...tired.card, id: "same" }; // 능력치가 같은 새 선수: 차이는 체력뿐
-  const r = substitute(m, tired.card.id, "same", 35)!;
-  assert.ok(r.after.score > r.before.score);
-  assert.ok(r.after.concede < r.before.concede);
-  assert.equal(r.match.home.subsLeft, 2);
-  assert.ok(!r.match.home.bench.some((b) => b.card.id === tired.card.id), "나간 선수는 벤치로 돌아오지 않는다");
-  const gk = m.home.field[0].card.id;
-  assert.equal(substitute(m, gk, "same", 35), null);
+  const r = substitute(m, m.home.field.find((p) => p.role === "MF")!.card.id, bench[0].id, 20)!;
+  assert.ok(r.after.score > r.before.score && r.after.concede < r.before.concede);
+  assert.equal(substitute(m, m.home.field[0].card.id, bench[1].id, 20), null);
   let k = r.match;
-  for (let i = 0; i < 2; i++) k = substitute(k, k.home.field[1].card.id, k.home.bench.find((b) => statsOf(b.card).pos !== "GK")!.card.id, 40)!.match;
+  for (let i = 1; i < 3; i++) k = substitute(k, k.home.field[i].card.id, bench[i].id, 30)!.match;
   assert.equal(k.home.subsLeft, 0);
-  assert.equal(substitute(k, k.home.field[1].card.id, k.home.bench[0].card.id, 41), null);
+  assert.equal(substitute(k, k.home.field[1].card.id, bench[3].id, 41), null);
 });
 
-test("경기: 60초에 이벤트 11~14번, 같은 시드는 같은 결과", () => {
-  const run = () => { let m = match(); const n = m.schedule.length; for (const t of m.schedule) m = attack(m, t); return [n, m.score.home, m.score.away] as const; };
-  assert.deepEqual(run(), run());
-  assert.ok(run()[0] >= 11 && run()[0] <= 14);
-});
-
-test("상대: 리그가 오를수록 상위 순위가 많다", () => {
-  const avg = (tier: number) => { let s = 0; for (let i = 0; i < 300; i++) for (const p of rivalTeam(snap, tier, [], rng(i)).field) s += p.card.rank; return s / 1500; };
+test("상대: 같은 카테고리 팀이면 더비, 리그가 오를수록 선수층이 두껍고 세다", () => {
+  const v = start();
+  const avg = (tier: number) => { let d = 0, p = 0; for (let i = 0; i < 200; i++) { const r = rivalFor(snap, { ...v, league: { tier, up: 0, down: 0 } }, rng(i)); assert.notEqual(r.id, v.team.id); d += r.depth; p += r.team.field.reduce((t, x) => t + statsOf(x.card).base, 0) / 5; } return [d / 200, p / 200]; };
   const a = [0, 1, 2, 3].map(avg);
-  assert.ok(a[0] > a[1] && a[1] > a[2] && a[2] > a[3], a.join(" "));
+  for (let i = 1; i < 4; i++) assert.ok(a[i][0] > a[i - 1][0] && a[i][1] > a[i - 1][1], JSON.stringify(a));
+  const r = rivalFor(snap, v, rng(3));
+  assert.equal(r.derby, derbyOf(v.cards, teamsOf(snap).get(r.id)!.cards));
+  assert.ok(r.derby);
+  assert.equal(derbyOf([card("a", 1)], [card("b", 1)]), null);
 });
 
-test("뽑기: 하루 한 번 무료, 그다음은 코인, 확률은 표시값과 같다", () => {
+test("팀 뽑기: 하루 한 번 무료, 확률은 표시값과 같고, 뽑은 팀으로 갈아탄다", () => {
+  const now = Date.parse("2026-12-23T01:00:00Z"), v = start();
+  const one = pullTeam(v, snap, now, rng(3))!;
+  assert.equal(pullTeam(one.save, snap, now, rng(4)), null);
+  assert.ok(pullTeam(one.save, snap, now + 86_400_000, rng(4)));
+  assert.equal(Object.values(TEAM_ODDS).reduce((a, b) => a + b), 100);
+  const r = rng(9), n: Record<string, number> = {}, T = 20_000;
+  for (let i = 0; i < T; i++) { const d = depthOf(pullTeam({ ...v, freeDay: null }, snap, now, r)!.team.cards.length); n[d] = (n[d] ?? 0) + 1; }
+  for (const [k, o] of Object.entries(TEAM_ODDS)) assert.ok(Math.abs(((n[k] ?? 0) / T) * 100 - o) < 1.2, `${k} ${n[k]}`);
+  const other = collectable(snap).find((t) => t.id !== v.team.id)!;
+  assert.equal(switchTeam(v, snap, other.id), v, "해금하지 않은 팀은 못 맡는다");
+  const w = switchTeam({ ...v, unlocked: { ...v.unlocked, [other.id]: 2 } }, snap, other.id);
+  assert.equal(w.team.id, other.id);
+  assert.deepEqual(w.cards, other.cards);
+});
+
+test("임대: 다른 팀 선수를 2명까지, 원래 팀이 남고, 돌려보낼 수 있다", () => {
   const now = Date.parse("2026-12-23T01:00:00Z");
-  const one = pull(starter(), snap, now, rng(3))!;
-  assert.equal(pull(one.save, snap, now, rng(4)), null);
-  assert.ok(pull(one.save, snap, now + 86_400_000, rng(4)));
-  assert.equal(Object.values(ODDS).reduce((a, b) => a + b), 100);
-  const r = rng(9), n: Record<string, number> = {}, N = 20_000;
-  for (let i = 0; i < N; i++) { const c = pull({ ...one.save, freeDay: null }, snap, now, r)!.card; n[rarityOf(c.rank)] = (n[rarityOf(c.rank)] ?? 0) + 1; }
-  for (const [k, v] of Object.entries(ODDS)) assert.ok(Math.abs((n[k] / N) * 100 - v) < 1.2, `${k} ${n[k]}`);
+  let v: Save = { ...start(), coins: 1000 };
+  const market = loanMarket(snap, v, now);
+  assert.deepEqual(market, loanMarket(snap, v, now + 3600_000), "같은 날은 같다");
+  assert.ok(market.length >= 12 && linked(market[0], v.cards[0]) && market.every((c) => c.teamId !== v.team.id && !c.youth));
+  for (const c of market.slice(0, MAX_LOANS)) v = loanIn(v, c)!;
+  assert.equal(v.coins, 1000 - market.slice(0, 2).reduce((t, c) => t + loanCost(c), 0));
+  assert.equal(loanIn(v, market[2]), null);
+  assert.ok(squadOf(v).some((c) => c.id === market[0].id && c.team === market[0].team));
+  assert.equal(loanOut(v, market[0].id).loans.length, 1);
+  assert.equal(loanIn({ ...start(), coins: 0 }, market[0]), null);
+  for (let i = 0; i < 100; i++) { const r = rivalFor(snap, v, rng(i)); for (const p of [...r.team.field, ...r.team.bench]) assert.ok(!v.loans.some((l) => l.id === p.card.id)); }
 });
 
 test("리그: 3승이면 승격, 강등 포인트 4면 강등", () => {
-  let v = starter();
-  const play = (us: number, them: number) => { const r = settle(v, { us, them, rating: 7, rival: "x", week: snap.week, at: 1 }); v = r.save; return r.move; };
+  let v = start();
+  const play = (us: number, them: number) => { const r = settle(v, { us, them, rating: 7, rival: "x", derby: null, week: snap.week, at: 1 }); v = r.save; return r.move; };
   assert.deepEqual([play(1, 0), play(1, 0), play(1, 0)], [null, null, "up"]);
-  assert.equal(v.league.tier, 1);
   assert.deepEqual([play(0, 1), play(0, 1), play(0, 1), play(0, 1)], [null, null, null, "down"]);
   assert.deepEqual(v.record, { win: 3, draw: 0, loss: 4 });
 });
 
-test("새 주차: 내 카드 능력치가 바뀌고 약해진 에이스가 보인다", () => {
-  const v = addCards(newSave(snap), [poolOf(snap)[0]], 1); // 1위
-  const next = syncWeek(v, snapOf("2026-12-27", 5)); // 모두 순위가 밀림(1위 → 46위)
+test("새 주차: 능력치 변화와 순위에서 빠진 선수가 보인다", () => {
+  const v = start();
+  const next = syncWeek(v, snapOf("2026-12-27", 3));
+  assert.equal(next.form.week, "2026-12-27");
   const f = weeklyForm(next);
-  assert.equal(f.ace?.before, 99);
-  assert.equal(f.ace?.after, 55);
-  assert.equal(f.rows.length, 1);
+  assert.ok(f.rows.length > 0);
+  const r = f.rows[0];
+  assert.equal(r.before, baseOf(v.cards.find((c) => c.id === r.card.id)!.rank));
   assert.deepEqual(syncWeek(next, snap), next, "지난 자료로 되돌아가지 않는다");
-  assert.equal(weeklyForm(syncWeek(next, snapOf("2026-12-27", 5))).ace?.before, 99, "같은 주에 다시 열어도 비교가 남는다");
+  assert.deepEqual(weeklyForm(syncWeek(next, snapOf("2026-12-27", 3))), f, "같은 주에 다시 열어도 비교가 남는다");
+  const lost = weeklyForm({ ...next, form: { ...next.form, before: { ...next.form.before, "x:y": { rank: 1, label: "사라진 부문" } } } });
+  assert.deepEqual([lost.gone, lost.goneAce], [["사라진 부문"], "사라진 부문"]);
+  const empty = syncWeek({ ...v, team: { id: "없음", name: "없음" } }, snapOf("2026-12-27"));
+  assert.equal(empty.starters.length, 5, "브랜드가 순위에서 모두 빠져도 유소년으로 이어진다");
 });
 
 test("저장본: 그대로 돌아오고, 깨진 값은 버린다", () => {
-  const v = starter();
+  const v = start();
   assert.deepEqual(parseSave(JSON.stringify(v)), v);
   assert.equal(parseSave("{"), null);
-  assert.equal(parseSave('{"v":1,"owned":{}}'), null);
+  assert.equal(parseSave('{"v":2,"team":{}}'), null);
+  assert.ok(MIN_TEAM_CARDS < MIN_START_CARDS);
 });

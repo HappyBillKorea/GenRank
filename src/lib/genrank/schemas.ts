@@ -30,6 +30,27 @@ export const MatrixResponse = z.object({
   ),
 });
 
+// GET /categories  → categories[].key, questions(진행 중인 전국 질문 수)
+export const CategoriesResponse = z.object({ categories: z.array(z.object({ key: z.string(), questions: num })) });
+
+// GET /categories/{key}/graph  → sources.entities(출처를 센 브랜드), sources.links(사이트 → 브랜드)
+export const CategoryGraphResponse = z.object({
+  sources: z.object({ entities: z.array(z.object({ id: z.string() })), links: z.array(z.object({ domain: z.string(), entity_id: z.string(), answers: num })) }),
+});
+
+// GET /categories/{key}/history  → weeks[].methodology_version, points[](week_start, entity_id, rank)
+export const CategoryHistoryResponse = z.object({
+  weeks: z.array(z.object({ week_start: z.string(), methodology_version: z.string() })),
+  points: z.array(z.object({ week_start: z.string(), entity_id: z.string(), rank: z.number() })),
+});
+
+// GET /entities/{id}/overview  → categories[](key, questions), co_mentions[].id, regions[](category_key, rank)
+export const OverviewResponse = z.object({
+  categories: z.array(z.object({ key: z.string(), questions: num })),
+  co_mentions: z.array(z.object({ id: z.string(), answers: num })),
+  partial: z.array(z.string()).nullish(),
+});
+
 // GET /runs
 export const RunsResponse = z.object({
   runs: z.array(z.object({ week_start: z.string(), scope: str, status: z.string(), completed_at: str })),

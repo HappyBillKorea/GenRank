@@ -1,57 +1,74 @@
 "use client";
 
-import { Banknote, Building2, Car, CarFront, Clapperboard, Coffee, Cookie, CreditCard, Dumbbell, FerrisWheel, Footprints, Gamepad2, Landmark, LineChart, MonitorPlay, Package, Plane, PlugZap, Server, Shield, ShieldCheck, ShoppingBag, ShoppingCart, Signal, Smartphone, Soup, BookOpen, TicketsPlane, Utensils, type LucideIcon } from "lucide-react";
-import { DISCLAIMER, POS_NAME, POS_SHORT, RARITY_NAME, SOURCE } from "../config";
-import { statsOf, type CardData, type Snapshot } from "../stats";
-
-const ICONS: Record<string, LucideIcon> = {
-  "services-restaurant-brands": Utensils, "places-cafes": Coffee, "products-food-instant": Soup, "products-food-snacks": Cookie,
-  "software-ecommerce-shopping": ShoppingCart, "products-fashion-shoes": Footprints, "products-fashion-activewear": Dumbbell, "products-fashion-bags": ShoppingBag,
-  "content-gaming-mobile": Smartphone, "content-gaming-pc": Gamepad2, "content-film-korean": Clapperboard, "content-webtoons": BookOpen,
-  "software-entertainment-videostreaming": MonitorPlay, "services-travel-airlines": Plane, "services-travel-booking": TicketsPlane, "places-entertainment": FerrisWheel,
-  "services-financial-banks": Banknote, "services-financial-insurance": ShieldCheck, "services-financial-investing": LineChart, "services-financial-payments": CreditCard,
-  "services-telecom-mobile": Signal, "products-vehicles-cars": Car, "products-vehicles-ev": CarFront,
-  "orgs-government": Landmark, "services-logistics-courier": Package, "services-auto-ev-charging": PlugZap, "services-home-security": Shield, "services-hosting": Server,
-};
-export function CatIcon({ cat, size = 24 }: { cat: string; size?: number }) {
-  const I = ICONS[cat] ?? Building2;
-  return <I size={size} strokeWidth={2.2} aria-hidden />;
-}
-
-/** 화면에 쓰는 짧은 이름: 뒤에 붙은 괄호 설명을 뗀다 */
-export const nick = (name: string) => {
-  const s = name.replace(/\s*\([^()]*\)\s*$/, "").trim();
-  return s.length >= 2 ? s : name;
-};
+import { DISCLAIMER, DEPTH_NAME, POS_NAME, POS_SHORT, RARITY_NAME, SOURCE } from "../config";
+import { depthOf, teamPower } from "../save";
+import { statsOf, type BrandTeam, type CardData, type Snapshot } from "../stats";
+import { artKey, CatIcon } from "./icons";
 
 export function FormMark({ v }: { v: number }) {
   return <span className={`form ${v > 0 ? "up" : v < 0 ? "down" : ""}`} aria-label={`컨디션 ${v > 0 ? "+" : ""}${v}`}>{v > 0 ? `▲${v}` : v < 0 ? `▼${-v}` : "–"}</span>;
 }
 
-/** 카테고리 선수 그림. 같은 카테고리의 브랜드는 같은 그림을 쓰고 이름과 희귀도 색으로 구분한다. */
-export const artOf = (cat: string, small?: boolean) => `/art/${cat}${small ? "-s" : ""}.webp`;
+/** 카테고리를 상징하는 선수 그림. 유소년은 무늬 없는 회색 선수다. */
+export const artOf = (cat: string, small?: boolean) => `/art/${artKey(cat)}${small ? "-s" : ""}.webp`;
 export function Face({ cat }: { cat: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림
   return <img src={artOf(cat, true)} alt="" width={96} height={96} draggable={false} className="face" />;
 }
 
-/** 선수 카드. 로고 없이 이름 · 카테고리 선수 그림 · 희귀도 색으로만 만든다. */
-export function Card({ card, small }: { card: CardData; small?: boolean }) {
+/** 선수 카드 = 브랜드의 카테고리 기록. 로고 없이 부문 이름 · 카테고리 아이콘과 그림 · 희귀도 색으로만 만든다. */
+export function Card({ card, small, loan }: { card: CardData; small?: boolean; loan?: boolean }) {
   const s = statsOf(card);
   return (
-    <div className={`card r-${s.rarity} ${small ? "card-s" : ""}`} data-card={card.id}>
+    <div className={`card r-${s.rarity} ${small ? "card-s" : ""}`} data-card={card.id} data-youth={card.youth ? "" : undefined}>
       {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
       <img className="card-art" src={artOf(card.cat)} alt="" loading="lazy" draggable={false} />
       <div className="card-in">
-        <div className="card-top"><span className="card-ovr">{s.base}</span><span className="card-pos">{small ? POS_SHORT[s.pos] : POS_NAME[s.pos]}</span></div>
+        <div className="card-top"><span className="card-ovr">{s.base}</span><span className="card-pos">{small ? POS_SHORT[s.pos] : POS_NAME[s.pos]}<CatIcon cat={card.cat} size={small ? 15 : 24} /></span></div>
         <div>
-          <div className="card-name">{nick(card.name)}</div>
+          {loan && <span className="card-loan">임대 · {card.team}</span>}
+          <div className="card-name">{card.youth ? card.label : `${card.label} 부문`}</div>
           <dl className="card-stats">
             <div><dt>{small ? "공" : "공격"}</dt><dd>{s.atk}</dd></div>
             <div><dt>{small ? "수" : "수비"}</dt><dd>{s.def}</dd></div>
-            <div><dt>{small ? "체" : "체력"}</dt><dd>{s.sta}</dd></div>
+            {!card.youth && <div><dt>{small ? "체" : "체력"}</dt><dd>{s.sta}</dd></div>}
           </dl>
+          {!small && (s.chance != null || s.pass != null || s.growth != null) && (
+            <dl className="card-stats">
+              {s.chance != null && <div><dt>찬스</dt><dd>{s.chance}</dd></div>}
+              {s.pass != null && <div><dt>패스</dt><dd>{s.pass}</dd></div>}
+              {s.growth != null && <div><dt>성장</dt><dd>{s.growth}</dd></div>}
+            </dl>
+          )}
           <div className="card-foot"><span>{RARITY_NAME[s.rarity]}</span><FormMark v={s.form} /></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 선수층: 실제 카테고리 카드 한 장이 점 하나. 색은 그 카드의 희귀도 */
+export function Depth({ cards }: { cards: CardData[] }) {
+  return (
+    <span className="depth" role="img" aria-label={`실제 선수 ${cards.length}명`}>
+      {cards.slice(0, 24).map((c) => <i key={c.id} className={`r-${statsOf(c).rarity}`} />)}
+    </span>
+  );
+}
+
+/** 팀 카드. 그림은 간판 선수(순위가 가장 높은 카테고리)다. */
+export function TeamCard({ team, small, tag }: { team: BrandTeam; small?: boolean; tag?: string }) {
+  const d = depthOf(team.cards.length);
+  return (
+    <div className={`card team d-${d} ${small ? "card-s" : ""}`} data-team={team.id}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
+      <img className="card-art" src={artOf(team.cards[0].cat)} alt="" loading="lazy" draggable={false} />
+      <div className="card-in">
+        <div className="card-top"><span className="card-ovr">{teamPower(team)}</span><span className="card-pos">{tag ?? DEPTH_NAME[d]}</span></div>
+        <div>
+          <div className="card-name">{team.name}</div>
+          <div className="card-foot"><span>선수 {team.cards.length}명</span></div>
+          <Depth cards={team.cards} />
         </div>
       </div>
     </div>

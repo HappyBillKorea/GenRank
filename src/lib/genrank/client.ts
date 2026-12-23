@@ -34,7 +34,7 @@ async function rememberQuota(h: Headers) {
 }
 
 /** 429 를 받으면 Retry-After 동안은 부르지 않는다(재시도하지 않는다). */
-async function blockedUntil(): Promise<number> {
+export async function blockedUntil(): Promise<number> {
   const row = await prisma.appState.findUnique({ where: { key: BLOCK_KEY } });
   const until = Number((row?.value as { until?: number } | null)?.until ?? 0);
   return Number.isFinite(until) ? until : 0;

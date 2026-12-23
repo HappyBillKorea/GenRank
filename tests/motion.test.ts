@@ -1,22 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SQUAD_CATEGORIES } from "../src/game/config";
+import { CATEGORIES } from "../src/game/config";
 import { attack, changeFormation, createMatch, rand, substitute, type Match, type Side } from "../src/game/engine";
 import { advance, createScene, REVEAL } from "../src/game/motion";
-import { addCards, autoDeck, myTeam, newSave, rivalTeam, starterPack } from "../src/game/save";
-import type { Snapshot } from "../src/game/stats";
+import { myTeam, newSave, offerTeams, rivalFor } from "../src/game/save";
+import { buildSnapshot } from "../src/game/server";
 
-const snap: Snapshot = { week: "2026-12-20", fetchedAt: "", stale: false, cats: SQUAD_CATEGORIES.map((key) => ({ key, name: key, aiTotal: 6, rows: Array.from({ length: 50 }, (_, i) => [`b${i}`, `시험 ${i}`, i + 1, i + 1, 6]) })) };
+const snap = buildSnapshot(CATEGORIES.map(({ key }, c) => ({ key, name: key, aiTotal: 6, trials: 24, questions: 6, rows: Array.from({ length: 60 }, (_, i) => i).filter((i) => (c * 7 + i * 5) % CATEGORIES.length < (i % 14) + 2).map((i, r) => ({ id: `b${i}`, name: `시험${i}`, rank: r + 1, prev: r + 1, ai: 6, mentions: 12, sources: r % 25, old: null })) })), new Map(), "2026-12-20", "");
 
 function play(seed: number, intervene: boolean) {
   const s = { seed }, rnd = () => rand(s);
-  const v = autoDeck(addCards(newSave(snap), starterPack(snap, rnd), 1));
-  let m: Match = createMatch(myTeam(v, "a"), rivalTeam(snap, 1, v.starters, rnd), seed);
+  const v = newSave(snap, offerTeams(snap, rnd)[0], 1);
+  let m: Match = createMatch(myTeam(v), rivalFor(snap, v, rnd).team, seed);
   const scene = createScene(m), dt = 1 / 60;
   const checked = new Set<number>();
   let passes = 0, holder = scene.holder, moved = 0, prev = { ...scene.ball };
   for (let t = 0; t < 60; t += dt) {
-    while (m.schedule.length && m.schedule[0] <= t) { const [at, ...schedule] = m.schedule; m = { ...attack(m, at), schedule }; }
+    while (m.schedule.length && m.schedule[0] <= t) m = attack(m, m.schedule[0]);
     if (intervene && Math.abs(t - 20.5) < dt / 2) m = changeFormation(m, m.home.formation === "attack" ? "defense" : "attack", t)!.match;
     if (intervene && Math.abs(t - 30.5) < dt / 2) m = substitute(m, m.home.field[1].card.id, m.home.bench[0].card.id, t)!.match;
     const next = m.schedule[0], expect: Side | null = next != null && next - t < 2.2 ? (attack(m, next).events.find((e) => e.t === next && e.p != null)?.side ?? null) : null;

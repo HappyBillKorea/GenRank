@@ -1,85 +1,153 @@
 import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { cachedGet, readLatestRun, type LatestRun } from "@/lib/genrank/cache";
+import { cachedGet, readLatestRun, type Cached, type LatestRun } from "@/lib/genrank/cache";
 import { waitForMinuteWindow } from "@/lib/genrank/budget";
-import { MatrixResponse, RankingsResponse } from "@/lib/genrank/schemas";
-import { POOL_PER_CATEGORY, positionOf, SQUAD_CATEGORIES, TRACK_PER_CATEGORY, type Pos } from "./config";
-import type { Snapshot } from "./stats";
+import { blockedUntil } from "@/lib/genrank/client";
+import { CategoriesResponse, CategoryGraphResponse, CategoryHistoryResponse, MatrixResponse, OverviewResponse, RankingsResponse } from "@/lib/genrank/schemas";
+import { CATEGORIES, GROWTH_WEEKS, MIN_TEAM_CARDS, positionOf, TRACK_PER_CATEGORY, type Pos } from "./config";
+import type { Snapshot, SnapRow } from "./stats";
 
-// 게임 화면은 app_state 의 game_snapshot 한 줄만 읽는다. GenRank 를 부르는 것은 refreshGame(주간 갱신)뿐이다.
-const KEY = "game_snapshot";
+// 게임 화면은 app_state 의 team_snapshot 한 줄만 읽는다. GenRank 를 부르는 것은 refreshGame(주간 갱신)뿐이다.
+const KEY = "team_snapshot_v3";
 type Rankings = z.infer<typeof RankingsResponse>;
 type Matrix = z.infer<typeof MatrixResponse>;
-type Cat = Snapshot["cats"][number];
+type Graph = z.infer<typeof CategoryGraphResponse>;
+type History = z.infer<typeof CategoryHistoryResponse>;
+type Overview = z.infer<typeof OverviewResponse>;
+export type RawCat = { key: string; name: string; aiTotal: number; trials: number; questions: number; rows: { id: string; name: string; rank: number; prev: number | null; ai: number; mentions: number; sources: number | null; old: number | null }[] };
 
-export function buildCategory(key: string, r: Rankings, m: Matrix): Cat | null {
+/** 카테고리 하나의 순위 · 언급 · 출처 · 4주 전 순위를 합친다. 못 받은 변수는 null 로 두고 지어내지 않는다. */
+export function buildCategory(key: string, r: Rankings, m: Matrix, g: Graph | null, h: History | null, questions: number): RawCat | null {
   const scored = new Set(m.surfaces.filter((s) => (s.role ?? "scored") === "scored").map((s) => s.model_id));
   if (scored.size === 0 || !r.category?.name_ko) return null;
-  const ai = new Map(m.rows.map((x) => [x.id, x.cells.filter((c) => scored.has(c.model_id) && (c.mentions ?? 0) > 0).length]));
-  const rows = r.rankings
-    .slice()
-    .sort((a, b) => a.rank - b.rank)
-    // 언급 수를 받지 못한 브랜드는 체력을 지어낼 수 없으므로 선수로 쓰지 않는다.
-    .filter((x) => ai.has(x.id))
-    .map((x): Cat["rows"][number] => [x.id, x.name, x.rank, x.previous_rank ?? null, ai.get(x.id)!]);
-  return rows.length >= POOL_PER_CATEGORY ? { key, name: r.category.name_ko, aiTotal: scored.size, rows } : null;
+  const talk = new Map(m.rows.map((x) => {
+    const cells = x.cells.filter((c) => scored.has(c.model_id));
+    const sum = (k: "mentions" | "trials") => cells.reduce((t, c) => t + (c[k] ?? 0), 0);
+    return [x.id, { ai: cells.filter((c) => (c.mentions ?? 0) > 0).length, mentions: sum("mentions"), trials: sum("trials") }];
+  }));
+  const sites = new Map<string, Set<string>>(g?.sources.entities.map((e) => [e.id, new Set<string>()]));
+  for (const l of g?.sources.links ?? []) sites.get(l.entity_id)?.add(l.domain);
+  const old = comparable(h, r.week_start);
+  // 언급 수를 받지 못한 브랜드는 체력을 지어낼 수 없으므로 선수로 쓰지 않는다.
+  const rows = r.rankings.filter((x) => talk.has(x.id)).map((x) => {
+    const t = talk.get(x.id)!;
+    return { id: x.id, name: x.name, rank: x.rank, prev: x.previous_rank ?? null, ai: t.ai, mentions: t.mentions, sources: sites.get(x.id)?.size ?? null, old: old?.get(x.id) ?? null };
+  });
+  return rows.length ? { key, name: r.category.name_ko, aiTotal: scored.size, trials: Math.max(...[...talk.values()].map((t) => t.trials)), questions, rows: rows.sort((a, b) => a.rank - b.rank) } : null;
 }
 
-async function load(): Promise<Snapshot | null> {
+const major = (v: string) => v.split(".")[0];
+/** 4주 전 순위. GenRank 문서: 측정 방식의 큰 버전이 다르면(4.x 와 7.x) 비교할 수 없다. 그때는 null */
+export function comparable(h: History | null, week: string | null | undefined): Map<string, number> | null {
+  if (!h || !week) return null;
+  const then = new Date(Date.parse(week) - GROWTH_WEEKS * 7 * 86_400_000).toISOString().slice(0, 10);
+  const a = h.weeks.find((w) => w.week_start === then), b = h.weeks.find((w) => w.week_start === week);
+  if (!a || !b || major(a.methodology_version) !== major(b.methodology_version)) return null;
+  return new Map(h.points.filter((p) => p.week_start === then).map((p) => [p.entity_id, p.rank]));
+}
+
+const countBrands = (raw: RawCat[]) => {
+  const n = new Map<string, number>();
+  for (const c of raw) for (const x of c.rows) n.set(x.id, (n.get(x.id) ?? 0) + 1);
+  return n;
+};
+/** 카테고리별 순위를 브랜드별로 집계한다. 한 카테고리에만 나오는 브랜드는 팀이 될 수 없어 뺀다. */
+export function buildSnapshot(raw: RawCat[], over: Map<string, Overview>, week: string, fetchedAt: string): Snapshot {
+  const n = countBrands(raw), name = new Map(raw.flatMap((c) => c.rows.map((x) => [x.id, x.name] as const)));
+  const ids = [...n].filter(([, k]) => k >= 2).map(([id]) => id), no = new Map(ids.map((id, i) => [id, i]));
+  return {
+    week, fetchedAt, stale: false,
+    brands: ids.map((id) => [id, name.get(id)!, (over.get(id)?.co_mentions ?? []).flatMap((c) => no.get(c.id) ?? [])]),
+    cats: raw.map((c) => ({
+      key: c.key, name: c.name, aiTotal: c.aiTotal, trials: c.trials, questions: c.questions,
+      rows: c.rows.flatMap((x): SnapRow[] => (no.has(x.id) ? [[no.get(x.id)!, x.rank, x.prev, x.ai, x.mentions, x.sources, x.old, over.get(x.id)?.categories.find((k) => k.key === c.key)?.questions ?? null]] : [])),
+    })),
+  };
+}
+
+type Stored = Snapshot & { missing: number };
+async function load(): Promise<Stored | null> {
   const row = await prisma.appState.findUnique({ where: { key: KEY } });
-  return (row?.value ?? null) as Snapshot | null;
+  return (row?.value ?? null) as Stored | null;
 }
 
 /** 화면용: 저장해 둔 자료만 읽는다. 없으면 null(가짜 브랜드를 만들지 않는다). */
 export async function readSnapshot(): Promise<Snapshot | null> {
   const [s, run] = await Promise.all([load(), readLatestRun()]);
-  return s && { ...s, stale: !!run?.week && run.week > s.week };
+  if (!s) return null;
+  const { week, fetchedAt, brands, cats } = s;
+  return { week, fetchedAt, brands, cats, stale: !!run?.week && run.week > week };
 }
 
-const playable = (cats: Cat[]) => {
-  const n = (p: Pos) => cats.filter((c) => positionOf(c.key) === p).length;
-  return n("FW") >= 1 && n("MF") >= 1 && n("DF") >= 1 && n("GK") >= 1;
-};
-
-/** 주간 갱신. 카테고리마다 순위 1건 · AI 언급 수 1건. 이번 주 저장본이 있으면 부르지 않는다. */
+/**
+ * 주간 갱신. 이번 주 저장본이 있는 응답은 부르지 않는다.
+ *   카테고리마다: 순위 · AI 언급 · 인용 출처 (+ 비교할 수 있을 때만 4주 전 순위)
+ *   게임에 나오는 브랜드마다: overview 1건 (질문 등장 · 함께 언급된 브랜드). 선수마다 부르지 않는다.
+ */
 export async function refreshGame(run: LatestRun | null): Promise<string> {
   const limit = String(TRACK_PER_CATEGORY);
-  const cats: Cat[] = [];
-  const weeks: string[] = [];
-  let waiting = 0;
+  let missing = 0; // 이번 주 것을 아직 못 받은 응답 수
   let failed = 0; // 연속 실패. 3번이면 API 가 멈춘 것으로 보고 이번 회차에는 더 부르지 않는다(3시간 뒤 다시 확인).
-  for (const key of SQUAD_CATEGORIES) {
-    const get = async (what: "rankings" | "matrix") => {
-      const path = `/categories/${key}/${what}`;
-      const o = { bucket: "batch" as const, purpose: `game-${what}`, run };
-      const saved = await cachedGet(path, { limit }, { ...o, allowFetch: false });
-      if (saved.kind === "not_found" || (saved.kind === "ok" && !saved.stale)) return saved;
-      if (failed >= 3 || !(await waitForMinuteWindow(1))) return saved;
-      const got = await cachedGet(path, { limit }, { ...o, allowFetch: true });
-      failed = got.kind === "missing" || (got.kind === "ok" && got.stale) ? failed + 1 : 0;
-      return got;
-    };
-    const [rk, mx] = [await get("rankings"), await get("matrix")];
-    if (rk.kind === "not_found" || mx.kind === "not_found") continue; // GenRank 에서 없어진 카테고리
-    if (rk.kind !== "ok" || mx.kind !== "ok" || rk.stale || mx.stale) {
-      waiting += 1;
-      continue;
+  async function get<T>(schema: z.ZodType<T>, path: string, params: Record<string, string>, purpose: string): Promise<T | null> {
+    const o = { bucket: "batch" as const, purpose: `game-${purpose}`, run, keep: (b: unknown) => schema.safeParse(b).data ?? b };
+    let got: Cached = await cachedGet(path, params, { ...o, allowFetch: false });
+    const lacking = () => got.kind === "missing" || (got.kind === "ok" && got.stale);
+    // 분당 제한(429)에 걸렸으면 풀릴 때까지 기다렸다가 한 번 더 받는다. 하루 한도처럼 오래 걸리는 제한은 다음 회차로 미룬다.
+    for (let i = 0; i < 2 && lacking() && failed < 3; i++) {
+      const wait = (await blockedUntil()) - Date.now();
+      if (wait > 90_000) break;
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait + 1_000));
+      if (!(await waitForMinuteWindow(1))) break;
+      got = await cachedGet(path, params, { ...o, allowFetch: true });
+      if (!lacking()) failed = 0;
+      else if ((await blockedUntil()) <= Date.now()) {
+        failed += 1;
+        break;
+      }
     }
-    const r = RankingsResponse.safeParse(rk.body), m = MatrixResponse.safeParse(mx.body);
-    const cat = r.success && m.success ? buildCategory(key, r.data, m.data) : null;
-    if (!cat || !r.data?.week_start) continue;
-    cats.push(cat);
-    weeks.push(r.data.week_start);
+    if (got.kind === "not_found") return null; // GenRank 에서 없어진 항목
+    if (got.kind === "missing" || got.stale) {
+      missing += 1;
+      return null;
+    }
+    return schema.safeParse(got.body).data ?? null;
   }
+
+  const list = await get(CategoriesResponse, "/categories", { limit: "1000" }, "categories");
+  const asked = new Map(list?.categories.map((c) => [c.key, c.questions ?? 0]));
+  const cats: RawCat[] = [];
+  const weeks: string[] = [];
+  let trend: boolean | null = null; // 4주 전과 비교할 수 있는지. 첫 카테고리로 한 번만 확인한다.
+  for (const { key } of CATEGORIES) {
+    const r = await get(RankingsResponse, `/categories/${key}/rankings`, { limit }, "rankings");
+    const m = await get(MatrixResponse, `/categories/${key}/matrix`, { limit }, "matrix");
+    const g = await get(CategoryGraphResponse, `/categories/${key}/graph`, { nodes: limit, domains: "30" }, "graph");
+    if (!r?.week_start || !m) continue;
+    const h: History | null = trend === false ? null : await get(CategoryHistoryResponse, `/categories/${key}/history`, { weeks: String(GROWTH_WEEKS + 1), top: limit }, "history");
+    if (trend === null && h) trend = comparable(h, r.week_start) != null;
+    const cat = buildCategory(key, r, m, g, h, asked.get(key) ?? 0);
+    if (!cat) continue;
+    cats.push(cat);
+    weeks.push(r.week_start);
+  }
+  const over = new Map<string, Overview>();
+  for (const [id, n] of countBrands(cats)) {
+    if (n < MIN_TEAM_CARDS) continue;
+    const o = await get(OverviewResponse, `/entities/${encodeURIComponent(id)}/overview`, {}, "overview");
+    if (o) over.set(id, o);
+  }
+
   const old = await load();
   const week = weeks.sort().at(-1);
-  // 한 주의 자료가 모두 모였을 때만 바꾼다. 갱신 도중이나 API 장애 때는 지난 자료로 계속 플레이한다.
-  // 처음(저장본 없음)에는 네 포지션이 갖춰지면 열고, 같은 주라면 카테고리가 늘어날 때마다 바꾼다.
-  const better = !!week && playable(cats) && (waiting === 0 || !old || (old.week === week && cats.length > old.cats.length));
+  const all = (["FW", "MF", "DF", "GK"] as Pos[]).every((p) => cats.some((c) => positionOf(c.key) === p));
+  // 한 주의 자료가 모두 모였을 때만 바꾼다. 갱신 도중에 바꾸면 선수가 사라졌다 나타난다.
+  // 저장본이 아예 없거나 같은 주라면, 카테고리 순위가 모두 모인 뒤 변수가 늘어날 때마다 바꾼다.
+  const complete = cats.length >= CATEGORIES.length * 0.9;
+  const better = !!week && all && (missing === 0 || (complete && (!old || (old.week === week && missing < old.missing))));
   if (better) {
-    const value: Snapshot = { week, fetchedAt: new Date().toISOString(), stale: false, cats };
+    const value: Stored = { ...buildSnapshot(cats, over, week, new Date().toISOString()), missing };
     await prisma.appState.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
   }
-  return `선수단 ${cats.length}/${SQUAD_CATEGORIES.length} 카테고리 · ${week ?? "?"} 주${waiting ? ` · 못 받음 ${waiting}` : ""}${better ? " · 저장" : ""}`;
+  return `카테고리 ${cats.length}/${CATEGORIES.length} · 브랜드 ${over.size} · ${week ?? "?"} 주 · 4주 전 비교 ${trend ? "가능" : "불가"}${missing ? ` · 못 받음 ${missing}` : ""}${better ? " · 저장" : ""}`;
 }

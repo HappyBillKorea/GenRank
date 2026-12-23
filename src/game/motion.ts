@@ -27,7 +27,7 @@ function bases(m: Match, side: Side) {
 
 export function createScene(m: Match): Scene {
   const actors = (["home", "away"] as Side[]).flatMap((side) => bases(m, side).map(({ p, x, y }, i): Actor => ({
-    id: p.card.id, name: p.card.name, cat: p.card.cat, side, role: p.role, sta: p.sta, x, y, vx: 0, vy: 0, face: side === "home" ? 1 : -1, pose: "run", poseLeft: 0, step: i, leaving: false, phase: i * 1.7 + (side === "home" ? 0 : 0.9),
+    id: p.card.id, name: p.card.label, cat: p.card.cat, side, role: p.role, sta: p.sta, x, y, vx: 0, vy: 0, face: side === "home" ? 1 : -1, pose: "run", poseLeft: 0, step: i, leaving: false, phase: i * 1.7 + (side === "home" ? 0 : 0.9),
   })));
   const first = actors.find((a) => a.side === "home" && a.role === "MF")!;
   return { actors, ball: { x: 50, y: 50, z: 0 }, holder: first.id, flight: null, hold: 0.6, play: null, last: 0, calm: 0, clock: 0 };
@@ -190,7 +190,7 @@ function sync(s: Scene, m: Match) {
     for (const p of m[side].field) {
       if (s.actors.some((a) => a.side === side && a.id === p.card.id)) continue;
       const out = s.actors.find((a) => a.side === side && a.leaving);
-      s.actors.push({ id: p.card.id, name: p.card.name, cat: p.card.cat, side, role: p.role, sta: p.sta, x: (out?.x ?? 0) < 50 ? -6 : 106, y: out?.y ?? 50, vx: 0, vy: 0, face: 1, pose: "run", poseLeft: 0, step: 0, leaving: false, phase: s.actors.length * 1.3 });
+      s.actors.push({ id: p.card.id, name: p.card.label, cat: p.card.cat, side, role: p.role, sta: p.sta, x: (out?.x ?? 0) < 50 ? -6 : 106, y: out?.y ?? 50, vx: 0, vy: 0, face: 1, pose: "run", poseLeft: 0, step: 0, leaving: false, phase: s.actors.length * 1.3 });
     }
   }
 }
