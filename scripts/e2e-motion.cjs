@@ -48,13 +48,17 @@ const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(el
       if (!seen.goal && l.goal > last.goal) { await page.clock.runFor(330); seen.goal = 1; first.net = await page.$$eval("[data-net]", (e) => e.map((x) => x.style.transform)); await shot("a5-goal"); }
       if (!seen.formation && t > 14) {
         const a = await pos(page), f = await page.getAttribute('[data-f][aria-pressed="true"]', "data-f");
-        await page.click(`[data-f="${f === "attack" ? "defense" : "attack"}"]`); await page.clock.runFor(700);
+        await page.click(`[data-f="${f === "attack" ? "defense" : "attack"}"]`);
+        for (let k = 0; k < 80 && !(await page.locator("[data-note]").count()); k++) await page.clock.runFor(50);
+        await page.clock.runFor(650);
         seen.formation = 1; first.note = (await page.innerText("[data-note]")).replace(/\s+/g, " "); await shot("a6-formation");
         const b = await pos(page); first.moved = Object.keys(a).filter((k) => b[k] && Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1]) > 12).length;
       }
       if (!seen.sub && t > 32) {
         const before = Object.keys(await pos(page)).length;
-        await page.click("[data-sub]"); await page.locator("[data-bench] .pick").first().click(); await page.click("[data-confirm]"); await page.clock.runFor(420);
+        await page.click("[data-sub]"); await page.locator("[data-bench] .pick").first().click(); await page.click("[data-confirm]");
+        for (let k = 0; k < 80 && (await page.locator("[data-booked]").count()); k++) await page.clock.runFor(50);
+        await page.clock.runFor(420);
         seen.sub = 1; first.during = [before, Object.keys(await pos(page)).length]; await shot("a7-sub");
         await page.clock.runFor(2500); first.after = Object.keys(await pos(page)).length;
       }

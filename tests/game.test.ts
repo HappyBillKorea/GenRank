@@ -176,8 +176,8 @@ test("임대: 다른 팀 선수를 2명까지, 원래 팀이 남고, 돌려보�
 });
 
 test("리그: 3승이면 승격, 강등 포인트 4면 강등", () => {
-  let v = start();
-  const play = (us: number, them: number) => { const r = settle(v, { us, them, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: snap.week, at: 1, scorers: [], formations: ["balanced"], subs: 0 }); v = r.save; return r.move; };
+  let v = start(), n = 0;
+  const play = (us: number, them: number) => { const r = settle(v, { id: `g${n++}`, us, them, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: snap.week, at: 1, scorers: [], formations: ["balanced"], subs: 0 }); v = r.save; return r.move; };
   assert.deepEqual([play(1, 0), play(1, 0), play(1, 0)], [null, null, "up"]);
   assert.deepEqual([play(0, 1), play(0, 1), play(0, 1), play(0, 1)], [null, null, null, "down"]);
   const t = totalsOf(v.matches, v.carry);
@@ -239,7 +239,9 @@ test("누적 전적 · 더비 · 상대별 전적 · 오래된 경기 접기", (
   order.forEach((o, i) => { f = addMatch(f.matches, f.carry, g(i, o), 3); });
   assert.equal(f.matches.length, 3);
   assert.deepEqual(totalsOf(f.matches, f.carry), t, "접어도 누적 숫자는 같다");
-  const v = settle(start(), { us: 2, them: 1, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: "", at: 1, scorers: [], formations: ["balanced"], subs: 0 }).save;
+  const v = settle(start(), { id: "one", us: 2, them: 1, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: "", at: 1, scorers: [], formations: ["balanced"], subs: 0 }).save;
+  const twice = settle(v, { id: "one", us: 2, them: 1, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: "", at: 1, scorers: [], formations: ["balanced"], subs: 0 });
+  assert.deepEqual([twice.save, twice.coins], [v, 0], "같은 경기 ID 는 기록 · 코인 · 리그 포인트를 한 번만 준다");
   const c = clearRecords(v);
   assert.deepEqual([c.matches, c.carry, c.team, c.unlocked, c.league, c.coins], [[], NO_CARRY, v.team, v.unlocked, v.league, v.coins]);
 });

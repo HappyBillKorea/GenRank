@@ -204,7 +204,10 @@ export const loanOut = (v: Save, id: string): Save => autoDeck({ ...v, loans: v.
 
 export type Settled = { save: Save; outcome: Outcome; coins: number; move: "up" | "down" | null };
 /** 경기 결과 반영: 이기면 승격 포인트 +3, 비기면 +1, 지면 강등 포인트 +1(이기면 1 줄어든다) */
-export function settle(v: Save, r: Pick<MatchRecord, "us" | "them" | "rating" | "rival" | "derby" | "week" | "at" | "scorers" | "formations" | "subs">): Settled {
+export function settle(v: Save, r: Pick<MatchRecord, "us" | "them" | "rating" | "rival" | "derby" | "week" | "id" | "at" | "scorers" | "formations" | "subs">): Settled {
+  // 같은 경기는 한 번만 센다. 이미 남긴 경기면 코인도 리그 포인트도 다시 주지 않는다.
+  const done = v.matches.find((m) => m.id === r.id);
+  if (done) return { save: v, outcome: done.outcome, coins: 0, move: null };
   const outcome: Outcome = r.us > r.them ? "win" : r.us < r.them ? "loss" : "draw";
   const coins = REWARD[outcome] + r.us * REWARD.perGoal + (r.derby && outcome === "win" ? DERBY_COINS : 0);
   let { tier, up, down } = v.league;
@@ -218,7 +221,7 @@ export function settle(v: Save, r: Pick<MatchRecord, "us" | "them" | "rating" | 
     if (tier > 0) [tier, up, down, move] = [tier - 1, 0, 0, "down"];
     else down = DEMOTE_AT;
   }
-  const item: MatchRecord = { id: uuid(), mine: { ...v.team }, tier: v.league.tier, outcome, ...r };
+  const item: MatchRecord = { mine: { ...v.team }, tier: v.league.tier, outcome, ...r };
   return { save: { ...v, coins: v.coins + coins, league: { tier, up, down }, ...addMatch(v.matches, v.carry, item) }, outcome, coins, move };
 }
 /** 경기 기록만 지운다. 팀 · 해금 · 임대 · 코인 · 리그 등급은 그대로 둔다. */

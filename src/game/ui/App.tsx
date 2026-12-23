@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { BookOpenCheck, House, Sparkles, Trophy } from "lucide-react";
 import { GAME_NAME } from "../config";
 import { createMatch, managerRating, type Match } from "../engine";
-import { detailsOf, PROFILE_KEY, readProfile, type Profile } from "../records";
+import { detailsOf, PROFILE_KEY, readProfile, uuid, type Profile } from "../records";
 import { collectable, myTeam, newSave, OLD_SAVE_KEY, parseSave, rivalFor, SAVE_KEY, settle, SNAP_KEY, startable, syncWeek, type Loaded, type Rival, type Save, type Settled } from "../save";
 import type { BrandTeam, Snapshot } from "../stats";
 import { Source } from "./bits";
@@ -73,8 +73,15 @@ function NotReady() {
   );
 }
 
-type Screen = { at: "pick" } | { at: "tabs" } | { at: "match"; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
+type Screen = { at: "pick" } | { at: "tabs" } | { at: "match"; id: string; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
 
+// 진행 중인 경기 표시. 이 탭에서만 보여서 다른 탭의 경기를 중단으로 잘못 알리지 않는다.
+const LIVE_KEY = "rankmon.live";
+const live = {
+  get: () => { try { return sessionStorage.getItem(LIVE_KEY); } catch { return null; } },
+  set: (id: string) => { try { sessionStorage.setItem(LIVE_KEY, id); } catch { /* 저장이 막힌 브라우저 */ } },
+  clear: () => { try { sessionStorage.removeItem(LIVE_KEY); } catch { /* 저장이 막힌 브라우저 */ } },
+};
 const erase = (k: string) => {
   try {
     localStorage.removeItem(k);
@@ -112,6 +119,8 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
   const [screen, setScreen] = useState<Screen>(() => ({ at: save ? "tabs" : "pick" }));
   const [tab, setTab] = useState<Tab>("home");
   const [saved, setSaved] = useState(true);
+  // 경기 중에 새로고침하면 표시가 남아 있다. 그 경기는 전적에 넣지 않는다.
+  const [stopped, setStopped] = useState(() => { const id = live.get(); return !!id && !!save && !save.matches.some((m) => m.id === id); });
 
   const commit = (next: Save) => {
     setSave(next);
@@ -119,6 +128,7 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
   };
   useEffect(() => {
     if (fromServer) write(SNAP_KEY, JSON.stringify(snap));
+    live.clear();
     write(PROFILE_KEY, JSON.stringify(profile));
     if (save) write(SAVE_KEY, JSON.stringify(save));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 열었을 때 한 번: 새 주 자료를 저장본에 반영
@@ -136,7 +146,10 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
   };
   const kickoff = (v: Save) => {
     const rival = rivalFor(snap, v, Math.random);
-    go({ at: "match", rival, match: createMatch(myTeam(v), rival.team, Math.floor(Math.random() * 2 ** 31)) });
+    const id = uuid();
+    live.set(id);
+    setStopped(false);
+    go({ at: "match", id, rival, match: createMatch(myTeam(v), rival.team, Math.floor(Math.random() * 2 ** 31)) });
   };
   const choose = (t: BrandTeam) => {
     const v = newSave(snap, t, Date.now());
@@ -146,14 +159,16 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
 
   if (screen.at === "pick" || !save) return <PickTeam snap={snap} onChoose={choose} onPlay={kickoff} />;
   if (screen.at === "match") {
-    const { rival } = screen;
-    const finish = (match: Match) => {
+    const { id, rival } = screen;
+    // 종료 휘슬(또는 결과 바로보기)에서 바로 저장한다. 결과 화면을 새로고침하거나 다시 불려도 같은 경기 ID 라 한 번만 남는다.
+    const record = (match: Match) => {
       const rating = managerRating(match);
-      const settled = settle(save, { us: match.score.home, them: match.score.away, rating, rival: { id: rival.id, name: match.away.name }, derby: rival.derby, week: snap.week, at: Date.now(), ...detailsOf(match, screen.match.home.formation) });
+      const settled = settle(save, { id, us: match.score.home, them: match.score.away, rating, rival: { id: rival.id, name: match.away.name }, derby: rival.derby, week: snap.week, at: Date.now(), ...detailsOf(match, screen.match.home.formation) });
       commit(settled.save);
-      go({ at: "result", match, rival, settled, rating });
+      live.clear();
+      return { match, rival, settled, rating };
     };
-    return <MatchView initial={screen.match} rival={rival} tier={save.league.tier} snap={snap} onEnd={finish} />;
+    return <MatchView key={id} initial={screen.match} rival={rival} tier={save.league.tier} snap={snap} onWhistle={record} onResult={(r) => go({ at: "result", ...r })} />;
   }
   if (screen.at === "result")
     return <Result {...screen} snap={snap} onAgain={() => kickoff(save)} onHome={(to) => { setTab(to); go({ at: "tabs" }); }} />;
@@ -165,6 +180,7 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
         <span className="coins" aria-label={`코인 ${save.coins}`}><i aria-hidden />{save.coins.toLocaleString("ko-KR")}</span>
       </header>
       {!saved && <p className="warn" role="alert">이 브라우저가 저장을 막아서 창을 닫으면 기록이 사라져요. 시크릿 모드라면 일반 창에서 열어 주세요.</p>}
+      {stopped && <p className="warn" role="status" data-stopped>중단된 경기는 전적에 반영되지 않았어요. <button className="linkbtn" onClick={() => setStopped(false)}>확인</button></p>}
       <main className="page">
         {tab === "home" && <Home save={save} snap={snap} commit={commit} onPlay={() => kickoff(save)} />}
         {tab === "gacha" && <Gacha save={save} snap={snap} commit={commit} />}

@@ -5,10 +5,13 @@ import type { Match, MatchEvent, Side } from "./engine";
 import { spots } from "./layout";
 import { statsOf } from "./stats";
 
-/** 공격이 계산된 뒤 슛이 골문에 닿을 때까지 걸리는 시간(초). 점수와 중계는 이만큼 늦게 보여 준다. */
-export const REVEAL = 1.45;
-/** 슛하는 순간 */
-export const SHOOT_AT = 1.0;
+/** 연출의 시간 예산(경기 시계의 초). 공격 간격은 가장 짧아도 3.7초라 평소에는 밀리지 않는다. */
+export const BUDGET = {
+  /** 공을 받아 슛 자리로 가는 시간. 연출이 밀렸을 때는 rush 를 쓴다. */
+  build: 1.0, rush: 0.45,
+  /** 슛이 골문에 닿는 시간. 아래 넷은 밀려도 줄이지 않는다. */
+  strike: 0.45, goal: 1.5, save: 0.55, miss: 0.6,
+};
 /** 벤치 자리(오른쪽 옆줄 밖) */
 export const BENCH = { x: 109, home: 68, away: 32 };
 
@@ -22,11 +25,13 @@ type Vec = { x: number; y: number };
 type Flight = { from: Vec; to: Vec; t: number; dur: number; toId: string | null };
 export type Scene = {
   actors: Actor[]; ball: Vec; holder: string | null; flight: Flight | null; hold: number;
-  play: { e: MatchEvent; shot: boolean; done: boolean; spot: Vec; target: Vec } | null;
+  /** 재생을 기다리는 공격 이벤트 */
+  queue: MatchEvent[];
+  play: { e: MatchEvent; t: number; build: number; shot: boolean; done: boolean; spot: Vec; target: Vec } | null;
   tackle: { thief: string; victim: string; t: number } | null;
   /** 그리는 쪽에서 쓰는 효과: 슛 확대(남은 초), 골망 흔들림(남은 초와 어느 골문) */
   zoom: number; net: { t: number; top: boolean } | null;
-  last: number; calm: number; clock: number; nextRun: number;
+  calm: number; clock: number; nextRun: number;
   /** 무엇이 재생됐는지. 테스트와 화면 확인에 쓴다. */
   log: { pass: number; tackle: number; run: number; shot: number; save: number; goal: number };
 };
@@ -37,7 +42,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const dir = (s: Side) => (s === "home" ? -1 : 1);
 const goalY = (attacker: Side) => (attacker === "home" ? 0 : 100);
 const other = (s: Side): Side => (s === "home" ? "away" : "home");
-const isShot = (e: MatchEvent) => e.kind === "goal" || e.kind === "save" || e.kind === "miss";
+export const isShot = (e: MatchEvent) => e.kind === "goal" || e.kind === "save" || e.kind === "miss";
 
 /** 체력에 따른 움직임(0.3~1). 체력 58 위로는 그대로고 아래로 갈수록 느려진다. 올라운더는 더 늦게 느려진다. */
 export const paceOf = (sta: number, all: boolean) => 0.3 + 0.7 * clamp((sta - (all ? -4 : 12)) / 46, 0, 1);
@@ -56,13 +61,19 @@ export function createScene(m: Match): Scene {
   const actors = (["home", "away"] as Side[]).flatMap((side) => bases(m, side).map(({ p, x, y }, i) => actorOf(p, side, { x, y }, i * 1.7 + (side === "home" ? 0 : 0.9))));
   const first = actors.find((a) => a.side === "home" && a.role === "MF")!;
   return {
-    actors, ball: { x: 50, y: 50 }, holder: first.id, flight: null, hold: 0.6, play: null, tackle: null, zoom: 0, net: null, last: 0, calm: 0, clock: 0, nextRun: 1.2,
+    actors, ball: { x: 50, y: 50 }, holder: first.id, flight: null, hold: 0.6, queue: [], play: null, tackle: null, zoom: 0, net: null, calm: 0, clock: 0, nextRun: 1.2,
     log: { pass: 0, tackle: 0, run: 0, shot: 0, save: 0, goal: 0 },
   };
 }
 
-/** 장면을 dt 초만큼 움직인다. t 는 경기 시각, expect 는 곧 있을 공격을 할 팀(있으면 그 팀이 공을 갖게 한다). */
-export function advance(s: Scene, m: Match, t: number, dt: number, expect: Side | null, rnd: () => number = Math.random) {
+/**
+ * 장면을 경기 시계로 dt 초만큼 움직인다. m 은 화면에 서 있는 선수 구성, expect 는 곧 있을 공격을 할 팀(있으면 그 팀이 공을 갖게 한다).
+ * 이번에 결과가 드러난(공이 골문에 닿은) 이벤트를 돌려준다. 점수와 중계는 이때 바꾼다.
+ */
+export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd: () => number = Math.random): MatchEvent | null {
+  let revealed: MatchEvent | null = null;
+  // 연출이 2개 이상 밀리면 평상시 움직임과 패스를 건너뛰고 따라잡는다.
+  const behind = s.queue.length >= 2;
   s.clock += dt;
   sync(s, m);
   const on = s.actors.filter((a) => !a.leaving);
@@ -81,14 +92,13 @@ export function advance(s: Scene, m: Match, t: number, dt: number, expect: Side 
     s.hold = 0.35 + rnd() * 0.5;
   };
 
-  // ── 새로 계산된 공격 → 슛 장면 시작 ──
-  const shots = m.events.filter(isShot);
-  if (shots.length > s.last) {
-    s.last = shots.length;
+  // ── 기다리던 공격 → 슛 장면 시작 ──
+  if (!s.play && s.queue.length) {
+    const e = s.queue.shift()!;
     s.tackle = null;
-    const e = shots[shots.length - 1], d = dir(e.side), g = goalY(e.side), left = rnd() < 0.5 ? -1 : 1;
+    const d = dir(e.side), g = goalY(e.side), left = rnd() < 0.5 ? -1 : 1;
     s.play = {
-      e, shot: false, done: false, spot: { x: 34 + rnd() * 32, y: g - d * 24 },
+      e, t: 0, build: behind ? BUDGET.rush : BUDGET.build, shot: false, done: false, spot: { x: 34 + rnd() * 32, y: g - d * 24 },
       target: e.kind === "goal" ? { x: 50 + left * 6.5, y: g + d * 2.6 } : e.kind === "save" ? { x: 50 + left * 7, y: g - d * 4.5 } : { x: 50 + left * 16, y: g + d * 3 },
     };
     const shooter = actor(e.id);
@@ -98,19 +108,21 @@ export function advance(s: Scene, m: Match, t: number, dt: number, expect: Side 
   // ── 슛 → 골 · 선방 · 빗나감 ──
   const play = s.play;
   if (play) {
-    const since = t - play.e.t, gk = keeper(other(play.e.side)), shooter = actor(play.e.id), d = dir(play.e.side);
-    if (!play.shot && since >= SHOOT_AT) {
+    play.t += dt;
+    const since = play.t, end = play.build + BUDGET.strike, gk = keeper(other(play.e.side)), shooter = actor(play.e.id), d = dir(play.e.side);
+    if (!play.shot && since >= play.build) {
       play.shot = true;
       s.log.shot += 1;
       s.zoom = 0.3;
       if (shooter) s.ball = { x: shooter.x, y: shooter.y + d * 4 };
       kick(play.target, null, 1);
-      s.flight!.dur = REVEAL - SHOOT_AT;
+      s.flight!.dur = BUDGET.strike;
       gk.dive = 0.75;
       gk.diveTo = play.target.x >= gk.x ? 1 : -1;
     }
-    if (!play.done && since >= REVEAL) {
+    if (!play.done && since >= end) {
       play.done = true;
+      revealed = play.e;
       s.ball = { ...play.target };
       if (play.e.kind === "goal") {
         s.log.goal += 1;
@@ -124,13 +136,13 @@ export function advance(s: Scene, m: Match, t: number, dt: number, expect: Side 
         kick({ x: clamp(play.target.x + (play.target.x > 50 ? 1 : -1) * (16 + rnd() * 10), 8, 92), y: play.target.y - d * (12 + rnd() * 8) }, null, 62);
       }
     }
-    if (since >= REVEAL + (play.e.kind === "goal" ? 1.5 : play.e.kind === "save" ? 0.55 : 0.6)) {
+    if (since >= end + BUDGET[play.e.kind as "goal" | "save" | "miss"]) {
       const side = other(play.e.side);
       s.play = null;
       if (play.e.kind === "goal") {
         s.ball = { x: 50, y: 50 };
         take(on.find((a) => a.side === side && a.role === "MF")!);
-        s.calm = 0.6;
+        s.calm = s.queue.length ? 0 : 0.6;
       } else if (play.e.kind === "save") {
         const a = nearest(field(side), s.ball);
         kick(a, a.id, 60);
@@ -276,6 +288,7 @@ export function advance(s: Scene, m: Match, t: number, dt: number, expect: Side 
     const nx = v > 4 ? holder.vx / v : 0, ny = v > 4 ? holder.vy / v : d;
     s.ball = { x: s.ball.x + (holder.x + nx * 6 - s.ball.x) * k, y: s.ball.y + (holder.y + ny * 5 - s.ball.y) * k };
   }
+  return revealed;
 }
 
 /** 교체와 체력을 장면에 반영한다: 나간 선수는 벤치로, 새 선수는 벤치에서 뛰어 들어온다. */

@@ -16,23 +16,20 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.clock.install();
-  // 전적만 보므로 경기 장면은 그리지 않는다(빨리 감기가 훨씬 빨라진다).
-  await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
   const shot = (n, full) => page.screenshot({ path: path.join(OUT, `${n}.png`), fullPage: !!full });
   const tab = (n) => page.click(`.tabs button:has-text("${n}")`);
   const store = (k = "rankmon.save") => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), k);
   const text = async (s) => (await page.innerText(s)).replace(/\s+/g, " ");
   const play = async () => {
     await page.waitForSelector(".match");
-    await page.clock.runFor(12_000);
+    await page.clock.runFor(2_000);
     const f = await page.getAttribute('[data-f][aria-pressed="true"]', "data-f");
     await page.click(`[data-f="${f === "attack" ? "defense" : "attack"}"]`);
-    await page.clock.runFor(16_000);
+    await page.clock.runFor(6_000);
     await page.click("[data-sub]"); await page.locator("[data-bench] .pick").first().click(); await page.click("[data-confirm]");
-    for (let i = 0; i < 40 && !(await page.locator("[data-finish]").count()); i++) await page.clock.runFor(1_000);
-    const s = [Number(await page.innerText("[data-us]")), Number(await page.innerText("[data-them]"))];
-    await page.click("[data-finish]"); await page.waitForSelector("[data-sharecard]");
-    return s;
+    // 남은 경기는 바로 계산한다. 일반 경기와 똑같이 기록돼야 한다.
+    await page.click("[data-skip]"); await page.waitForSelector("[data-sharecard]");
+    return (await page.getAttribute("[data-sharecard]", "aria-label")).match(/(\d+) 대 (\d+)/).slice(1).map(Number);
   };
 
   await page.goto(BASE);

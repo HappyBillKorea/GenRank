@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { attack, type Match, type Side } from "../engine";
-import { advance, BENCH, createScene, type Scene } from "../motion";
+import type { Side } from "../engine";
+import { BENCH, type Scene } from "../motion";
+import type { MatchRunner } from "../runner";
 import { statsOf, type CardData } from "../stats";
 import { CatIcon } from "./icons";
 
-type Props = { m: Match; t: number; over: boolean };
 const TRAIL = 7;
 // 경기장 그림의 크기(viewBox). 토큰과 공의 자리도 같은 비율로 계산한다.
 const W = 390, H = 460, L = 16, R = 36, T = 28, B = 28;
@@ -21,17 +21,17 @@ function numbers(cards: CardData[]): Map<string, number> {
 
 /**
  * 위에서 본 경기장. React 는 토큰을 한 번만 그리고, 움직임은 requestAnimationFrame 에서 transform 과 opacity 만 바꾼다.
+ * 경기 시계도 이 프레임 하나로만 흐른다: 탭이 숨겨지거나 화면이 꺼지면 시계와 연출이 같은 곳에서 멈추고, 돌아오면 이어진다.
  */
-export function Field({ m, t, over }: Props) {
+export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () => void }) {
   const root = useRef<HTMLDivElement>(null);
-  // 그리기 루프는 React 밖에서 돈다. 최신 경기 상태만 넘겨받는다.
-  const live = useRef({ m, t, over, at: 0 });
+  const changed = useRef(onChange);
   useEffect(() => {
-    live.current = { m, t, over, at: performance.now() };
-  }, [m, t, over]);
+    changed.current = onChange;
+  }, [onChange]);
   // 벤치까지 모든 선수의 토큰을 처음에 만들어 둔다.
   const [squad] = useState(() => (["home", "away"] as Side[]).flatMap((side) => {
-    const cards = [...m[side].field, ...m[side].bench].map((p) => p.card), no = numbers(cards);
+    const cards = [...runner.m[side].field, ...runner.m[side].bench].map((p) => p.card), no = numbers(cards);
     return cards.map((card) => ({ card, side, no: no.get(card.id)! }));
   }));
 
@@ -41,28 +41,23 @@ export function Field({ m, t, over }: Props) {
     const zoom = q("[data-zoom]"), ball = q("[data-ball]"), nets = [q("[data-net=top]"), q("[data-net=bottom]")];
     const trail = [...el.querySelectorAll<HTMLElement>("[data-trail]")];
     const tokens = new Map([...el.querySelectorAll<HTMLElement>("[data-token]")].map((e) => [e.dataset.token!, { e, body: e.querySelector<HTMLElement>(".tk-body")!, ring: e.querySelector<HTMLElement>(".tk-ring")!, sta: e.querySelector<HTMLElement>(".tk-sta i")! }]));
-    const scene: Scene = createScene(live.current.m);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     let w = el.clientWidth, h = el.clientHeight;
     const size = new ResizeObserver(() => { w = el.clientWidth; h = el.clientHeight; });
     size.observe(el);
     const past: { x: number; y: number }[] = [];
-    let raf = 0, last = performance.now(), peeked: Match | null = null, expect: Side | null = null;
+    let raf = 0, last = performance.now(), version = -1;
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const real = (now - last) / 1000;
       last = now;
-      const { m, over, at } = live.current, t = live.current.t + Math.min(0.12, (now - at) / 1000);
-      // 다음 공격을 할 팀만 미리 본다(결과는 감독이 개입하면 다시 계산된다).
-      if (peeked !== m) {
-        peeked = m;
-        const next = m.schedule[0];
-        expect = next == null ? null : (attack(m, next).events.find((e) => e.t === next && e.p != null)?.side ?? null);
+      if (!runner.over) runner.step(real);
+      paint(runner.scene, calm.matches, runner.over);
+      if (version !== runner.version) {
+        version = runner.version;
+        changed.current();
       }
-      const soon = m.schedule[0] != null && m.schedule[0] - t < 1.9;
-      if (!over) advance(scene, m, t, dt, soon ? expect : null);
-      paint(scene, calm.matches, over);
     };
     const paint = (s: Scene, still: boolean, over: boolean) => {
       const here = new Set<string>();
@@ -107,6 +102,7 @@ export function Field({ m, t, over }: Props) {
         n.style.transform = hit > 0 ? `scaleY(${1 + (still ? 0.25 : 0.75 * Math.abs(Math.cos((1 - hit) * 11))) * hit})` : "none";
       });
       el.dataset.log = JSON.stringify(s.log);
+      el.dataset.busy = s.play ? s.play.e.kind : "";
     };
     // 탭이 숨겨지면 멈추고, 돌아오면 이어서 돈다.
     const visible = () => {
@@ -122,7 +118,7 @@ export function Field({ m, t, over }: Props) {
       size.disconnect();
       document.removeEventListener("visibilitychange", visible);
     };
-  }, []);
+  }, [runner]);
 
   return (
     <div ref={root} className="field" role="img" aria-label="경기 장면" data-field>
