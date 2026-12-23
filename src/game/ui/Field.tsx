@@ -264,6 +264,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       if (real < 0.25) pace += (real * 1000 - pace) * 0.04;
       lag = Math.min(3, Math.max(1, (pace - 17.5) / 3.5 + 1));
       const s = runner.scene, still = calm.matches, dt = Math.min(0.1, real);
+      // 감독이 교체나 포메이션을 누르면 다시보기를 끝내고 바로 적용한다.
+      if (play && runner.orders.length) endReplay();
       if (play && !runner.over) {
         // 다시보기 동안 경기 시계는 멈춰 있다.
         play.t += dt * REPLAY.slow;
@@ -283,7 +285,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       if (still) [cam.x, cam.y, cam.s] = [w / 2, h / 2, 1];
       else aim(s, dt * runner.speed, false, 1);
       paint(s, still);
-      if (s.goalFx && s.goalFx.t > REPLAY.start && s.play?.e.side === "home" && shown < REPLAY.max && runner.speed === 1 && !still && !runner.over && !runner.clutch) {
+      if (s.goalFx && s.goalFx.t > REPLAY.start && s.play?.e.side === "home" && shown < REPLAY.max && runner.speed === 1 && !still && !runner.over && !runner.clutch && !runner.orders.length) {
         const hit = s.play.build, end = hit + BUDGET.strike + REPLAY.after, shots = reel.filter((x) => x.play!.t >= hit - REPLAY.before && x.play!.t <= end);
         shown += 1;
         if (shots.length > 10) {
