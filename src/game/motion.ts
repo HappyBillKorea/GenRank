@@ -17,7 +17,7 @@ export const BENCH = { x: 109, home: 68, away: 32 };
 
 export type Actor = {
   id: string; side: Side; role: Pos; sta: number; all: boolean;
-  x: number; y: number; vx: number; vy: number; phase: number; leaving: boolean;
+  x: number; y: number; vx: number; vy: number; /** 천천히 따라가는 목표 자리와 다음에 돌아설 수 있을 때까지 남은 시간 */ gx: number; gy: number; turn: number; phase: number; leaving: boolean;
   /** 남은 시간(초): 몸싸움 흔들림 · 골 세리머니 · 몸 날리기 · 비틀거림 · 침투 */
   bump: number; jump: number; dive: number; stun: number; run: number; diveTo: number; runTo: Vec;
   /** 전신 그림: 바라보는 쪽, 달린 거리에 맞춘 걸음, 동작마다 남은 시간(슛 · 패스 · 받기 · 슬라이딩 · 아쉬움) */
@@ -59,7 +59,7 @@ function bases(m: Match, side: Side) {
   return field.map((p, i) => ({ p, x: side === "home" ? at[i].x : 100 - at[i].x, y: side === "home" ? 50 + at[i].y / 2 : 50 - at[i].y / 2 }));
 }
 const actorOf = (p: Match["home"]["field"][number], side: Side, at: Vec, phase: number): Actor => ({
-  id: p.card.id, side, role: p.role, sta: p.sta, all: statsOf(p.card).all, ...at, vx: 0, vy: 0, phase, leaving: false,
+  id: p.card.id, side, role: p.role, sta: p.sta, all: statsOf(p.card).all, ...at, vx: 0, vy: 0, gx: at.x, gy: at.y, turn: 0, phase, leaving: false,
   bump: 0, jump: 0, dive: 0, stun: 0, run: 0, diveTo: 0, runTo: at,
   face: side === "home" ? 1 : -1, step: phase, kick: 0, pass: 0, trap: 0, slide: 0, regret: 0,
 });
@@ -267,8 +267,8 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
   const marker = runner && nearest(field(other(runner.side)).filter((a) => a !== pressing), runner);
   for (const a of s.actors) {
     const b = base.get(a.id), pace = paceOf(a.sta, a.all), d = dir(a.side), own = a.side === "home" ? 100 : 0;
-    let tx: number, ty: number, speed = 32 * pace;
-    for (const k of ["bump", "jump", "dive", "stun", "run", "kick", "pass", "trap", "slide", "regret"] as const) a[k] = Math.max(0, a[k] - dt);
+    let tx: number, ty: number, speed = 32 * pace, direct = true;
+    for (const k of ["bump", "jump", "dive", "turn", "stun", "run", "kick", "pass", "trap", "slide", "regret"] as const) a[k] = Math.max(0, a[k] - dt);
     if (a.leaving || !b) [tx, ty, speed] = [BENCH.x, BENCH[a.side], 48];
     else if (a.x > 100) [tx, ty, speed] = [b.x, b.y, 52];
     else if (s.calm > 0) [tx, ty, speed] = [b.x, b.y, 46];
@@ -277,8 +277,9 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
       if (a.dive > 0 && play) [tx, speed] = [play.e.kind === "save" ? play.target.x : 50 + a.diveTo * 5, 46];
     } else {
       // 평상시: 자리 주변에서 흔들리며 공 쪽으로 쏠린다.
-      tx = b.x + (s.ball.x - 50) * 0.3 + Math.sin(s.clock * 1.5 + a.phase * 2.1) * 2.4;
-      ty = b.y + (s.ball.y - 50) * 0.42 + Math.cos(s.clock * 1.2 + a.phase) * 2 + (a.side === owner ? d * 8 : 0);
+      tx = b.x + (s.ball.x - 50) * 0.3 + Math.sin(s.clock * 0.55 + a.phase * 2.1) * 2.2;
+      direct = false;
+      ty = b.y + (s.ball.y - 50) * 0.42 + Math.cos(s.clock * 0.45 + a.phase) * 1.8 + (a.side === owner ? d * 8 : 0);
       if (owner && a.side !== owner) {
         // 수비: 공과 우리 골문 사이로 좁힌다.
         const k = a.role === "DF" ? 0.38 : 0.26;
@@ -293,27 +294,43 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
       else if (a === marker) [tx, ty, speed] = [runner!.x + (runner!.x < 50 ? 9 : -9), runner!.y + dir(runner!.side) * 6, 50 * pace];
       if (a.stun > 0) speed = 3;
     }
-    const dx = tx - a.x, dy = ty - a.y, far = Math.hypot(dx, dy), want = Math.min(speed, far * (a.role === "GK" || a.leaving ? 4 : 1 + 3.4 * pace)), ease = 1 - Math.exp(-dt * 8);
-    a.vx += ((far > 0.01 ? (dx / far) * want : 0) - a.vx) * ease;
-    a.vy += ((far > 0.01 ? (dy / far) * want : 0) - a.vy) * ease;
+    // 특별한 일이 없는 선수는 목표를 천천히 따라가고, 거의 다 왔으면 선다. 공이 오갈 때마다 모두가 꿈틀대지 않는다.
+    direct ||= (play != null && a.id === play.e.id) || a === holder || a === pressing || a === marker || s.tackle?.thief === a.id || a.run > 0;
+    const follow = direct ? 1 : 1 - Math.exp(-dt * 3.2);
+    a.gx += (tx - a.gx) * follow;
+    a.gy += (ty - a.gy) * follow;
+    const dx = a.gx - a.x, dy = a.gy - a.y, far = Math.hypot(dx, dy), near = direct ? 0.4 : Math.hypot(a.vx, a.vy) < 4 ? 4.5 : 1.6;
+    const want = far < near ? 0 : Math.min(speed, far * (a.role === "GK" || a.leaving ? 4 : 1 + 2.6 * pace));
+    // 속도는 다리 힘만큼만 바뀐다: 천천히 붙고, 멈출 때는 조금 빨리 줄고, 방향은 휘어 돈다.
+    const ax = (far > 0.01 ? (dx / far) * want : 0) - a.vx, ay = (far > 0.01 ? (dy / far) * want : 0) - a.vy, gap = Math.hypot(ax, ay);
+    const urgent = a.role === "GK" || a.x > 100 || a.leaving || s.tackle?.thief === a.id || (play != null && a.id === play.e.id), most = (urgent ? 260 : direct ? 175 : 125) * (0.6 + 0.4 * pace) * dt, step = Math.min(1, most / Math.max(gap, 0.001));
+    a.vx += ax * step;
+    a.vy += ay * step;
     a.x += a.vx * dt;
     a.y += a.vy * dt;
     a.step += Math.hypot(a.vx, a.vy) * dt * 0.4;
     if (a.kick === 0 && a.pass === 0 && a.dive === 0 && a.slide === 0) {
       // 달릴 때는 가는 쪽을, 서 있을 때는 공을 본다.
-      if (Math.abs(a.vx) > 5) a.face = a.vx > 0 ? 1 : -1;
-      else if (Math.hypot(a.vx, a.vy) < 6 && a !== holder && Math.abs(s.ball.x - a.x) > 6) a.face = s.ball.x > a.x ? 1 : -1;
+      const v = Math.hypot(a.vx, a.vy), to = Math.abs(a.vx) > Math.max(6, v * 0.28) ? Math.sign(a.vx) : v < 6 && a !== holder && Math.abs(s.ball.x - a.x) > 9 ? Math.sign(s.ball.x - a.x) : a.face;
+      // 한 번 돌아서면 잠깐은 다시 돌아서지 않는다.
+      if (to !== a.face && a.turn === 0) [a.face, a.turn] = [to as 1 | -1, 0.55];
     }
     if (a.role !== "GK" && !a.leaving) a.y = clamp(a.y, 11, 89);
+    if (!a.leaving && a.x < 100) a.x = clamp(a.x, 3, 97);
   }
   // 토큰이 겹치지 않게 밀어낸다(가로가 좁은 화면이라 가로 거리는 조금 작게 친다).
   for (const a of on) for (const c of on) {
     const dx = (a.x - c.x) * 0.85, dy = a.y - c.y, d = Math.hypot(dx, dy);
     if (a === c || d > 14 || d < 0.01 || a.x > 100 || c.x > 100) continue;
     if (s.tackle && [s.tackle.thief, s.tackle.victim].every((id) => id === a.id || id === c.id)) continue;
-    const push = (14 - d) * dt * 10;
-    a.x += (dx / d) * push;
-    if (a.role !== "GK") a.y += (dy / d) * push;
+    // 밀어내는 힘을 속도에 더해, 미끄러지지 않고 걸어서 비켜선다. 많이 겹쳤을 때만 자리를 바로 고친다.
+    const force = (14 - d) * dt * 26, fix = Math.max(0, 8 - d) * dt * 7;
+    a.vx += (dx / d) * force;
+    a.x += (dx / d) * fix;
+    if (a.role !== "GK") {
+      a.vy += (dy / d) * force;
+      a.y += (dy / d) * fix;
+    }
   }
   s.actors = s.actors.filter((a) => !(a.leaving && Math.abs(a.x - BENCH.x) < 2 && Math.abs(a.y - BENCH[a.side]) < 3));
   if (holder && !s.flight) {

@@ -7,7 +7,7 @@ import { BENCH, BUDGET, FX, type Scene } from "../motion";
 import type { MatchRunner } from "../runner";
 import { statsOf, type CardData } from "../stats";
 import { artKey } from "./icons";
-import { F, FRAMES, moveOf } from "./moves";
+import { animate, CELL, drawDive, drawRig, newAnim, pages, PARTS, repeated, type Pose, type Anim } from "./rig";
 
 const TRAIL = 5;
 // 잔디 그림의 크기. 아래 lens 의 원근으로 한 번에 눕힌다.
@@ -44,17 +44,22 @@ type Shot = Pick<Scene, "actors" | "ball" | "flight" | "play" | "holder" | "net"
 const snap = (s: Scene): Shot => ({ actors: s.actors.map((a) => ({ ...a })), ball: { ...s.ball }, flight: s.flight && { ...s.flight }, play: s.play && { ...s.play }, holder: s.holder, net: s.net && { ...s.net }, shotFx: s.shotFx && { ...s.shotFx }, saveFx: s.saveFx && { ...s.saveFx }, goalFx: s.goalFx && { ...s.goalFx }, clock: s.clock, log: s.log });
 
 const TEAM: Record<Side, string> = { home: "#ffffff", away: "#ff6a4d" };
-const CELL = { w: 160, h: 172 }, DUST = 10;
-/** 동작 그림 한 줄에 팀 색 외곽선을 둘러 화면 밖에 준비해 둔다. 화면에는 지금 동작 한 칸만 옮겨 그린다. */
+const DUST = 10;
+/** 부위 그림을 세 줄로 준비해 둔다: 그대로 · 먼 쪽 팔다리용으로 어둡게 · 팀 색 외곽선. 같은 그림은 나눠 쓴다. */
 function prepare(img: HTMLImageElement, color: string): HTMLCanvasElement {
-  const make = () => Object.assign(document.createElement("canvas"), { width: CELL.w * FRAMES, height: CELL.h });
-  const shape = make(), out = make(), s = shape.getContext("2d")!, g = out.getContext("2d")!;
-  s.drawImage(img, 0, 0);
-  s.globalCompositeOperation = "source-in";
-  s.fillStyle = color;
-  s.fillRect(0, 0, shape.width, shape.height);
-  for (let i = 0; i < 12; i++) g.drawImage(shape, Math.cos((i / 6) * Math.PI) * 3, Math.sin((i / 6) * Math.PI) * 3);
+  const w = CELL.w * PARTS, h = CELL.h, make = (rows: number) => Object.assign(document.createElement("canvas"), { width: w, height: h * rows });
+  const tint = (fill: string) => {
+    const c = make(1), g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = fill === color ? "source-in" : "source-atop";
+    g.fillStyle = fill;
+    g.fillRect(0, 0, w, h);
+    return c;
+  };
+  const out = make(3), g = out.getContext("2d")!, shape = tint(color);
   g.drawImage(img, 0, 0);
+  g.drawImage(tint("rgb(4 10 8 / .34)"), 0, h);
+  for (let i = 0; i < 12; i++) g.drawImage(shape, Math.cos((i / 6) * Math.PI) * 3, h * 2 + Math.sin((i / 6) * Math.PI) * 3);
   return out;
 }
 
@@ -66,7 +71,7 @@ function numbers(cards: CardData[]): Map<string, number> {
 
 /**
  * 중계 화면처럼 보이는 경기장. React 는 선수를 한 번만 그리고, 움직임은 requestAnimationFrame 에서 transform 과 opacity 만 바꾼다.
- * 달리기 같은 동작은 준비해 둔 그림에서 한 칸을 바꿔 그린다.
+ * 선수의 동작은 관절 부위를 실시간으로 돌려 작은 캔버스에 그린다(rig.ts).
  * 카메라는 공을 따라가며 당기고, 우리 골은 느린 다시보기로 한 번 더 보여 준다(그동안 경기 시계는 멈춘다).
  * 경기 시계도 이 프레임 하나로만 흐른다: 탭이 숨겨지거나 화면이 꺼지면 시계와 연출이 같은 곳에서 멈추고, 돌아오면 이어진다.
  */
@@ -87,12 +92,36 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const q = (s: string) => el.querySelector<HTMLElement>(s)!;
     const zoom = q("[data-zoom]"), turf = q(".turf"), crowd = q("[data-crowd]"), shade = q("[data-ballshade]"), bars = q("[data-bars]"), ball = q("[data-ball]"), nets = [q("[data-net=top]"), q("[data-net=bottom]")];
     const trail = [...el.querySelectorAll<HTMLElement>("[data-trail]")];
-    const tokens = new Map([...el.querySelectorAll<HTMLElement>("[data-token]")].map((e) => [e.dataset.token!, { e, body: e.querySelector<HTMLElement>(".tk-body")!, ring: e.querySelector<HTMLElement>(".tk-ring")!, shadow: e.querySelector<HTMLElement>(".tk-shadow")!, sta: e.querySelector<HTMLElement>(".tk-sta i")!, label: e.querySelector<HTMLElement>(".tk-label")!, named: 1, c: e.querySelector<HTMLCanvasElement>("canvas")!, sheet: null as HTMLCanvasElement | null, move: -1 }]));
+    const tokens = new Map([...el.querySelectorAll<HTMLElement>("[data-token]")].map((e) => [e.dataset.token!, { e, body: e.querySelector<HTMLElement>(".tk-body")!, ring: e.querySelector<HTMLElement>(".tk-ring")!, shadow: e.querySelector<HTMLElement>(".tk-shadow")!, sta: e.querySelector<HTMLElement>(".tk-sta i")!, label: e.querySelector<HTMLElement>(".tk-label")!, named: 1, c: e.querySelector<HTMLCanvasElement>("canvas")!, sheet: null as ImageBitmap | null, anim: null as Anim | null, due: 0 }]));
+    const sheets = new Map<string, Promise<ImageBitmap>>();
     for (const k of tokens.values()) {
-      const img = new Image();
-      img.onload = () => Object.assign(k, { sheet: prepare(img, TEAM[k.c.dataset.side as Side]), move: -1 });
-      img.src = `/art/${k.c.dataset.art}.webp`;
+      const { art, side } = k.c.dataset as { art: string; side: Side }, id = `${side}:${art}`;
+      if (!sheets.has(id)) sheets.set(id, new Promise<ImageBitmap>((ok) => {
+        const img = new Image();
+        img.onload = () => void createImageBitmap(prepare(img, TEAM[side])).then(ok);
+        img.src = `/art/${art}.webp`;
+      }));
+      void sheets.get(id)!.then((sheet) => { k.sheet = sheet; });
     }
+    /** 느린 기기에서 다시 쓰는 자세 그림 */
+    const album = new WeakMap<ImageBitmap, Map<string, HTMLCanvasElement>>();
+    const keep = (sheet: ImageBitmap, keeper: boolean, x: { key: string; pose: Pose }): [HTMLCanvasElement, boolean] => {
+      const kept = album.get(sheet) ?? new Map<string, HTMLCanvasElement>(), had = kept.get(x.key);
+      album.set(sheet, kept);
+      if (had) return [had, false];
+      const c = Object.assign(document.createElement("canvas"), { width: CELL.w, height: CELL.h });
+      drawRig(c.getContext("2d")!, sheet, keeper, x.pose);
+      kept.set(x.key, c);
+      return [c, true];
+    };
+    /** 시작 대진이 화면을 가리고 있는 동안, 느린 기기면 걸음 그림을 미리 그려 둔다. */
+    const ahead = (s: Scene) => {
+      const until = performance.now() + 45;
+      for (const x of [0, 1]) for (const a of s.actors) {
+        const sheet = tokens.get(a.id)?.sheet;
+        if (sheet) for (const q of pages(a.role === "GK").slice(x * 20, x ? undefined : 20)) if (keep(sheet, a.role === "GK", q)[1] && performance.now() > until) return;
+      }
+    };
     let order = "";
     // 글자나 원처럼 다시 칠해야 하는 것은 눈에 띄게 달라질 때만 바꾼다. 매 프레임 바꾸면 느린 기기에서 끊긴다.
     const wrote = new WeakMap<HTMLElement, { t?: string; o?: string }>();
@@ -224,12 +253,16 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const stage = el.parentElement!;
     el.addEventListener("click", endReplay);
     const past: { x: number; y: number }[] = [];
+    /** 한 프레임에 걸리는 시간의 평균으로 정하는 여유. 1 이면 넉넉하고, 클수록 동작 그림을 드물게 바꾼다 */
+    let lag = 1, pace = 16.7;
     let raf = 0, last = performance.now(), version = -1, logged = -1;
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const real = (now - last) / 1000;
       last = now;
+      if (real < 0.25) pace += (real * 1000 - pace) * 0.04;
+      lag = Math.min(3, Math.max(1, (pace - 17.5) / 3.5 + 1));
       const s = runner.scene, still = calm.matches, dt = Math.min(0.1, real);
       if (play && !runner.over) {
         // 다시보기 동안 경기 시계는 멈춰 있다.
@@ -242,6 +275,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         return;
       }
       if (!runner.over) runner.step(real);
+      if (runner.t < 1.3 && lag > 1.15) ahead(s);
       if (s.play) {
         if (reel.length && reel[0].play!.e !== s.play.e) reel = [];
         reel.push(snap(s));
@@ -266,8 +300,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     };
     let beat = -1;
     const paint = (s: Shot, still: boolean) => {
-      // 다시 칠해야 하는 것(동작 그림 · 이름표 · 그림자)은 초당 20번, 모두 같은 순간에 바꾼다. 자리와 기울기는 매 프레임 움직인다.
-      const now = Math.floor(performance.now() / 50), draw = now !== beat;
+      // 다시 칠해야 하는 것(동작 그림 · 이름표 · 그림자)은 초당 30번, 모두 같은 순간에 바꾼다. 자리와 기울기는 매 프레임 움직인다.
+      const now = Math.floor(performance.now() / 33.3), draw = now !== beat;
       beat = now;
       const here = new Set<string>();
       for (const a of s.actors) {
@@ -280,30 +314,42 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         k.e.style.transform = `translate3d(${spot.x}px,${spot.y}px,0)`;
         k.e.style.opacity = String(away);
         const v = Math.hypot(a.vx, a.vy), diving = a.dive > 0 && a.role === "GK";
-        const move = moveOf(s, a);
+        const anim = (k.anim ??= newAnim(a)), { kind, pose } = animate(anim, s, a);
         // 뛰어오르기 · 부딪힘 · 몸 날리기 · 달릴 때의 들썩임과 기울기
         const up = a.jump > 0 ? Math.abs(Math.sin((1.3 - a.jump) * 7.2)) * (still ? 4 : 26) : 0;
         const side = (a.bump > 0 && !still ? Math.sin(a.bump * 75) * 5 : 0) + (diving ? a.diveTo * 9 * Math.min(1, a.dive * 3) : 0);
         const lean = a.bump > 0 && !still ? Math.sin(a.bump * 60) * 0.16 : 0;
-        const face = diving ? a.diveTo : a.face, size = spot.s;
+        const face = kind === "dive" ? a.diveTo : Math.sign(anim.yaw || 1) * Math.max(0.8, Math.abs(anim.yaw)), size = spot.s; // 0.8 아래로는 줄이지 않아 돌아설 때 종잇장처럼 얇아지지 않는다
         k.body.style.transform = `translate(${side}px,${-up}px) scale(${face * size},${size}) rotate(${lean}rad)`;
         if (draw) lazy(k.shadow, `scale(${near(size * (1 - up * 0.012), 0.08)})`, null);
         // 카메라가 당겨지면 이름표가 커지지 않게 되돌리고, 공을 가진 선수와 골키퍼만 이름을 남긴다.
         const star = a.id === s.holder || (s.play != null && a.id === s.play.e.id), seen = star || cam.s < 1.22 || (a.role === "GK" && cam.s < 1.6) ? 1 : 0;
         k.named += (seen - k.named) * 0.16;
         if (draw) lazy(k.label, `scale(${near(1.06 / cam.s, 0.08)})`, near(k.named, 0.25));
-        if (draw && k.move !== move && k.sheet) {
-          k.move = move;
-          const g = k.c.getContext("2d")!;
-          g.clearRect(0, 0, CELL.w, CELL.h);
-          g.drawImage(k.sheet, move * CELL.w + 1, 0, CELL.w - 2, CELL.h, 1, 0, CELL.w - 2, CELL.h);
-          k.e.dataset.move = String(move);
+        if (draw && k.sheet) {
+          // 화면 밖 선수는 그리지 않고, 천천히 움직이는 선수는 덜 자주 그린다. 기기가 버거우면(lag) 간격을 스스로 늘린다.
+          const px = (spot.x - cam.x) * cam.s, py = (spot.y - 40 - cam.y) * cam.s, near = Math.abs(px) < w / 2 + 50 * cam.s && Math.abs(py) < h / 2 + 60 * cam.s, clockNow = performance.now();
+          if (near && clockNow >= k.due) {
+            k.due = clockNow + (kind !== "move" || anim.speed > 22 ? 30 : anim.speed > 4 ? 50 : 110) * lag;
+            const g = k.c.getContext("2d")!;
+            if (kind === "dive") drawDive(g, k.sheet, a.dive);
+            else {
+              const same = lag > 1.15 ? repeated(anim, a, s.clock) : null;
+              if (same) {
+                const page = keep(k.sheet, a.role === "GK", same)[0];
+                g.setTransform(1, 0, 0, 1, 0, 0);
+                g.clearRect(0, 0, CELL.w, CELL.h);
+                g.drawImage(page, 0, 0);
+              } else drawRig(g, k.sheet, a.role === "GK", pose);
+            }
+          }
+          if (k.e.dataset.move !== kind) k.e.dataset.move = kind;
         }
         if (!still) {
           // 전력으로 달리면 한 걸음마다, 슬라이딩은 계속 먼지가 인다.
-          const foot = Math.floor(a.step / 4), px = spot.x, py = spot.y;
+          const foot = Math.floor(anim.phase / Math.PI), px = spot.x, py = spot.y;
           if (foot !== lastStep.get(a.id) && v > 30) puff(px - face * 10, py, -face * 9, 0.8);
-          if (a.role !== "GK" && move === F.slide && s.clock % 0.08 < 0.017) puff(px + face * 12, py, -face * 16, 1.5);
+          if (kind === "slide" && a.slide < 0.38 && s.clock % 0.08 < 0.017) puff(px + face * 12, py, -face * 16, 1.5);
           lastStep.set(a.id, foot);
         }
         if (draw) lazy(k.ring, `scale(${near(size, 0.08)})`, star ? "1" : "0");
@@ -388,7 +434,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         {squad.map(({ card, side, no, art }) => (
           <div key={card.id} className={`tk ${side} ${card.youth ? "young" : ""}`} data-token={card.id} style={{ opacity: 0 }}>
             <span className="tk-shadow" /><span className="tk-ring" />
-            <span className="tk-body"><canvas width={CELL.w} height={CELL.h} data-side={side} data-art={`${art}-m`} /></span>
+            <span className="tk-body"><canvas width={CELL.w} height={CELL.h} data-side={side} data-art={`${art}-r`} /></span>
             <span className="tk-label"><span className="tk-name"><b>{no}</b> {card.label}</span><span className="tk-sta"><i /></span></span>
           </div>
         ))}
