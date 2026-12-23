@@ -19,10 +19,16 @@ const W: Record<Pos, { atk: number; def: number; mid: number; drain: number }> =
 const DRAIN: Record<Formation, number> = { attack: 1.2, balanced: 1, defense: 0.9 };
 
 export type Player = { card: CardData; role: Pos; sta: number };
-export type Team = { name: string; formation: Formation; field: Player[]; bench: { card: CardData; sta: number }[]; subsLeft: number };
+export type Team = { name: string; formation: Formation; field: Player[]; bench: { card: CardData; sta: number }[]; subsLeft: number; /** 상대 약점을 공략하는 선발이면 더해지는 득점 확률 */ plan?: number };
 export type Side = "home" | "away";
-export type MatchEvent = { t: number; side: Side; kind: "goal" | "save" | "miss" | "sub" | "formation"; p?: number; parts?: { base: number; chance: number; special: number }; who: string; id: string; other?: string };
-export type Match = { home: Team; away: Team; score: Record<Side, number>; events: MatchEvent[]; goals: { side: Side; id: string; name: string; t: number }[]; schedule: number[]; seed: number; lastFormationAt: number; gain: number; aiMoved: boolean };
+export type MatchEvent = { t: number; side: Side; kind: "goal" | "save" | "miss" | "sub" | "formation"; p?: number; parts?: Parts; who: string; id: string; other?: string };
+export type Match = { home: Team; away: Team; score: Record<Side, number>; events: MatchEvent[]; goals: { side: Side; id: string; name: string; t: number }[]; schedule: number[]; seed: number; lastFormationAt: number; gain: number; aiMoved: boolean;
+  /** 승부처에서 고른 것. 다음 우리 공격에 한 번 쓰고 사라진다. */
+  boost?: { add: number; shooter?: string };
+  /** 승부처의 대가: 다음 상대 공격에 더해지는 득점 확률 */
+  risk?: number };
+/** 득점 확률의 내역. plan 은 약점 공략, choice 는 승부처 선택이며 없으면 0 이다. */
+export type Parts = { base: number; chance: number; special: number; plan: number; choice: number };
 export type Odds = { score: number; concede: number; share: number };
 
 /** 시드 난수. 상태는 match.seed 에 있어 같은 시드면 같은 경기가 나온다. */
@@ -70,11 +76,12 @@ export const chanceAvg = (t: Team) => mean(t, (p) => statsOf(p.card).chance, (p)
 const edge = (v: number | null) => (v == null ? 0 : v - 75);
 
 /** 공격 한 번이 골이 될 확률과 그 내역. shooter 가 없으면 슛할 선수를 모르는 때의 평균 */
-export function goalParts(attacker: Team, defender: Team, shooter?: Player) {
+export function goalParts(attacker: Team, defender: Team, shooter?: Player, choice = 0): Parts & { total: number } {
   const base = 0.24 + (power(attacker).atk - power(defender).def) * EFFECT.power;
   const chance = edge(chanceAvg(attacker)) * EFFECT.chance;
   const special = shooter ? (statsOf(shooter.card).special ? EFFECT.special : 0) : (mean(attacker, (p) => (statsOf(p.card).special ? EFFECT.special : 0), (p) => W[p.role].atk) ?? 0);
-  return { base, chance, special, total: clamp(base + chance + special, 0.04, 0.65) };
+  const plan = attacker.plan ?? 0;
+  return { base, chance, special, plan, choice, total: clamp(base + chance + special + plan + choice, 0.04, choice > 0 ? 0.8 : 0.65) };
 }
 export const goalChance = (attacker: Team, defender: Team, shooter?: Player): number => goalParts(attacker, defender, shooter).total;
 /** 다음 공격이 a 팀 차례일 확률: 중원 장악 + 패스 */
@@ -122,8 +129,10 @@ export function attack(prev: Match, t: number): Match {
   const att = m[side], def = m[side === "home" ? "away" : "home"];
   const weights = att.field.map((x) => effective(x).atk * W[x.role].atk);
   let roll = rand(m) * weights.reduce((a, b) => a + b, 0);
-  const shooter = att.field.find((_, i) => (roll -= weights[i]) < 0) ?? att.field[1];
-  const parts = goalParts(att, def, shooter);
+  const rolled = att.field.find((_, i) => (roll -= weights[i]) < 0) ?? att.field[1];
+  const boost = side === "home" ? m.boost : undefined, shooter = att.field.find((x) => x.card.id === boost?.shooter) ?? rolled;
+  const parts = goalParts(att, def, shooter, side === "home" ? boost?.add : m.risk);
+  delete m[side === "home" ? "boost" : "risk"];
   const goal = rand(m) < parts.total;
   const keeper = def.field[0].card.label;
   m.events.push({ t, side, kind: goal ? "goal" : rand(m) < 0.6 ? "save" : "miss", p: parts.total, parts, who: shooter.card.label, id: shooter.card.id, other: keeper });

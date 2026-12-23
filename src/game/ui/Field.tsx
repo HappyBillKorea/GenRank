@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CLUTCH_SECONDS } from "../config";
 import type { Side } from "../engine";
 import { BENCH, type Scene } from "../motion";
 import type { MatchRunner } from "../runner";
@@ -153,6 +154,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         const hit = s.net && s.net.top === (i === 0) ? s.net.t / 0.7 : 0;
         n.style.transform = hit > 0 ? `scaleY(${1 + (still ? 0.25 : 0.75 * Math.abs(Math.cos((1 - hit) * 11))) * hit})` : "none";
       });
+      const fuse = el.parentElement?.parentElement?.querySelector<HTMLElement>(".fuse i");
+      if (fuse && runner.clutch) fuse.style.transform = `scaleX(${Math.max(0, runner.clutch.left / CLUTCH_SECONDS)})`;
       el.dataset.log = JSON.stringify(s.log);
       el.dataset.busy = s.play ? s.play.e.kind : "";
     };

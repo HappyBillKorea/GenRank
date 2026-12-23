@@ -34,11 +34,12 @@ const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(el
     if (game === 0) {
       await start(page);
       await page.clock.pauseAt(new Date(Date.now() + 60_000)).catch(() => {});
-    } else { await page.click('[data-again]'); await page.waitForSelector("[data-field]"); }
+    } else { await page.click('[data-again]'); await page.click('[data-go]'); await page.waitForSelector("[data-field]"); }
     let last = null;
     prev = null;
     for (let i = 0; i < 1300 && !(await page.locator("[data-finish]").count()); i++) {
       await page.clock.runFor(50);
+      if (await page.locator("[data-choice]").count()) { await page.locator("[data-choice]").first().click(); await page.clock.runFor(50); }
       const l = await log(), t = await time();
       if (!last) { last = l; continue; }
       if (!seen.idle && t > 1.4 && t < 2.6) { seen.idle = 1; await shot("a1-idle"); }

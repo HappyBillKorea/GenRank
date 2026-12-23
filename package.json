@@ -14,6 +14,7 @@
     "e2e:motion": "node scripts/e2e-motion.cjs",
     "e2e:sync": "node scripts/e2e-sync.cjs",
     "e2e:account": "node scripts/e2e-account.cjs",
+    "e2e:fun": "node scripts/e2e-fun.cjs",
     "e2e:records": "node scripts/e2e-records.cjs",
     "postinstall": "prisma generate"
   },

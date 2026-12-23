@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, ChevronRight, Lock, LockOpen } from "lucide-react";
+import { ArrowLeft, ChevronRight, Crown, Lock, LockOpen } from "lucide-react";
 import { DEMOTE_FROM, PROMOTE_TO, SEASON_GAMES, TIERS } from "../config";
 import { eul } from "../ko";
 import { RULES } from "../rules";
 import { derbyOf, type Save } from "../save";
-import { ladder, ME, playedOf, type Step } from "../season";
+import { bossOf, ladder, ME, playedOf, type Step } from "../season";
 import { teamsOf, type Snapshot } from "../stats";
 import { Sheet } from "./Sheet";
 
@@ -73,7 +73,7 @@ export function Opponents({ save, snap, onPlay, onBack }: { save: Save; snap: Sn
               const body = (
                 <>
                   <b className="opp-rank">{x.rank}</b>
-                  <span className="grow"><b>{x.name}</b><small>승점 {x.pts} · {x.win}승 {x.draw}무 {x.loss}패{derby ? " · 더비" : ""}</small></span>
+                  <span className="grow"><b>{x.id === bossOf(season) && <Crown size={16} aria-label="시즌 보스" className="crown" />}{x.name}</b><small>승점 {x.pts} · {x.win}승 {x.draw}무 {x.loss}패{derby ? " · 더비" : ""}</small></span>
                   <span className="opp-tag">{x.state === "locked" && <Lock size={15} aria-hidden />}{isNews && <LockOpen size={15} aria-hidden className="pop" />}{first && x.state !== "me" ? "방어전" : TAG[x.state]}</span>
                 </>
               );

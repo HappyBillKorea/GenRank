@@ -21,7 +21,7 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
   const store = (k = "rankmon.save") => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), k);
   const text = async (s) => (await page.innerText(s)).replace(/\s+/g, " ");
   const play = async () => {
-    await page.waitForSelector(".match");
+    await page.click("[data-go]"); await page.waitForSelector(".match");
     await page.clock.runFor(2_000);
     const f = await page.getAttribute('[data-f][aria-pressed="true"]', "data-f");
     await page.click(`[data-f="${f === "attack" ? "defense" : "attack"}"]`);

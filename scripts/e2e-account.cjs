@@ -25,7 +25,7 @@ const errors = [], bodies = [];
   const shot = (p, n, full) => p.screenshot({ path: path.join(OUT, `${n}.png`), fullPage: !!full });
   const tab = (p, n) => p.click(`.tabs button:has-text("${n}")`);
   const begin = async (p) => { await p.goto(BASE); await p.locator("[data-offer]").first().click(); await p.click("[data-first]"); await skip(p); };
-  const skip = async (p) => { await p.waitForSelector("[data-field]"); await p.click("[data-skip]"); await p.waitForSelector("[data-sharecard]"); };
+  const skip = async (p) => { await p.waitForSelector("[data-field], [data-go]"); if (await p.locator("[data-go]").count()) await p.click("[data-go]"); await p.waitForSelector("[data-field]"); await p.click("[data-skip]"); await p.waitForSelector("[data-sharecard]"); };
   const synced = (p) => p.waitForSelector('[data-sync="ok"]', { timeout: 15_000 });
   const signup = async (p, f, agree = true) => { for (const k of ["nickname", "email", "password", "confirm"]) await p.fill(`#${k}`, f[k]); await p.setChecked('[name="agree"]', agree); await p.click("[data-submit]"); };
   const errs = (p) => p.$$eval("[data-err]", (e) => e.map((x) => `${x.dataset.err}: ${x.textContent}`));
@@ -58,7 +58,7 @@ const errors = [], bodies = [];
     } else await a.click("[data-play]");
     await skip(a);
     const out = await a.getAttribute("[data-outcome]", "data-outcome"), v = await save(a);
-    if (out !== "win" && !seen.held) { seen.held = 1; check(!v.league.season.opened.length && !(await a.locator("[data-opened]").count()) && (await text(a, "[data-again]")).includes("재도전"), `5위와 ${out}: 열린 팀 없음, 버튼 "${await text(a, "[data-again]")}"`); await a.click("[data-again]"); await a.waitForSelector("[data-field]"); }
+    if (out !== "win" && !seen.held) { seen.held = 1; check(!v.league.season.opened.length && !(await a.locator("[data-opened]").count()) && (await text(a, "[data-again]")).includes("재도전"), `5위와 ${out}: 열린 팀 없음, 버튼 "${await text(a, "[data-again]")}"`); await a.click("[data-again]"); await a.waitForSelector("[data-brief]"); }
     if (out === "win" && !seen.win) {
       seen.win = 1;
       const line = await text(a, "[data-opened]"), name = base.league.season.teams[3].name;

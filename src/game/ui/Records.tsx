@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { RETENTION_DAYS } from "../../config/account";
 import { TIERS } from "../config";
+import { careersOf } from "../career";
 import { FORMATIONS } from "../engine";
 import { cleanNickname, derbyTally, rivalTallies, totalsOf, type MatchRecord, type Profile, type Tally } from "../records";
 import { clearRecords, type Save } from "../save";
@@ -26,7 +27,7 @@ export function Records({ save, profile, onRename, commit, onPlay, onWipe, accou
   const [allRivals, setAllRivals] = useState(false);
   const [reset, setReset] = useState(false);
   const [left, setLeft] = useState(false);
-  const t = totalsOf(save.matches, save.carry), derby = derbyTally(save.matches), rivals = rivalTallies(save.matches);
+  const t = totalsOf(save.matches, save.carry), derby = derbyTally(save.matches), stars = careersOf(save.matches, save.team.id), rivals = rivalTallies(save.matches);
   return (
     <>
       {left && !account.link && <p className="notice" role="status" data-left>탈퇴했어요. 계정과 서버 기록을 모두 지웠어요. 이 기기의 기록은 게스트로 남아 있어요.</p>}
@@ -63,6 +64,12 @@ export function Records({ save, profile, onRename, commit, onPlay, onWipe, accou
 
       {save.matches.length > 0 && (
         <>
+          <section aria-labelledby="star-h" data-stars>
+            <h2 id="star-h">{save.team.name} 득점 순위</h2>
+            {stars.length === 0 ? <p className="muted">이 팀에서 골을 넣은 선수가 아직 없어요.</p> : (
+              <ul className="hist">{stars.slice(0, 5).map((c, i) => <li key={c.name}><b className="opp-rank">{i + 1}</b><span className="grow">{c.name}{c.title && <em className="nick">{c.title}</em>}<small>{c.games}경기에서 득점{c.run >= 2 ? ` · ${c.run}경기 연속` : ""}</small></span><b className="wdl-s">{c.goals}골</b></li>)}</ul>
+            )}
+          </section>
           <section aria-labelledby="derby-h" data-derby-record>
             <div className="row"><h2 id="derby-h">더비 전적</h2>{derby.games > 0 && <b className="nums">{wdl(derby)}</b>}</div>
             {derby.games === 0 ? <p className="muted">아직 더비 경기가 없어요. 같은 카테고리 팀과 만나면 더비예요.</p> : <p className="muted">더비 {derby.games}경기, 승률 {pct(derby.win / derby.games)}</p>}

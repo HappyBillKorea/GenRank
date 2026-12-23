@@ -20,6 +20,8 @@ export type Season = {
   news: string | null;
   /** 방금 비기거나 진 상대. 순위가 벌어져도 다음 경기에서 바로 재도전할 수 있다. */
   rematch: string | null;
+  /** 상대가 전력 순서대로 시작 승점을 받는 시즌인지(이 규칙이 생기기 전에 시작한 시즌에는 없다) */
+  head?: boolean;
 };
 export const NO_SEASON: Season = { id: "", no: 0, teams: [], games: [], beaten: [], opened: [], news: null, rematch: null };
 
@@ -36,6 +38,8 @@ export function seeded(text: string): Rng {
   };
 }
 
+/** 시작 승점: 전력이 가장 센 상대 6점부터 한 점씩 줄어 일곱째는 0점. 내 팀도 0점 */
+export const headStart = (i: number) => Math.max(0, 6 - i);
 export type Row = { id: string; name: string; rank: number; played: number; win: number; draw: number; loss: number; gf: number; ga: number; gd: number; pts: number };
 /** 순위표: 승점 → 골득실 → 넣은 골 → 직접 붙은 결과 → 시즌 시작 순서(내 팀은 맨 아래) */
 export function standings(s: Season, mine: string): Row[] {
@@ -56,6 +60,7 @@ export function standings(s: Season, mine: string): Row[] {
     add(g.a, g.x, g.y);
     add(g.b, g.y, g.x);
   }
+  if (s.head) rows.forEach((r, i) => { if (r.id !== ME) r.pts += headStart(i); });
   const start = new Map(rows.map((r, i) => [r.id, i]));
   const even = (a: Row, b: Row) => a.pts === b.pts && a.gd === b.gd && a.gf === b.gf;
   // 세 팀 이상이 모두 같을 때도 순서가 꼬이지 않게, 같은 팀끼리 붙은 경기의 (이긴 수 - 진 수)로 견준다.
@@ -67,6 +72,17 @@ export function standings(s: Season, mine: string): Row[] {
   rows.forEach((r, i) => { r.rank = i + 1; });
   return rows;
 }
+/** 시즌의 보스: 전력이 가장 센 상대 */
+export const bossOf = (s: Season) => s.teams[0]?.id ?? null;
+/** 시즌 마지막 경기에 무엇이 걸렸는지. 마지막 경기가 아니면 null */
+export function decider(s: Season, mine: string, canRise: boolean, canFall: boolean): { name: string; text: string } | null {
+  if (playedOf(s) !== SEASON_GAMES - 1) return null;
+  const rows = standings(s, mine), me = rows.find((r) => r.id === ME)!, up = rows[PROMOTE_TO - 1], safe = rows[DEMOTE_FROM - 1];
+  if (canRise && (me.rank <= PROMOTE_TO || up.pts - me.pts <= 3)) return { name: "승격 결정전", text: me.rank <= PROMOTE_TO ? `지금 ${me.rank}위예요. 이 자리를 지키면 승격해요.` : `지금 ${me.rank}위, ${PROMOTE_TO}위와 승점 ${up.pts - me.pts}점 차이예요. 이기면 승격할 수 있어요.` };
+  if (canFall && (me.rank >= DEMOTE_FROM || me.pts - safe.pts <= 3)) return { name: "잔류 결정전", text: me.rank >= DEMOTE_FROM ? `지금 ${me.rank}위예요. 이겨야 강등을 피할 수 있어요.` : `지금 ${me.rank}위예요. 지면 강등될 수 있어요.` };
+  return { name: "시즌 마지막 경기", text: `지금 ${me.rank}위예요. 이 경기로 최종 순위가 정해져요.` };
+}
+
 /** 이번 시즌에 치른 경기 수(모든 팀이 같다) */
 export const playedOf = (s: Season) => s.games.length / 4;
 

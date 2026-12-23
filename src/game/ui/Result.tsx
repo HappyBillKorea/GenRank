@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, LockOpen, Share2 } from "lucide-react";
+import { Crown, Download, LockOpen, Share2 } from "lucide-react";
 import { DISCLAIMER, GAME_NAME, SOURCE, TAGLINE, TIERS } from "../config";
+import { newTitles, TITLE_WHY } from "../career";
 import { minuteOf, type Match } from "../engine";
 import { ro } from "../ko";
 import { ladder } from "../season";
@@ -16,7 +17,8 @@ type Props = { match: Match; rival: Rival; settled: Settled; rating: number; sna
 export function Result({ match, rival, settled, rating, snap, onAgain, onRivals, onHome }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const { outcome, coins, league, save } = settled;
+  const { outcome, coins, league, save, boss } = settled;
+  const titles = save.matches[0].mine.id ? newTitles(save.matches, save.matches[0].mine.id) : [];
   const { me, target } = ladder(save.league.season, save.team.name), finish = league?.finish;
   // 비기거나 졌으면 같은 상대에 바로 재도전, 이겼으면 다음 상대
   const again = league && !finish && outcome !== "win";
@@ -73,6 +75,8 @@ export function Result({ match, rival, settled, rating, snap, onAgain, onRivals,
         {league && <div><dt>승점</dt><dd>+{league.pts}</dd></div>}
         {league && <div><dt>{finish ? "최종 순위" : "리그 순위"}</dt><dd data-rank>{league.rank}위</dd></div>}
       </dl>
+      {boss && <p className="notice bossline" data-boss><Crown size={18} aria-hidden /> 시즌 보스를 꺾었어요! 보상 코인이 더해졌어요.</p>}
+      {titles.map((c) => <p key={c.name} className="notice" data-new-title><b>{c.name}</b>, 새 별명 “{c.title}”<br /><span className="muted">{TITLE_WHY[c.title!]}</span></p>)}
       {league?.opened && <p className="notice unlocked" role="status" data-opened><LockOpen size={18} aria-hidden /> 다음 도전이 열렸어요: {league.opened.rank}위 {league.opened.name}</p>}
       {finish && <p className="move" data-finish-season>시즌 {finish.no} 마감, {finish.rank}위. {finish.move === "up" ? `${ro(TIERS[finish.to])} 승격했어요!` : finish.move === "down" ? `${ro(TIERS[finish.to])} 내려갔어요.` : `${TIERS[finish.to]}에 남았어요.`} 새 시즌이 시작됐어요.</p>}
       <button className="btn btn-xl" onClick={() => onAgain(again ? rival.id : target.id)} data-again>{again ? `${match.away.name}에 재도전` : me.rank === 1 ? `방어전: ${target.name}` : `${target.rank}위 ${target.name}에 도전`}</button>

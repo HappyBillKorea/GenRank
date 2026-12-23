@@ -191,10 +191,24 @@ export const REWARD = { win: 100, draw: 40, loss: 20, perGoal: 10 };
 export const DERBY_COINS = 30;
 
 export const TIERS = ["동네리그", "시티리그", "내셔널리그", "챔피언스리그"];
+/** 승부처: 우리 공격 직전에 고르는 순간. 경기 시계가 이 시각(초)을 지난 뒤 첫 우리 공격에 나온다. */
+export const CLUTCH_AT = [13, 40];
+/** 고르는 데 주는 실제 시간(초). 그동안 경기 시계는 CLUTCH_SLOW 배로 느려진다. 고르지 않으면 아무 효과도 없다. */
+export const CLUTCH_SECONDS = 5;
+export const CLUTCH_SLOW = 0.12;
+/** 상대 약점을 공략하는 선발로 나가면 경기 내내 더해지는 득점 확률 */
+export const PLAN_BONUS = 0.05;
+/** 시즌 보스(전력이 가장 센 상대)를 처음 이겼을 때의 코인 */
+export const BOSS_COINS = 100;
+/** 오늘의 경기를 처음 마쳤을 때의 코인 */
+export const DAILY_COINS = 50;
+/** 이번 주 급상승 선수의 수와 임대 할인 배율 */
+export const RISERS = 3;
+export const RISER_PRICE = 0.5;
 /** 한 시즌에 팀마다 치르는 경기 수 */
 export const SEASON_GAMES = 10;
 /** 8팀 가운데 이 순위까지 승격, 이 순위부터 강등 */
 export const PROMOTE_TO = 2;
 export const DEMOTE_FROM = 7;
 /** 리그 등급별 상대 구간. 모든 팀을 센 순서로 세웠을 때 어디부터 어디까지에서 시즌 상대 7팀을 고르는지(0 = 가장 센 팀) */
-export const RIVAL_WINDOW: [from: number, to: number][] = [[0.45, 1], [0.22, 0.6], [0.08, 0.32], [0, 0.12]];
+export const RIVAL_WINDOW: [from: number, to: number][] = [[0.25, 0.75], [0.12, 0.5], [0.04, 0.3], [0, 0.12]];

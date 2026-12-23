@@ -33,6 +33,8 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
     await a.click("[data-speed]");
     await a.waitForTimeout(300);
     await a.screenshot({ path: path.join(OUT, "s1-layout-2x.png") });
+    // 승부처가 나오면 곧바로 고른다
+    await a.evaluate(() => { const f = () => { document.querySelector("[data-choice]")?.click(); if (!document.querySelector("[data-finish]")) setTimeout(f, 100); }; f(); });
     await a.waitForSelector("[data-finish]", { timeout: 45_000 });
     const sec = (Date.now() - t0) / 1000, v = await save(a);
     check(sec > 28 && sec < 34, `2배속 한 경기 ${sec.toFixed(1)}초`);
@@ -41,7 +43,7 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
     await a.screenshot({ path: path.join(OUT, "s2-whistle.png") });
     await a.reload(); await a.waitForSelector("[data-play]");
     check((await save(a)).matches.length === 1 && !(await a.locator("[data-stopped]").count()), "휘슬 뒤 새로고침: 기록 그대로, 중단 안내 없음");
-    await a.click("[data-play]"); await a.waitForSelector("[data-field]");
+    await a.click("[data-play]"); await a.click("[data-go]"); await a.waitForSelector("[data-field]");
     check((await a.getAttribute("[data-speed]", "data-speed")) === "2", "다음 경기에도 2배속 유지");
   })();
 
@@ -84,7 +86,7 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
     await p.goto("about:blank"); await p.goBack(); await p.waitForSelector("[data-play], [data-sharecard]");
     check((await save(p)).matches.length === 1, "뒤로 갔다 와도 1판");
     // 4. 경기 중 새로고침
-    await p.click("[data-play]"); await p.waitForSelector("[data-field]"); await p.waitForTimeout(1500);
+    await p.click("[data-play]"); await p.click("[data-go]"); await p.waitForSelector("[data-field]"); await p.waitForTimeout(1500);
     await p.reload(); await p.waitForSelector("[data-play]");
     const r2 = await save(p);
     check((await p.innerText("[data-stopped]")).includes("중단된 경기는 전적에 반영되지 않았어요") && r2.matches.length === 1 && r2.coins === v.coins, "경기 중 새로고침: 홈으로 돌아와 안내, 전적 변화 없음");

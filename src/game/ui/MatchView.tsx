@@ -2,18 +2,18 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import { ArrowRightLeft, ChevronUp, FastForward } from "lucide-react";
-import { COOLDOWN_SECONDS, TIERS } from "../config";
+import type { Choice } from "../clutch";
+import { CLUTCH_SECONDS, COOLDOWN_SECONDS } from "../config";
 import { FORMATIONS, minuteOf, oddsOf, substitute, type Formation, type Match, type MatchEvent, type Player } from "../engine";
 import { eul, ga } from "../ko";
 import { MatchRunner } from "../runner";
-import type { Rival, Settled } from "../save";
 import { statsOf, type Snapshot } from "../stats";
 import { Face, weekText } from "./bits";
 import { Field } from "./Field";
 import { Sheet } from "./Sheet";
 
-export type Finished = { match: Match; rival: Rival; settled: Settled; rating: number };
-type Props = { initial: Match; rival: Rival; tier: number; snap: Snapshot; onWhistle: (m: Match) => Finished; onResult: (r: Finished) => void };
+/** T 는 휘슬이 울릴 때 저장하고 돌려받는 결과다(리그 경기와 오늘의 경기가 다르다). */
+type Props<T> = { initial: Match; derby: string | null; tag: string; snap: Snapshot; onWhistle: (m: Match) => T; onResult: (r: T) => void };
 
 const SPEED_KEY = "rankmon.speed";
 const readSpeed = (): 1 | 2 => { try { return localStorage.getItem(SPEED_KEY) === "2" ? 2 : 1; } catch { return 1; } };
@@ -32,17 +32,22 @@ function say(e: MatchEvent): string {
   return [`${e.who}의 슛, 골대를 벗어납니다`, `${ga(e.who)} 돌파했지만 높았습니다`, `${e.who}, 골대를 맞힙니다`][k];
 }
 
-export function MatchView({ initial, rival, tier, snap, onWhistle, onResult }: Props) {
+export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult }: Props<T>) {
   // 경기 상태는 진행기가 갖고 있고, 바뀔 때만 다시 그린다.
   const [run] = useState(() => { const r = new MatchRunner(initial); r.setSpeed(readSpeed()); return r; });
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [speed, setSpeed] = useState(run.speed);
   const [sheet, setSheet] = useState<"sub" | "feed" | null>(null);
-  const result = useRef<Finished | null>(null);
-  const { m, t, over, note } = run;
+  const result = useRef<{ r: T } | null>(null);
+  const { m, t, over, note, clutch } = run;
+  useEffect(() => run.setAway(sheet != null), [run, sheet]);
+  const pick = (c: Choice) => {
+    run.pick(c);
+    redraw();
+  };
 
   // 마지막 연출까지 끝나 휘슬이 울리면 곧바로 기록한다.
-  const whistle = () => (result.current ??= onWhistle(run.m));
+  const whistle = () => (result.current ??= { r: onWhistle(run.m) }).r;
   const latest = useRef(whistle);
   useEffect(() => { latest.current = whistle; });
   useEffect(() => { if (over) latest.current(); }, [over]);
@@ -74,7 +79,7 @@ export function MatchView({ initial, rival, tier, snap, onWhistle, onResult }: P
         <span className="tname">{m.home.name}<small>{FORMATIONS[run.lineup.home.formation].name}</small></span>
         <span className="nums"><b data-us>{run.score.home}</b><i>:</i><b data-them>{run.score.away}</b></span>
         <span className="tname">{m.away.name}<small>{FORMATIONS[run.lineup.away.formation].name}</small></span>
-        <span className="clock"><span data-clock>{over ? "경기 종료" : closed ? "90분, 마지막 장면" : `${minuteOf(t)}분`}</span> · {TIERS[tier]}{rival.derby && <em className="derby" data-derby>{rival.derby} 더비</em>}</span>
+        <span className="clock"><span data-clock>{over ? "경기 종료" : closed ? "90분, 마지막 장면" : `${minuteOf(t)}분`}</span> · {tag}{derby && <em className="derby" data-derby>{derby} 더비</em>}</span>
       </header>
 
       <div className="pitch-match">
@@ -86,15 +91,27 @@ export function MatchView({ initial, rival, tier, snap, onWhistle, onResult }: P
 
       <button className="say" onClick={() => setSheet("feed")} aria-label="지난 중계 보기" data-say>
         <span className={`dot ${line?.e.side ?? ""}`} aria-hidden />
-        <span className="say-line" aria-live="polite"><b>{line ? minuteOf(line.e.t) : 0}분</b> {line ? say(line.e) : rival.derby ? `${rival.derby} 더비, 경기 시작합니다` : "경기 시작합니다"}</span>
+        <span className="say-line" aria-live="polite"><b>{line ? minuteOf(line.e.t) : 0}분</b> {line ? say(line.e) : derby ? `${derby} 더비, 경기 시작합니다` : "경기 시작합니다"}</span>
         <ChevronUp size={18} aria-hidden />
       </button>
 
       <div className="controls">
+        {clutch && (
+          <div className="clutch" role="group" aria-label={clutch.title} data-clutch>
+            <p className="row"><b>{clutch.title}</b><span>지금 득점 확률 {Math.round(clutch.now * 100)}%</span></p>
+            <span className="fuse" aria-hidden><i style={{ transform: `scaleX(${Math.max(0, clutch.left / CLUTCH_SECONDS)})` }} /></span>
+            <div className="two">
+              {clutch.choices.map((c) => (
+                <button key={c.name} onClick={() => pick(c)} data-choice={Math.round(c.p * 100)}><b>{c.name}</b><span className="p">{Math.round(c.p * 100)}%</span><small>{c.why}</small><small className="cost">{c.cost}</small></button>
+              ))}
+            </div>
+            <p className="tiny">고르지 않으면 평소대로 공격해요</p>
+          </div>
+        )}
         {booked.length > 0 ? (
           <div className="note booked" role="status" data-booked><b>{subs.length ? "교체" : "포메이션"} 예약됨</b><span>{booked.join(", ")} · 이 장면이 끝나면 적용해요</span></div>
         ) : note ? (
-          <div className="note" role="status" data-note key={note.at}><b>{note.title}</b><span>득점 {pct(note.before.score)} → {pct(note.after.score)} · 실점 {pct(note.before.concede)} → {pct(note.after.concede)} · 공격권 {Math.round(note.before.share * 100)}→{Math.round(note.after.share * 100)}%</span></div>
+          <div className="note" role="status" data-note key={note.at}><b>{note.title}</b><span>{note.text}</span></div>
         ) : (
           <div className="odds2" data-odds><span>득점 확률 <b>{pct(odds.score)}</b></span><span>실점 확률 <b>{pct(odds.concede)}</b></span><span>공격권 <b>{Math.round(odds.share * 100)}%</b></span></div>
         )}
@@ -130,7 +147,7 @@ export function MatchView({ initial, rival, tier, snap, onWhistle, onResult }: P
               {[...run.feed].reverse().map(({ e }) => (
                 <li key={`${e.t}${e.kind}${e.id}${e.side}`}>
                   <span className={`dot ${e.side}`} aria-hidden /><b className="nums">{minuteOf(e.t)}분</b>
-                  <span>{m[e.side].name}, {say(e)}{e.parts && <small data-parts>득점 확률 {pct(e.p!)} = 공격·수비 {pct(e.parts.base)}, 찬스 {signed(e.parts.chance)}{e.parts.special > 0 && `, 특성 ${signed(e.parts.special)}`}</small>}</span>
+                  <span>{m[e.side].name}, {say(e)}{e.parts && <small data-parts>득점 확률 {pct(e.p!)} = 공격·수비 {pct(e.parts.base)}, 찬스 {signed(e.parts.chance)}{e.parts.special > 0 && `, 특성 ${signed(e.parts.special)}`}{e.parts.plan > 0 && `, 약점 공략 ${signed(e.parts.plan)}`}{e.parts.choice > 0 && `, 승부처 ${signed(e.parts.choice)}`}</small>}</span>
                 </li>
               ))}
             </ol>

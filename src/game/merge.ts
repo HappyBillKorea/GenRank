@@ -29,10 +29,11 @@ export function mergeSaves(account: Save, device: Save, guest: boolean): { save:
   const all = [...account.matches, ...fresh].sort((a, b) => b.at - a.at);
   const carry = guest ? plus(account.carry, device.carry) : games(device.carry) > games(account.carry) ? device.carry : account.carry;
   const main = ahead(device, account) > 0 ? device : account;
+  const daily = [account.daily, device.daily].filter((d) => d != null).sort((a, b) => (a.day < b.day ? 1 : -1))[0];
   const unlocked = { ...device.unlocked };
   for (const [id, at] of Object.entries(account.unlocked)) unlocked[id] = Math.min(at, unlocked[id] ?? at);
   return {
-    save: { ...main, unlocked, coins: Math.max(account.coins, device.coins), freeDay: [account.freeDay, device.freeDay].filter((d) => d != null).sort().at(-1) ?? null, ...fold(all, carry) },
+    save: { ...main, unlocked, coins: Math.max(account.coins, device.coins), freeDay: [account.freeDay, device.freeDay].filter((d) => d != null).sort().at(-1) ?? null, ...fold(all, carry), ...(daily ? { daily } : {}) },
     info: { added: fresh.length, same: device.matches.length - fresh.length, fetched: account.matches.filter((m) => !mine.has(m.id)).length, teams: Object.keys(device.unlocked).filter((id) => !account.unlocked[id]).length, from: main === device ? "device" : "account" },
   };
 }

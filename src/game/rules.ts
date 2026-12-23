@@ -1,12 +1,13 @@
 // 순위 산정 방법. 게임 화면은 이 글을 그대로 보여 주고, README 와 작품 설명(docs/about.md)에도 같은 줄이 있는지 테스트가 확인한다.
 import { RANK_MIN_GAMES } from "../config/account";
-import { DEMOTE_FROM, PROMOTE_TO, SEASON_GAMES } from "./config";
+import { BOSS_COINS, DEMOTE_FROM, PROMOTE_TO, SEASON_GAMES } from "./config";
 
 export const RULES: { title: string; lines: string[] }[] = [
   {
     title: "리그 순위",
     lines: [
       "승점: 이기면 3점, 비기면 1점, 지면 0점이에요.",
+      "시즌을 시작할 때 상대 팀은 전력이 센 순서로 시작 승점을 6점부터 0점까지 받아요. 내 팀은 0점에서 시작해요.",
       "승점이 같으면 골득실(넣은 골에서 먹힌 골을 뺀 값)이 큰 팀이 위예요.",
       "골득실도 같으면 넣은 골이 많은 팀이 위예요.",
       "그래도 같으면 두 팀이 직접 붙어 이긴 팀이 위예요.",
@@ -20,6 +21,7 @@ export const RULES: { title: string; lines: string[] }[] = [
       "바로 위 팀에는 바로 도전할 수 있어요. 더 높은 팀은 중간 팀을 순서대로 이겨야 도전할 수 있어요.",
       "비기거나 지면 새로 열리지 않아요. 재도전은 바로 할 수 있어요.",
       "이겨서 연 상대는 시즌이 끝날 때까지 열려 있어요. 바로 위 팀은 순위가 바뀔 때마다 새로 정해져요.",
+      `전력이 가장 센 상대가 시즌의 보스예요. 시즌마다 처음 이기면 ${BOSS_COINS}코인을 더 받아요.`,
       "내가 1위면 잠긴 팀이 없고, 아래 팀들의 도전을 받는 방어전을 치러요.",
     ],
   },
@@ -28,6 +30,7 @@ export const RULES: { title: string; lines: string[] }[] = [
     lines: [
       `팀마다 ${SEASON_GAMES}경기를 마치면 시즌이 끝나고 최종 순위가 정해져요.`,
       `1~${PROMOTE_TO}위는 승격, ${PROMOTE_TO + 1}~${DEMOTE_FROM - 1}위는 잔류, ${DEMOTE_FROM}~8위는 강등이에요. 가장 높은 리그에서는 승격이, 가장 낮은 리그에서는 강등이 없어요.`,
+      "마지막 경기에 승격이나 강등이 걸려 있으면 결정전이라고 알려 줘요. 승점은 다른 경기와 같아요.",
       "새 시즌이 시작되면 도전 잠금도 새 순위에 맞게 다시 정해져요.",
       "내가 한 경기를 하면 나머지 팀들도 한 경기씩 해요. 내가 경기하지 않은 상대 팀끼리의 결과는 팀 전력을 바탕으로 한 리그 시뮬레이션으로 정해져요.",
     ],

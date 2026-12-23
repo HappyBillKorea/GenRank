@@ -1,11 +1,12 @@
 // 경기 진행기. 경기 시계(t) 하나로 이벤트 · 연출 · 쿨다운 · 예약 · 종료를 모두 돌린다.
 // 화면은 step 을 프레임마다 부르고 상태를 그리기만 한다. 탭이 숨겨지면 step 이 불리지 않으므로 시계도 연출도 같은 곳에서 멈춘다.
-import { MATCH_SECONDS } from "./config";
+import { choose, clutchOf, type Choice, type Clutch } from "./clutch";
+import { CLUTCH_AT, CLUTCH_SECONDS, CLUTCH_SLOW, MATCH_SECONDS } from "./config";
 import { attack, changeFormation, FORMATIONS, substitute, type Formation, type Intervention, type Match, type MatchEvent, type Side } from "./engine";
 import { advance, createScene, isShot, type Scene } from "./motion";
 
 export type Order = { kind: "sub"; out: string; inn: string; label: string } | { kind: "formation"; f: Formation };
-export type Note = { title: string; before: Intervention["before"]; after: Intervention["after"]; at: number };
+export type Note = { title: string; text: string; at: number };
 export type Line = { e: MatchEvent; at: number };
 
 /** 화면이 한 번에 넘길 수 있는 가장 긴 실제 시간(초). 잠깐 멈췄다 돌아와도 건너뛰지 않는다. */
@@ -34,6 +35,11 @@ export class MatchRunner {
   /** 연출이 끝나면 적용할 감독 지시 */
   orders: Order[] = [];
   note: Note | null = null;
+  /** 지금 고르는 승부처와 남은 실제 시간(초) */
+  clutch: (Clutch & { left: number }) | null = null;
+  private clutches = 0;
+  /** 교체 창 등을 보고 있으면 승부처를 띄우지 않는다 */
+  private away = false;
   /** 바뀔 때마다 오르는 번호. React 는 이것으로 다시 그린다. */
   version = 0;
   private hidden: MatchEvent[] = [];
@@ -47,6 +53,7 @@ export class MatchRunner {
     this.scene = createScene(m);
   }
   setSpeed(v: 1 | 2) { this.speed = v; }
+  setAway(v: boolean) { this.away = v; }
   /** 슛 · 선방 · 골 연출이 재생 중인지 */
   get busy() { return this.scene.play != null; }
   /** 경기 시간은 끝났고 마지막 연출만 남은 상태 */
@@ -54,7 +61,10 @@ export class MatchRunner {
 
   /** 실제로 흐른 real 초만큼 진행한다. 배속은 시계와 연출에 똑같이 곱한다. */
   step(real: number) {
-    let left = Math.min(Math.max(real, 0), MAX_FRAME) * this.speed;
+    const passed = Math.min(Math.max(real, 0), MAX_FRAME);
+    if (this.clutch && (this.clutch.left -= passed) <= 0) this.pick(null);
+    // 승부처에서는 시계와 연출이 함께 느려진다.
+    let left = passed * (this.clutch ? CLUTCH_SLOW : this.speed);
     while (left > 1e-6 && !this.over) {
       const dt = Math.min(STEP, left);
       left -= dt;
@@ -68,6 +78,7 @@ export class MatchRunner {
       this.m = attack(this.m, this.m.schedule[0]);
       for (const e of this.m.events.slice(from)) (isShot(e) ? this.scene.queue : this.hidden).push(e);
     }
+    this.offer();
     const seen = advance(this.scene, this.lineup, dt, this.next(), this.rnd);
     if (seen) {
       if (seen.kind === "goal") this.score[seen.side] += 1;
@@ -104,6 +115,27 @@ export class MatchRunner {
     return this.m.schedule[0] != null && this.m.schedule[0] - this.t < 1.9 ? this.expect : null;
   }
 
+  /** 우리 공격 직전이면 승부처를 띄운다. */
+  private offer() {
+    const at = CLUTCH_AT[this.clutches], next = this.m.schedule[0];
+    if (at == null || this.t < at || next == null || this.clutch || this.away || this.busy || this.scene.queue.length || this.orders.length) return;
+    if (next - this.t > 0.9 || next - this.t < 0.7 || this.next() !== "home") return;
+    this.clutch = { ...clutchOf(this.m, this.clutches), left: CLUTCH_SECONDS };
+    this.clutches += 1;
+    this.version += 1;
+  }
+  /** 승부처에서 고른다. null 이면 아무 효과 없이 이어 간다. */
+  pick(c: Choice | null) {
+    if (!this.clutch) return;
+    if (c) {
+      this.m = choose(this.m, c);
+      if (!this.scene.queue.length) this.lineup = this.m;
+      this.note = { title: c.name, text: `이번 공격 득점 확률 ${pct(this.clutch.now)} → ${pct(c.p)} · ${c.cost}`, at: this.t };
+    }
+    this.clutch = null;
+    this.version += 1;
+  }
+
   /** 감독 지시. 슛 연출 중이면 예약해 두고 끝난 직후 적용한다. */
   order(o: Order) {
     if (this.closing || this.over) return;
@@ -119,12 +151,13 @@ export class MatchRunner {
       if (!r) continue;
       this.m = r.match;
       if (!this.scene.queue.length) this.lineup = r.match;
-      this.note = { title: `${o.kind === "formation" ? `${FORMATIONS[o.f].name} 전환` : `${o.label} 투입`} — ${headline(r)}`, before: r.before, after: r.after, at: this.t };
+      this.note = { title: `${o.kind === "formation" ? `${FORMATIONS[o.f].name} 전환` : `${o.label} 투입`} — ${headline(r)}`, text: `득점 ${pct(r.before.score)} → ${pct(r.after.score)} · 실점 ${pct(r.before.concede)} → ${pct(r.after.concede)} · 공격권 ${Math.round(r.before.share * 100)}→${Math.round(r.after.share * 100)}%`, at: this.t };
       this.say(r.match.events.at(-1)!);
     }
   }
   /** 결과 바로보기: 예약한 지시를 적용하고 남은 경기를 계산한다. */
   finish(): Match {
+    this.clutch = null;
     this.obey();
     this.m = playOut(this.m);
     this.over = true;
@@ -133,6 +166,7 @@ export class MatchRunner {
   }
 }
 
+const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const word = (a: number, b: number) => (Math.abs(b - a) < 0.0005 ? "유지" : b > a ? "상승" : "하락");
 /** 개입으로 좋아진 쪽을 먼저 알린다. 좋아진 것이 없으면 득점 확률의 변화를 그대로 알린다. */
 const headline = ({ before: b, after: a }: Intervention) => (a.score <= b.score && a.concede < b.concede - 0.0005 ? "실점 확률 하락" : `득점 확률 ${word(b.score, a.score)}`);

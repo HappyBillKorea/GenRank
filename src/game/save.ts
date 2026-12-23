@@ -1,8 +1,9 @@
 // localStorage 에 남기는 내 팀 기록과 그 규칙. 화면과 떨어진 순수 코드다.
-import { BENCH_SIZE, DEPTH_MIN, DEPTHS, DERBY_COINS, DUPLICATE_COINS, LOAN_COST, MAX_LOANS, MIN_START_CARDS, MIN_TEAM_CARDS, POS_NAME, PULL_COST, REWARD, RIVAL_WINDOW, SQUAD_MIN, SQUAD_SIZE, TEAM_ODDS, TIERS, type Depth, type Pos } from "./config";
+import { BENCH_SIZE, BOSS_COINS, DEPTH_MIN, DEPTHS, DERBY_COINS, DUPLICATE_COINS, LOAN_COST, MAX_LOANS, MIN_START_CARDS, MIN_TEAM_CARDS, POS_NAME, PULL_COST, REWARD, RISER_PRICE, RISERS, RIVAL_WINDOW, SQUAD_MIN, SQUAD_SIZE, TEAM_ODDS, TIERS, type Depth, type Pos } from "./config";
+import type { DailyResult } from "./daily";
 import { FORMATIONS, makeTeam, type Formation, type Team } from "./engine";
 import { addMatch, NO_CARRY, uuid, validCarry, validMatch, type Carry, type MatchRecord, type Outcome } from "./records";
-import { canPlay, NO_SEASON, playRound, replaceTeam, seeded, validSeason, type Finish, type Rng, type Row, type Season, type SeasonTeam } from "./season";
+import { bossOf, canPlay, NO_SEASON, playRound, replaceTeam, seeded, validSeason, type Finish, type Rng, type Row, type Season, type SeasonTeam } from "./season";
 import { baseOf, formOf, linked, statsOf, teamsOf, type BrandTeam, type CardData, type Snapshot } from "./stats";
 
 /** 저장 스키마 번호. 모양이 바뀌면 올리고 migrate 에 옮기는 방법을 더한다. */
@@ -33,6 +34,8 @@ export type Save = {
   carry: Carry;
   /** 이번 주 폼 변화의 비교 대상: 주가 바뀔 때 들고 있던 지난 자료 */
   form: { week: string; before: Record<string, { rank: number; label: string }> };
+  /** 마지막으로 마친 오늘의 경기 */
+  daily?: DailyResult;
 };
 
 const pickOne = <T,>(xs: T[], rng: Rng) => xs[Math.floor(rng() * xs.length)];
@@ -149,7 +152,7 @@ function pickRivals(s: Snapshot, v: Save, rng: Rng, skip: string[] = []): BrandT
 const RIVALS = 7;
 export function startSeason(v: Save, s: Snapshot): Save {
   const id = uuid();
-  return { ...v, league: { tier: v.league.tier, season: { ...NO_SEASON, id, no: v.league.season.no + 1, teams: pickRivals(s, v, seeded(id)).map(entry) } } };
+  return { ...v, league: { tier: v.league.tier, season: { ...NO_SEASON, id, head: true, no: v.league.season.no + 1, teams: pickRivals(s, v, seeded(id)).map(entry) } } };
 }
 /** 시즌이 없으면 만들고, 새 주 자료에서 사라진 상대는 비슷한 전력의 팀으로 바꾼다(성적은 이어진다). */
 export function fixSeason(v: Save, s: Snapshot): Save {
@@ -164,7 +167,7 @@ export function rivalOf(s: Snapshot, v: Save, id: string, rng: Rng): Rival | nul
   const t = teamsOf(s).get(id);
   if (!t || !canPlay(v.league.season, v.team.name, id)) return null;
   // 내가 임대해 온 선수는 그 팀에서 뛰지 않는다.
-  const squad = buildSquad(t.cards.filter((c) => !v.loans.some((l) => l.id === c.id)), t.id, t.name), { formation, xi } = bestXI(squad, pickOne(Object.keys(FORMATIONS) as Formation[], rng));
+  const squad = buildSquad(t.cards.filter((c) => !v.loans.some((l) => l.id === c.id)), t.id, t.name), { formation, xi } = bestXI(squad, id === bossOf(v.league.season) ? undefined : pickOne(Object.keys(FORMATIONS) as Formation[], rng)); // 보스는 가장 센 구성으로 나온다
   const bench = squad.filter((c) => !xi.includes(c) && statsOf(c).pos !== "GK").sort((a, b) => worth(b) - worth(a)).slice(0, 3);
   return { id: t.id, team: makeTeam(t.name, formation, xi, bench), derby: derbyOf(v.cards, t.cards), depth: t.cards.length };
 }
@@ -187,6 +190,11 @@ export function pullTeam(v: Save, s: Snapshot, now: number, rng: Rng): { save: S
   };
 }
 
+/** 이번 주 급상승 선수: 지난주보다 순위가 가장 많이 오른 상위권 카드. 한 주 동안 임대가 싸다. */
+export function risersOf(s: Snapshot): CardData[] {
+  const up = (c: CardData) => c.prev! - c.rank;
+  return collectable(s).flatMap((t) => t.cards.filter((c) => c.prev != null && c.rank <= 15 && up(c) > 0)).sort((a, b) => up(b) - up(a) || a.rank - b.rank || (a.id < b.id ? -1 : 1)).slice(0, RISERS);
+}
 /** 오늘의 임대 시장: 우리 팀과 케미가 좋은 선수 3명과 포지션마다 3명. 날마다 바뀌고 새로고침해도 같다. */
 export function loanMarket(s: Snapshot, v: Save, now: number): CardData[] {
   const rng = seeded(`${kstDay(now)}:${s.week}`);
@@ -200,30 +208,32 @@ export function loanMarket(s: Snapshot, v: Save, now: number): CardData[] {
   for (const p of POSITIONS) take(pool.filter((c) => statsOf(c).pos === p), 3);
   return out;
 }
-export const loanCost = (c: CardData) => LOAN_COST[statsOf(c).rarity];
-export function loanIn(v: Save, c: CardData): Save | null {
-  if (v.loans.length >= MAX_LOANS || v.coins < loanCost(c) || c.youth || c.teamId === v.team.id || v.loans.some((x) => x.id === c.id)) return null;
+export const loanCost = (c: CardData, risers: CardData[] = []) => LOAN_COST[statsOf(c).rarity] * (risers.some((r) => r.id === c.id) ? RISER_PRICE : 1);
+export function loanIn(v: Save, c: CardData, risers: CardData[] = []): Save | null {
+  const cost = loanCost(c, risers);
+  if (v.loans.length >= MAX_LOANS || v.coins < cost || c.youth || c.teamId === v.team.id || v.loans.some((x) => x.id === c.id)) return null;
   // 새 선수가 오면 유소년 구성이 달라지므로 다시 편성한다.
-  return autoDeck({ ...v, coins: v.coins - loanCost(c), loans: [...v.loans, c] });
+  return autoDeck({ ...v, coins: v.coins - cost, loans: [...v.loans, c] });
 }
 export const loanOut = (v: Save, id: string): Save => autoDeck({ ...v, loans: v.loans.filter((c) => c.id !== id) });
 
-export type Settled = { save: Save; outcome: Outcome; coins: number; league: { pts: number; rank: number; opened: Row | null; finish: (Finish & { from: number; to: number }) | null } | null };
+export type Settled = { save: Save; outcome: Outcome; coins: number; /** 이번 시즌 처음으로 보스를 이겼는지 */ boss: boolean; league: { pts: number; rank: number; opened: Row | null; finish: (Finish & { from: number; to: number }) | null } | null };
 /** 경기 결과 반영: 코인 · 경기 기록 · 리그 라운드. 시즌의 마지막 경기면 승격 · 강등을 정하고 새 시즌을 연다. */
 export function settle(v: Save, s: Snapshot, r: Omit<MatchRecord, "mine" | "tier" | "outcome">): Settled {
   // 같은 경기는 한 번만 센다. 이미 남긴 경기면 코인도 승점도 다시 주지 않는다.
   const done = v.matches.find((m) => m.id === r.id);
-  if (done) return { save: v, outcome: done.outcome, coins: 0, league: null };
+  if (done) return { save: v, outcome: done.outcome, coins: 0, boss: false, league: null };
   const outcome: Outcome = r.us > r.them ? "win" : r.us < r.them ? "loss" : "draw";
-  const coins = REWARD[outcome] + r.us * REWARD.perGoal + (r.derby && outcome === "win" ? DERBY_COINS : 0);
+  const boss = outcome === "win" && r.rival.id != null && r.rival.id === bossOf(v.league.season) && !v.league.season.beaten.includes(r.rival.id);
+  const coins = (boss ? BOSS_COINS : 0) + REWARD[outcome] + r.us * REWARD.perGoal + (r.derby && outcome === "win" ? DERBY_COINS : 0);
   const item: MatchRecord = { mine: { ...v.team }, tier: v.league.tier, outcome, ...r };
   const next: Save = { ...v, coins: v.coins + coins, ...addMatch(v.matches, v.carry, item) };
-  if (!r.rival.id || !v.league.season.teams.some((t) => t.id === r.rival.id)) return { save: next, outcome, coins, league: null };
+  if (!r.rival.id || !v.league.season.teams.some((t) => t.id === r.rival.id)) return { save: next, outcome, coins, boss, league: null };
   const round = playRound(v.league.season, v.team.name, r.rival.id, r.us, r.them), from = v.league.tier;
   const to = Math.min(TIERS.length - 1, Math.max(0, from + (round.finish?.move === "up" ? 1 : round.finish?.move === "down" ? -1 : 0)));
   const save = { ...next, league: { tier: to, season: round.season } };
   return {
-    save: round.finish ? startSeason(save, s) : save, outcome, coins,
+    save: round.finish ? startSeason(save, s) : save, outcome, coins, boss,
     league: { pts: outcome === "win" ? 3 : outcome === "draw" ? 1 : 0, rank: round.rank, opened: round.opened, finish: round.finish && { ...round.finish, move: to > from ? "up" : to < from ? "down" : "stay", from, to } },
   };
 }

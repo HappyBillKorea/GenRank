@@ -240,4 +240,18 @@ h3 { font-size: 16px; font-weight: 700; }
 .invite, .mine-box { display: grid; gap: 10px; } .leave { justify-content: flex-start; gap: 20px; }
 .policy { max-width: 640px; margin: 0 auto; padding: 20px 18px 60px; display: grid; gap: 10px; line-height: 1.65; font-size: 15.5px; } .policy h2 { margin-top: 14px; } .policy ul { display: grid; gap: 5px; padding-left: 18px; list-style: disc; }
 
+/* 승부처 · 약점 · 오늘의 경기 */
+.controls { position: relative; }
+.clutch { position: absolute; inset: 0; z-index: 8; display: grid; grid-template-rows: auto auto 1fr auto; gap: 7px; padding: 10px 14px calc(6px + env(safe-area-inset-bottom)); background: #1d1706; animation: rise .18s ease-out; } .clutch .row b { font: 400 22px/1 var(--big); color: var(--gold); } .clutch .row span { font-size: 13.5px; color: #e9d9a8; }
+@keyframes rise { from { transform: translateY(14px); opacity: 0; } }
+.fuse { display: block; height: 5px; border-radius: 3px; background: #44370f; overflow: hidden; } .fuse i { display: block; height: 100%; background: var(--gold); transform-origin: 0 50%; }
+.clutch .two { min-height: 0; } .clutch button { display: grid; align-content: center; justify-items: center; gap: 1px; padding: 6px; border-radius: 10px; background: #f2f5f2; color: #0a120e; text-align: center; } .clutch button:active { background: var(--gold); } .clutch button b { font-size: 15.5px; line-height: 1.2; } .clutch button .p { font: 400 32px/1.05 var(--big); } .clutch button small { font-size: 12px; line-height: 1.3; color: #44524a; } .clutch button .cost { color: #9b2c17; font-weight: 700; }
+.versus { display: flex; align-items: center; gap: 14px; } .versus .face { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; object-position: 50% 6%; background: #080d0b; } .versus.boss .face { box-shadow: 0 0 0 3px var(--gold); }
+.bossline { display: flex; align-items: center; gap: 7px; } .bossline svg, .crown { color: var(--gold); flex: none; } .crown { display: inline; margin-right: 5px; vertical-align: -2px; } .opp.next .crown { color: #4a3806; }
+.weak { display: grid; gap: 9px; padding: 13px 14px; border-radius: 10px; background: var(--panel); font-size: 15px; } .weak > p:first-child svg { display: inline; margin-right: 5px; vertical-align: -3px; color: var(--down); } .weak .todo { display: flex; align-items: center; gap: 9px; } .weak .todo > span:last-child { font-weight: 700; color: var(--sub); white-space: nowrap; font-size: 14px; } .tick { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #5b6f64; } .weak.met { background: #16382a; } .weak.met .tick { background: var(--up); border-color: var(--up); color: #06120c; } .weak.met .todo > span:last-child { color: #b6f0cf; }
+.rankline.daily svg:first-child { color: var(--gold); }
+.daily-score { text-align: center; display: grid; gap: 6px; } .big-score { font: 400 64px/1 var(--big); }
+.vs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .vs > div { display: grid; gap: 5px; min-width: 0; } .vs small { color: var(--sub); } .vs b { font: 400 22px/1.15 var(--big); overflow-wrap: anywhere; }
+.career { padding: 10px 12px; border-radius: 8px; background: var(--panel2); font-size: 14.5px; } .career b { margin-right: 8px; color: var(--gold); } .nick { margin-left: 7px; font-style: normal; font-size: 12.5px; font-weight: 800; color: var(--gold); } .extra { display: block; margin-top: 3px; font-size: 11.5px; color: var(--sub); text-align: center; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
