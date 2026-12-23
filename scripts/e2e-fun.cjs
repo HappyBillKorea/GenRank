@@ -33,7 +33,7 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
       const box = await p.locator("[data-choice]").first().boundingBox(); check(box.height >= 90 && box.y + box.height <= 844, `승부처 ${n + 1}: ${line} | 버튼 ${box.width | 0}×${box.height | 0}`);
       if (n === 0) {
         const want = await p.locator("[data-choice]").nth(1).getAttribute("data-choice"); await p.locator("[data-choice]").nth(1).click(); await p.waitForTimeout(80);
-        const t2 = Number(await p.getAttribute(".match", "data-t")); check(t2 - t1 < 0.35, `고르는 동안 시계가 느려짐: ${t1} → ${t2}초`); check(!(await p.locator("[data-clutch]").count()) && (await text(p, "[data-note]")).includes(`${want}.`), `고른 결과: ${await text(p, "[data-note]")}`);
+        const t2 = Number(await p.getAttribute(".match", "data-t")); check(t2 - t1 < 0.35, `고르는 동안 시계가 느려짐: ${t1} → ${t2}초`); check(!(await p.locator("[data-clutch]").count()) && Math.abs(Number((await text(p, "[data-note]")).match(/→ ([\d.]+)%/)?.[1]) - Number(want)) <= 0.51, `고른 결과: ${await text(p, "[data-note]")}`);
         const before = await p.evaluate(() => document.querySelector("[data-field]").dataset.log); await p.waitForFunction((b) => JSON.parse(document.querySelector("[data-field]").dataset.log).shot > JSON.parse(b).shot, before, { timeout: 8000 }); await p.waitForTimeout(700);
         await p.click("[data-say]"); const f = await text(p, "[data-feed]"); await p.click('[aria-label="닫기"]'); if (/몰아|패스로|세트피스|돌파|직접/.test(line)) console.log("  중계 내역:", f.slice(0, 170));
       } else { const t = Date.now(); await p.waitForSelector("[data-clutch]", { state: "detached", timeout: 8000 }); check(Date.now() - t < 6000, "고르지 않으면 5초 뒤 저절로 이어짐"); }
