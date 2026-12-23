@@ -68,7 +68,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const lastStep = new Map<string, number>();
     // 발밑에 이는 흙먼지. 정해진 개수만 돌려 쓴다.
     const dust = [...el.querySelectorAll<HTMLElement>("[data-dust]")].map((e) => ({ e, x: 0, y: 0, dx: 0, life: 0, size: 1 }));
-    const fx = { dark: q("[data-fx=dark]"), burst: q("[data-fx=burst]"), ring: q("[data-fx=ring]"), comet: q("[data-fx=comet]"), wave: q("[data-fx=wave]"), wave2: q("[data-fx=wave2]"), flash: q("[data-fx=flash]") };
+    const fx = { dark: q("[data-fx=dark]"), burst: q("[data-fx=burst]"), ring: q("[data-fx=ring]"), comet: q("[data-fx=comet]"), wave: q("[data-fx=wave]"), wave2: q("[data-fx=wave2]"), flash: q("[data-fx=flash]"), rays: q("[data-fx=rays]"), gwave: q("[data-fx=gwave]"), gwave2: q("[data-fx=gwave2]"), light: q("[data-fx=light]"), spot: q("[data-fx=spot]") };
+    const shards = [...el.querySelectorAll<HTMLElement>("[data-shard]")];
     const sparks = [...el.querySelectorAll<HTMLElement>("[data-spark]")];
     const put = (e: HTMLElement, x: number, y: number, rest: string, opacity: number) => {
       e.style.transform = `translate3d(${x}px,${y}px,0) ${rest}`;
@@ -86,9 +87,27 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         put(fx.comet, bx, by, `rotate(${ang}rad) scale(${Math.min(1.25, far / 80) * m},${m})`, fly && !still ? 1 : 0);
         fx.dark.style.opacity = String(still ? 0 : 0.42 * Math.sin(Math.min(1, k) * Math.PI));
       } else for (const e of [fx.ring, fx.burst, fx.comet, fx.dark]) e.style.opacity = "0";
+      const g = s.goalFx;
+      if (g) {
+        // 골: 골망에서 빛살과 물결이 퍼지고 조각이 튀며, 득점 선수에게 조명이 비친다.
+        const k = g.t / FX.goal, x = sx(g.x) * w, y = sy(g.y) * h, m = g.big ? 1.25 : 1, down = Math.sign(g.to.y - g.y);
+        el.dataset.fx = g.side;
+        put(fx.rays, x, y, `rotate(${k * 40}deg) scale(${still ? 1 : (0.3 + out(Math.min(1, k * 2.5)) * 0.9) * m})`, k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55);
+        put(fx.gwave, x, y, `scale(${still ? 1 : (0.2 + out(Math.min(1, k * 1.7)) * 3.6) * m})`, 1 - k * 1.7);
+        put(fx.gwave2, x, y, `scale(${still ? 0.7 : (0.1 + out(Math.min(1, Math.max(0, k - 0.12) * 1.7)) * 2.7) * m})`, k < 0.12 ? 0 : 1.1 - k * 1.6);
+        fx.light.style.opacity = String(still ? 0 : Math.max(0, 0.5 - k * 2.6));
+        const hero = s.actors.find((p) => s.play && p.id === s.play.e.id);
+        if (hero) put(fx.spot, sx(hero.x) * w, sy(hero.y) * h, "", Math.min(1, k * 6) * Math.min(1, (1 - k) * 3) * 0.9);
+        else fx.spot.style.opacity = "0";
+        shards.forEach((e, i) => {
+          const turn = (i / (shards.length - 1) - 0.5) * 2.9, r = out(k) * (78 + ((i * 37) % 70)) * m;
+          put(e, x + Math.sin(turn) * r, y + Math.cos(turn) * down * r + k * k * 46, `rotate(${i * 47 + k * 420}deg) scale(1,${Math.cos(k * 14 + i)})`, still ? 0 : 1.3 - k * 1.3);
+        });
+      } else for (const e of [fx.rays, fx.gwave, fx.gwave2, fx.light, fx.spot, ...shards]) e.style.opacity = "0";
       if (!b) {
         for (const e of [fx.wave, fx.wave2, fx.flash, ...sparks]) e.style.opacity = "0";
-        return { x: 0, y: 0 };
+        const j = g && !still ? Math.max(0, 1 - g.t / 0.3) * 5 : 0;
+        return { x: Math.sin((g?.t ?? 0) * 90) * j, y: Math.cos((g?.t ?? 0) * 75) * j };
       }
       const k = b.t / FX.save, x = sx(b.x) * w, y = sy(b.y) * h - 14, m = b.big ? 1.3 : 1;
       put(fx.wave, x, y, `scale(${still ? 0.8 : (0.15 + out(k) * 1.5) * m})`, 1 - k);
@@ -227,12 +246,17 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         ))}
         {Array.from({ length: TRAIL }, (_, i) => <span key={i} className="trail" data-trail />)}
         <span className="fx dark" data-fx="dark" />
+        <span className="fx spot" data-fx="spot" />
+        <Rays name="rays" n={20} />
         <span className="fx comet" data-fx="comet"><i /><i /></span>
         <span className="fx ring" data-fx="ring" />
         <Rays name="burst" n={14} />
         <span className="fx wave" data-fx="wave" /><span className="fx wave two" data-fx="wave2" />
         <Rays name="flash" n={8} />
         {Array.from({ length: 11 }, (_, i) => <span key={i} className="fx spark" data-spark />)}
+        <span className="fx gwave" data-fx="gwave" /><span className="fx gwave two" data-fx="gwave2" />
+        {Array.from({ length: 18 }, (_, i) => <span key={i} className={`fx shard s${i % 3}`} data-shard />)}
+        <span className="fx light" data-fx="light" />
         <span className="ball" data-ball />
       </div>
     </div>
@@ -240,7 +264,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
 }
 
 /** 가운데에서 뻗는 뾰족한 빛살. 길고 짧은 것을 번갈아 둔다. */
-function Rays({ name, n }: { name: "burst" | "flash"; n: number }) {
+function Rays({ name, n }: { name: "burst" | "flash" | "rays"; n: number }) {
   const d = Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2, r = i % 2 ? 34 : 49, half = Math.PI / n / 1.9, p = (ang: number, len: number) => `${(50 + Math.cos(ang) * len).toFixed(1)} ${(50 + Math.sin(ang) * len).toFixed(1)}`;
     return `M${p(a - half, 13)}L${p(a, r)}L${p(a + half, 13)}Z`;

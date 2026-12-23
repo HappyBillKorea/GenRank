@@ -261,6 +261,11 @@ h3 { font-size: 16px; font-weight: 700; }
 .fx.burst, .fx.flash { left: -62px; top: -62px; width: 124px; height: 124px; overflow: visible; } .fx.burst { color: var(--fx); z-index: 0; } .fx.flash { color: #8fe9ff; z-index: 0; }
 .fx.ring, .fx.wave { left: -44px; top: -44px; width: 88px; height: 88px; border-radius: 50%; border: 4px solid var(--fx2); } .fx.ring { z-index: 0; } .fx.wave { border-color: #8fe9ff; border-width: 4px; } .fx.wave.two { border-color: #fff; border-width: 3px; }
 .fx.comet { width: 0; height: 0; } .fx.comet i { position: absolute; right: -5px; top: -11px; width: 104px; height: 22px; border-radius: 0 11px 11px 0; clip-path: polygon(0 50%, 82% 0, 100% 22%, 100% 78%, 82% 100%); background: linear-gradient(90deg, transparent, var(--fx2) 55%, var(--fx)); } .fx.comet i + i { top: -5px; width: 70px; height: 10px; background: linear-gradient(90deg, transparent, #fff); }
+.fx.rays { left: -110px; top: -110px; width: 220px; height: 220px; overflow: visible; color: var(--fx); z-index: 0; }
+.fx.gwave { left: -44px; top: -44px; width: 88px; height: 88px; border-radius: 50%; border: 3px solid var(--fx); } .fx.gwave.two { border-color: #fff; border-width: 2px; }
+.fx.light { inset: 0; background: var(--fx); z-index: 23; }
+.fx.spot { left: -46px; top: -150px; width: 92px; height: 166px; z-index: 0; clip-path: polygon(38% 0, 62% 0, 100% 90%, 82% 100%, 18% 100%, 0 90%); background: linear-gradient(transparent, var(--fx)); }
+.fx.shard { left: -4px; top: -6px; width: 8px; height: 12px; border-radius: 2px; background: var(--fx); z-index: 22; } .fx.shard.s1 { background: #fff; } .fx.shard.s2 { background: var(--fx2); }
 .fx.spark { left: -9px; top: -2.5px; width: 18px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #8fe9ff, #fff); z-index: 22; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }

@@ -34,12 +34,14 @@ test("장면은 계산된 결과와 같은 곳에서 끝나고, 공은 계속 �
   for (let seed = 1; seed <= 30; seed++) {
     const r = new MatchRunner(kickoff(seed), rng(seed));
     let shown = 0, asked = 0;
-    const fx = { shot: 0, save: 0 }, last: { shot: unknown; save: unknown } = { shot: null, save: null };
+    const fx = { shot: 0, save: 0, goal: 0 }, last: Record<string, unknown> = {};
     watch(r, (r) => {
       if (seed % 2 === 0 && r.t > 20 && asked === 0) { asked = 1; r.order({ kind: "formation", f: r.m.home.formation === "attack" ? "defense" : "attack" }); }
       if (seed % 2 === 0 && r.t > 30 && asked === 1) { asked = 2; r.order({ kind: "sub", out: r.m.home.field[1].card.id, inn: r.m.home.bench[0].card.id, label: "x" }); }
       for (const a of r.scene.actors) assert.ok(Number.isFinite(a.x + a.y) && a.x > -5 && a.x < 112 && a.y > -5 && a.y < 105, `${a.role} ${a.x},${a.y}`);
-      const { shotFx, saveFx } = r.scene;
+      const { shotFx, saveFx, goalFx } = r.scene;
+      if (goalFx && goalFx !== last.goal) fx.goal += 1;
+      last.goal = goalFx;
       if (shotFx && shotFx !== last.shot) fx.shot += 1;
       if (saveFx && saveFx !== last.save) fx.save += 1;
       [last.shot, last.save] = [shotFx, saveFx];
@@ -54,7 +56,7 @@ test("장면은 계산된 결과와 같은 곳에서 끝나고, 공은 계속 �
     });
     const goals = r.m.events.filter((e) => e.kind === "goal").length, all = r.m.events.filter((e) => e.p != null).length, log = r.scene.log;
     assert.deepEqual([log.goal, log.shot, shown], [goals, all, all], "엔진의 골·슛과 재생한 골·슛의 수가 같다");
-    assert.deepEqual([fx.shot, fx.save], [all, r.m.events.filter((e) => e.kind === "save").length], "슛과 선방마다 효과가 한 번씩 나온다");
+    assert.deepEqual([fx.shot, fx.save, fx.goal], [all, r.m.events.filter((e) => e.kind === "save").length, goals], "슛과 선방, 골마다 효과가 한 번씩 나온다");
     assert.deepEqual(r.score, r.m.score);
     assert.ok(log.pass > 20 && log.run >= 5 && log.tackle >= 1, JSON.stringify(log));
     for (const side of ["home", "away"] as Side[]) assert.deepEqual(r.lineup[side].field.map((p) => p.card.id).sort(), r.m[side].field.map((p) => p.card.id).sort());

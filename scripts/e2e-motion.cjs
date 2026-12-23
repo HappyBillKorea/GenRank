@@ -46,7 +46,7 @@ const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(el
       if (!seen.build && l.run > last.run && t > 3) { await page.clock.runFor(550); seen.build = 1; await shot("a2-build"); }
       if (!seen.shot && l.shot > last.shot) { await page.clock.runFor(120); seen.shot = 1; first.fx = await page.$$eval("[data-fx], [data-spark]", (e) => e.filter((x) => x.dataset.fx !== "home" && x.dataset.fx !== "away" && Number(x.style.opacity) > 0.2).map((x) => x.dataset.fx ?? "spark")); first.zoom = await page.$eval("[data-zoom]", (e) => e.style.transform); await shot("a3-shot"); }
       if (!seen.save && l.save > last.save) { await page.clock.runFor(60); await shot("a4-save-hit"); await page.clock.runFor(60); seen.save = 1; first.saveFx = await page.$$eval("[data-fx], [data-spark]", (e) => e.filter((x) => Number(x.style.opacity) > 0.2).map((x) => x.dataset.fx ?? "spark")); await shot("a4-save"); }
-      if (!seen.goal && l.goal > last.goal) { await page.clock.runFor(330); seen.goal = 1; first.net = await page.$$eval("[data-net]", (e) => e.map((x) => x.style.transform)); await shot("a5-goal"); }
+      if (!seen.goal && l.goal > last.goal) { await page.clock.runFor(150); await shot("a5-goal-hit"); await page.clock.runFor(180); seen.goal = 1; first.goalFx = await page.$$eval("[data-fx], [data-shard]", (e) => e.filter((x) => Number(x.style.opacity) > 0.2).map((x) => x.dataset.fx ?? "shard")); first.net = await page.$$eval("[data-net]", (e) => e.map((x) => x.style.transform)); await shot("a5-goal"); }
       if (!seen.formation && t > 14) {
         const a = await pos(page), f = await page.getAttribute('[data-f][aria-pressed="true"]', "data-f");
         await page.click(`[data-f="${f === "attack" ? "defense" : "attack"}"]`);
@@ -76,6 +76,7 @@ const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(el
   check(/scale\(1\.0[5-9]|scale\(1\.1/.test(first.zoom), `슛 순간 확대: ${first.zoom}`);
   check(["burst", "ring", "comet"].every((x) => first.fx?.includes(x)), `슛 효과: ${first.fx}`);
   check(["wave", "flash", "spark"].every((x) => first.saveFx?.includes(x)), `선방 효과: ${[...new Set(first.saveFx)]}`);
+  check(["rays", "spot", "shard"].every((x) => first.goalFx?.includes(x)), `골 효과: ${[...new Set(first.goalFx)]}`);
   check(first.net?.some((x) => /scaleY/.test(x)), `골망 흔들림: ${first.net}`);
   check(first.moved >= 3, `포메이션 변경 뒤 ${first.moved}명이 자리를 옮김 | ${first.note}`);
   check(first.during?.[1] > first.during?.[0] && first.after === first.during?.[0], `교체 중 화면의 선수 ${first.during?.join(" → ")}명, 끝난 뒤 ${first.after}명`);
