@@ -40,11 +40,12 @@ function reduce(s: State, a: Action): State {
 function say(e: MatchEvent, m: Match): string {
   // 어느 팀의 어느 부문인지 함께 부른다.
   const who = `${m[e.side].name} ${e.who}`;
+  const keeper = e.other?.startsWith("골키퍼") ? e.other : `골키퍼 ${e.other}`;
   if (e.kind === "sub") return `${m[e.side].name} 교체. ${ga(who)} ${e.other} 대신 들어옵니다.`;
   if (e.kind === "formation") return `${ga(m[e.side].name)} ${e.who}으로 바꿉니다.`;
   const k = Math.floor(e.t * 7) % 3;
   if (e.kind === "goal") return [`골! ${ga(who)} 골망을 흔듭니다!`, `${who}, 왼발 슛… 들어갑니다!`, `빈틈을 놓치지 않은 ${who}, 골입니다!`][k];
-  if (e.kind === "save") return [`${who}의 슛, 골키퍼 ${ga(e.other!)} 막아 냅니다!`, `골키퍼 ${e.other} 선방! ${ga(who)} 아쉬워합니다.`, `${ga(who)} 때렸지만 골키퍼 정면입니다.`][k];
+  if (e.kind === "save") return [`${who}의 슛, ${ga(keeper)} 막아 냅니다!`, `${keeper} 선방! ${ga(who)} 아쉬워합니다.`, `${ga(who)} 때렸지만 골키퍼 정면입니다.`][k];
   return [`${who}의 슛이 골대를 살짝 벗어납니다.`, `${ga(who)} 돌파했지만 마무리가 높았습니다.`, `${who}, 골대를 맞힙니다!`][k];
 }
 
@@ -58,6 +59,11 @@ export function MatchView({ initial, rival, tier, snap, onEnd }: { initial: Matc
     let last = performance.now();
     const id = setInterval(() => {
       const now = performance.now();
+      // 탭이 숨겨진 동안은 경기도 멈춘다.
+      if (document.hidden) {
+        last = now;
+        return;
+      }
       // 다른 앱을 보고 오면 멈춰 있던 만큼은 건너뛴다.
       act({ type: "tick", dt: Math.min(now - last, 400) / 1000 });
       last = now;
@@ -84,7 +90,8 @@ export function MatchView({ initial, rival, tier, snap, onEnd }: { initial: Matc
 
       <div className="pitch-match">
         <Field m={m} t={t} over={over} />
-        {live?.kind === "goal" && <div className="goaltext" key={live.t}>골!</div>}
+        {live?.kind === "goal" && <div className={`goaltext ${live.side}`} key={live.t}><b>골!</b><span>{scored("home")} : {scored("away")}</span></div>}
+        {(live?.kind === "save" || live?.kind === "miss") && <div className={`callout ${live.side}`} key={live.t}>{live.kind === "save" ? "선방!" : "빗나감"}</div>}
       </div>
 
       <div className="say" aria-live="polite">
@@ -93,7 +100,7 @@ export function MatchView({ initial, rival, tier, snap, onEnd }: { initial: Matc
 
       <div className="controls">
         {note ? (
-          <div className="note" role="status" data-note key={note.at}><b>{note.title}</b><span>득점 {pct(note.before.score)} → {pct(note.after.score)} · 실점 {pct(note.before.concede)} → {pct(note.after.concede)} · 공격권 {Math.round(note.before.share * 100)} → {Math.round(note.after.share * 100)}%</span></div>
+          <div className="note" role="status" data-note key={note.at}><b>{note.title}</b><span>득점 {pct(note.before.score)} → {pct(note.after.score)} · 실점 {pct(note.before.concede)} → {pct(note.after.concede)} · 공격권 {Math.round(note.before.share * 100)}→{Math.round(note.after.share * 100)}%</span></div>
         ) : (
           <div className="odds2" data-odds><span>득점 확률 <b>{pct(odds.score)}</b></span><span>실점 확률 <b>{pct(odds.concede)}</b></span><span>공격권 <b>{Math.round(odds.share * 100)}%</b></span></div>
         )}

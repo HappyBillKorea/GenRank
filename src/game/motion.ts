@@ -1,183 +1,284 @@
-// 경기 장면의 움직임. 결과는 engine 이 정하고, 여기서는 그 결과에 맞춰 선수와 공을 움직이기만 한다.
-// 경기장 좌표: x 0~100(왼→오), y 0~100(0 = 상대 골문, 100 = 우리 골문)
+// 경기 장면의 움직임. 결과는 engine 이 정하고, 여기서는 그 이벤트를 재생하기만 한다(엔진의 값을 바꾸지 않는다).
+// 경기장 좌표: x 0~100(왼→오), y 0~100(0 = 상대 골문, 100 = 우리 골문). 우리 팀은 위로 공격한다.
 import type { Pos } from "./config";
 import type { Match, MatchEvent, Side } from "./engine";
 import { spots } from "./layout";
+import { statsOf } from "./stats";
 
 /** 공격이 계산된 뒤 슛이 골문에 닿을 때까지 걸리는 시간(초). 점수와 중계는 이만큼 늦게 보여 준다. */
 export const REVEAL = 1.45;
-const SHOOT_AT = 1.0;
+/** 슛하는 순간 */
+export const SHOOT_AT = 1.0;
+/** 벤치 자리(오른쪽 옆줄 밖) */
+export const BENCH = { x: 109, home: 68, away: 32 };
 
-export type Actor = { id: string; name: string; cat: string; side: Side; role: Pos; sta: number; x: number; y: number; vx: number; vy: number; face: 1 | -1; pose: "run" | "kick" | "dive"; poseLeft: number; step: number; leaving: boolean; phase: number };
+export type Actor = {
+  id: string; side: Side; role: Pos; sta: number; all: boolean;
+  x: number; y: number; vx: number; vy: number; phase: number; leaving: boolean;
+  /** 남은 시간(초): 몸싸움 흔들림 · 골 세리머니 · 몸 날리기 · 비틀거림 · 침투 */
+  bump: number; jump: number; dive: number; stun: number; run: number; diveTo: number; runTo: Vec;
+};
 type Vec = { x: number; y: number };
-type Flight = { from: Vec; to: Vec; t: number; dur: number; high: number; toId: string | null };
-export type Scene = { actors: Actor[]; ball: Vec & { z: number }; holder: string | null; flight: Flight | null; hold: number; play: { e: MatchEvent; shot: boolean; spot: Vec; target: Vec } | null; last: number; calm: number; clock: number };
+type Flight = { from: Vec; to: Vec; t: number; dur: number; toId: string | null };
+export type Scene = {
+  actors: Actor[]; ball: Vec; holder: string | null; flight: Flight | null; hold: number;
+  play: { e: MatchEvent; shot: boolean; done: boolean; spot: Vec; target: Vec } | null;
+  tackle: { thief: string; victim: string; t: number } | null;
+  /** 그리는 쪽에서 쓰는 효과: 슛 확대(남은 초), 골망 흔들림(남은 초와 어느 골문) */
+  zoom: number; net: { t: number; top: boolean } | null;
+  last: number; calm: number; clock: number; nextRun: number;
+  /** 무엇이 재생됐는지. 테스트와 화면 확인에 쓴다. */
+  log: { pass: number; tackle: number; run: number; shot: number; save: number; goal: number };
+};
 
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 /** 그 팀이 공격하는 방향: 우리 팀은 위(-1), 상대는 아래(+1) */
 const dir = (s: Side) => (s === "home" ? -1 : 1);
 const goalY = (attacker: Side) => (attacker === "home" ? 0 : 100);
+const other = (s: Side): Side => (s === "home" ? "away" : "home");
+const isShot = (e: MatchEvent) => e.kind === "goal" || e.kind === "save" || e.kind === "miss";
+
+/** 체력에 따른 움직임(0.3~1). 체력 58 위로는 그대로고 아래로 갈수록 느려진다. 올라운더는 더 늦게 느려진다. */
+export const paceOf = (sta: number, all: boolean) => 0.3 + 0.7 * clamp((sta - (all ? -4 : 12)) / 46, 0, 1);
 
 function bases(m: Match, side: Side) {
   const field = m[side].field;
   const at = spots(field.map((p) => p.role), true);
   return field.map((p, i) => ({ p, x: side === "home" ? at[i].x : 100 - at[i].x, y: side === "home" ? 50 + at[i].y / 2 : 50 - at[i].y / 2 }));
 }
+const actorOf = (p: Match["home"]["field"][number], side: Side, at: Vec, phase: number): Actor => ({
+  id: p.card.id, side, role: p.role, sta: p.sta, all: statsOf(p.card).all, ...at, vx: 0, vy: 0, phase, leaving: false,
+  bump: 0, jump: 0, dive: 0, stun: 0, run: 0, diveTo: 0, runTo: at,
+});
 
 export function createScene(m: Match): Scene {
-  const actors = (["home", "away"] as Side[]).flatMap((side) => bases(m, side).map(({ p, x, y }, i): Actor => ({
-    id: p.card.id, name: p.card.label, cat: p.card.cat, side, role: p.role, sta: p.sta, x, y, vx: 0, vy: 0, face: side === "home" ? 1 : -1, pose: "run", poseLeft: 0, step: i, leaving: false, phase: i * 1.7 + (side === "home" ? 0 : 0.9),
-  })));
+  const actors = (["home", "away"] as Side[]).flatMap((side) => bases(m, side).map(({ p, x, y }, i) => actorOf(p, side, { x, y }, i * 1.7 + (side === "home" ? 0 : 0.9))));
   const first = actors.find((a) => a.side === "home" && a.role === "MF")!;
-  return { actors, ball: { x: 50, y: 50, z: 0 }, holder: first.id, flight: null, hold: 0.6, play: null, last: 0, calm: 0, clock: 0 };
+  return {
+    actors, ball: { x: 50, y: 50 }, holder: first.id, flight: null, hold: 0.6, play: null, tackle: null, zoom: 0, net: null, last: 0, calm: 0, clock: 0, nextRun: 1.2,
+    log: { pass: 0, tackle: 0, run: 0, shot: 0, save: 0, goal: 0 },
+  };
 }
 
-const isShot = (e: MatchEvent) => e.kind === "goal" || e.kind === "save" || e.kind === "miss";
-
-/** 장면을 dt 초만큼 움직인다. t 는 경기 시각, expect 는 다음 공격의 예상(있으면 그 팀이 공을 돌리며 준비한다). rnd 는 0~1 난수 */
+/** 장면을 dt 초만큼 움직인다. t 는 경기 시각, expect 는 곧 있을 공격을 할 팀(있으면 그 팀이 공을 갖게 한다). */
 export function advance(s: Scene, m: Match, t: number, dt: number, expect: Side | null, rnd: () => number = Math.random) {
   s.clock += dt;
   sync(s, m);
-  const actor = (id: string | null) => s.actors.find((a) => a.id === id && !a.leaving);
-  const keeper = (side: Side) => s.actors.find((a) => a.side === side && a.role === "GK" && !a.leaving)!;
-  const kick = (to: Vec, toId: string | null, speed: number, high = 0) => {
-    s.flight = { from: { ...s.ball }, to: { ...to }, t: 0, dur: Math.max(0.12, dist(s.ball, to) / speed), high, toId };
+  const on = s.actors.filter((a) => !a.leaving);
+  const actor = (id: string | null | undefined) => on.find((a) => a.id === id);
+  // 벤치에서 아직 들어오는 중인 선수에게는 공을 주지 않는다.
+  const field = (side: Side) => on.filter((a) => a.side === side && a.role !== "GK" && a.x <= 100);
+  const loose = () => on.filter((a) => a.role !== "GK" && a.x <= 100);
+  const keeper = (side: Side) => on.find((a) => a.side === side && a.role === "GK")!;
+  const nearest = (list: Actor[], to: Vec) => [...list].sort((a, b) => dist(a, to) - dist(b, to))[0];
+  const kick = (to: Vec, toId: string | null, speed: number) => {
+    s.flight = { from: { ...s.ball }, to: { x: to.x, y: to.y }, t: 0, dur: Math.max(0.12, dist(s.ball, to) / speed), toId };
     s.holder = null;
   };
+  const take = (a: Actor) => {
+    [s.holder, s.flight] = [a.id, null];
+    s.hold = 0.35 + rnd() * 0.5;
+  };
 
-  // 새로 계산된 공격 → 슛 장면 시작
+  // ── 새로 계산된 공격 → 슛 장면 시작 ──
   const shots = m.events.filter(isShot);
   if (shots.length > s.last) {
     s.last = shots.length;
-    const e = shots[shots.length - 1];
-    const x = 34 + rnd() * 32, g = goalY(e.side), left = rnd() < 0.5 ? -1 : 1;
-    s.play = { e, shot: false, spot: { x, y: g - dir(e.side) * 21 }, target: e.kind === "goal" ? { x: 50 + left * 6.5, y: g } : e.kind === "save" ? { x: 50 + left * 4, y: g - dir(e.side) * 5 } : { x: 50 + left * 15, y: g + dir(e.side) * 2 } };
+    s.tackle = null;
+    const e = shots[shots.length - 1], d = dir(e.side), g = goalY(e.side), left = rnd() < 0.5 ? -1 : 1;
+    s.play = {
+      e, shot: false, done: false, spot: { x: 34 + rnd() * 32, y: g - d * 24 },
+      target: e.kind === "goal" ? { x: 50 + left * 6.5, y: g + d * 2.6 } : e.kind === "save" ? { x: 50 + left * 7, y: g - d * 4.5 } : { x: 50 + left * 16, y: g + d * 3 },
+    };
     const shooter = actor(e.id);
-    if (shooter && s.holder !== shooter.id) kick({ x: (shooter.x + s.play.spot.x) / 2, y: (shooter.y + s.play.spot.y) / 2 }, shooter.id, 110, 1.5);
+    if (shooter && s.holder !== shooter.id) kick({ x: (shooter.x + s.play.spot.x) / 2, y: (shooter.y + s.play.spot.y) / 2 }, shooter.id, 115);
   }
 
+  // ── 슛 → 골 · 선방 · 빗나감 ──
   const play = s.play;
   if (play) {
-    const since = t - play.e.t, shooter = actor(play.e.id), gk = keeper(play.e.side === "home" ? "away" : "home");
+    const since = t - play.e.t, gk = keeper(other(play.e.side)), shooter = actor(play.e.id), d = dir(play.e.side);
     if (!play.shot && since >= SHOOT_AT) {
       play.shot = true;
-      if (shooter) {
-        s.ball = { x: shooter.x, y: shooter.y, z: 0 };
-        shooter.pose = "kick";
-        shooter.poseLeft = 0.45;
-        shooter.face = play.target.x >= shooter.x ? 1 : -1;
-      }
-      kick(play.target, play.e.kind === "save" ? gk.id : null, 1, play.e.kind === "miss" ? 5 : 2);
+      s.log.shot += 1;
+      s.zoom = 0.3;
+      if (shooter) s.ball = { x: shooter.x, y: shooter.y + d * 4 };
+      kick(play.target, null, 1);
       s.flight!.dur = REVEAL - SHOOT_AT;
-      gk.pose = "dive";
-      gk.poseLeft = 0.9;
-      gk.face = play.target.x >= gk.x ? 1 : -1;
+      gk.dive = 0.75;
+      gk.diveTo = play.target.x >= gk.x ? 1 : -1;
     }
-    // 골이면 세리머니 뒤 가운데에서, 아니면 골키퍼가 잡아 다시 시작한다.
-    if (since >= REVEAL + (play.e.kind === "goal" ? 1.1 : 0.5)) {
-      s.play = null;
-      const other: Side = play.e.side === "home" ? "away" : "home";
-      s.flight = null;
+    if (!play.done && since >= REVEAL) {
+      play.done = true;
+      s.ball = { ...play.target };
       if (play.e.kind === "goal") {
-        const mf = s.actors.find((a) => a.side === other && a.role === "MF" && !a.leaving)!;
-        s.ball = { x: 50, y: 50, z: 0 };
-        s.holder = mf.id;
-        s.calm = 0.7;
-        s.hold = 0.8;
+        s.log.goal += 1;
+        s.net = { t: 0.7, top: play.e.side === "home" };
+        if (shooter) shooter.jump = 1.3;
+        s.flight = null;
+      } else if (play.e.kind === "save") {
+        // 골키퍼 손에 맞고 옆으로 튕겨 나간다.
+        s.log.save += 1;
+        gk.bump = 0.25;
+        kick({ x: clamp(play.target.x + (play.target.x > 50 ? 1 : -1) * (16 + rnd() * 10), 8, 92), y: play.target.y - d * (12 + rnd() * 8) }, null, 62);
+      }
+    }
+    if (since >= REVEAL + (play.e.kind === "goal" ? 1.5 : play.e.kind === "save" ? 0.55 : 0.6)) {
+      const side = other(play.e.side);
+      s.play = null;
+      if (play.e.kind === "goal") {
+        s.ball = { x: 50, y: 50 };
+        take(on.find((a) => a.side === side && a.role === "MF")!);
+        s.calm = 0.6;
+      } else if (play.e.kind === "save") {
+        const a = nearest(field(side), s.ball);
+        kick(a, a.id, 60);
       } else {
-        s.holder = gk.id;
+        s.ball = { x: gk.x, y: gk.y };
+        take(gk);
         s.hold = 0.35;
       }
     }
   }
   s.calm = Math.max(0, s.calm - dt);
+  s.zoom = Math.max(0, s.zoom - dt);
+  if (s.net && (s.net.t -= dt) <= 0) s.net = null;
 
-  // 공
+  // ── 공 ──
   if (s.flight) {
     const f = s.flight;
     f.t += dt;
-    const k = Math.min(1, f.t / f.dur), to = f.toId && !play?.shot ? (actor(f.toId) ?? f.to) : f.to;
-    s.ball = { x: f.from.x + (to.x - f.from.x) * k, y: f.from.y + (to.y - f.from.y) * k, z: Math.sin(k * Math.PI) * f.high };
+    const k = Math.min(1, f.t / f.dur), ease = f.toId ? k : 1 - (1 - k) * (1 - k), to = actor(f.toId) ?? f.to;
+    s.ball = { x: f.from.x + (to.x - f.from.x) * ease, y: f.from.y + (to.y - f.from.y) * ease };
     if (k >= 1) {
-      if (f.toId) [s.holder, s.flight, s.hold] = [f.toId, null, 0.45 + rnd() * 0.55];
-      else if (!play) s.flight = null;
+      const got = actor(f.toId);
+      if (got) {
+        take(got);
+        // 받는 선수가 앞으로 튀어나간다.
+        got.vy += dir(got.side) * 26 * paceOf(got.sta, got.all);
+      } else if (!play) take(nearest(loose(), s.ball));
+      else s.flight = null;
     }
   }
   let holder = actor(s.holder);
-  if (!holder && !s.flight) {
-    // 공을 가진 선수가 교체로 나갔으면 가까운 동료가 이어받는다.
-    holder = s.actors.filter((a) => !a.leaving && a.role !== "GK").sort((a, b) => dist(a, s.ball) - dist(b, s.ball))[0];
-    s.holder = holder.id;
+  if (!holder && !s.flight && !play) {
+    // 공을 가진 선수가 교체로 나갔으면 가까운 선수가 이어받는다.
+    holder = nearest(loose(), s.ball);
+    take(holder);
   }
-  if (holder && !play && s.calm === 0) {
+
+  // ── 태클: 공을 뺏을 선수가 달려들어 부딪히고 소유가 바뀐다 ──
+  if (s.tackle) {
+    const thief = actor(s.tackle.thief), victim = actor(s.tackle.victim);
+    s.tackle.t += dt;
+    if (!thief || !victim || play || s.holder !== victim.id) s.tackle = null;
+    else if (dist(thief, victim) < 9 || s.tackle.t > 0.7) {
+      for (const a of [thief, victim]) a.bump = 0.32;
+      victim.stun = 0.45;
+      s.log.tackle += 1;
+      s.tackle = null;
+      take(thief);
+      holder = thief;
+    }
+  }
+
+  // ── 공을 가진 선수의 판단 ──
+  if (holder && !play && !s.tackle && s.calm === 0) {
     s.hold -= dt;
-    if (s.hold <= 0) {
-      const mates = s.actors.filter((a) => a.side === holder!.side && a.id !== holder!.id && !a.leaving && a.role !== "GK");
-      const rivals = s.actors.filter((a) => a.side !== holder!.side && !a.leaving && a.role !== "GK");
-      // 다음 공격이 상대 차례면 공을 뺏기고, 아니면 앞쪽 동료를 더 자주 찾는다.
-      if (expect && expect !== holder.side) {
-        const thief = rivals.sort((a, b) => dist(a, holder!) - dist(b, holder!))[0];
-        kick(thief, thief.id, 70);
-      } else {
-        const scored = mates.map((a) => ({ a, v: (a.y - holder!.y) * dir(a.side) * 0.5 - Math.abs(dist(a, holder!) - 24) * 0.6 + rnd() * 26 })).sort((p, q) => q.v - p.v);
-        kick(scored[0].a, scored[0].a.id, 85, 1);
+    const mine = holder.side;
+    if (expect && expect !== mine) {
+      const thief = nearest(field(expect), holder);
+      s.tackle = { thief: thief.id, victim: holder.id, t: 0 };
+    } else if (s.hold <= 0) {
+      if (!expect && holder.role !== "GK" && rnd() < 0.16) {
+        const thief = nearest(field(other(mine)), holder);
+        if (dist(thief, holder) < 22) s.tackle = { thief: thief.id, victim: holder.id, t: 0 };
+      }
+      if (!s.tackle) {
+        const from = holder;
+        const best = field(mine).filter((a) => a !== from)
+          .map((a) => ({ a, v: (a.y - from.y) * dir(mine) * 0.5 - Math.abs(dist(a, from) - 26) * 0.5 + (a.run > 0 ? 22 : 0) + rnd() * 24 })).sort((p, q) => q.v - p.v)[0].a;
+        s.log.pass += 1;
+        kick(best, best.id, 110);
       }
     }
   }
+  const owner: Side | null = play?.e.side ?? holder?.side ?? actor(s.flight?.toId)?.side ?? null;
+  const carrier = holder ?? actor(s.flight?.toId);
 
-  // 선수
+  // ── 침투: 공격수 한 명이 빈 공간으로 달린다. 지친 선수는 드물게 달린다 ──
+  s.nextRun -= dt;
+  if (owner && !play && s.calm === 0 && s.nextRun <= 0) {
+    const fit = field(owner).filter((a) => a !== holder && a.run === 0).sort((a, b) => Number(b.role === "FW") - Number(a.role === "FW") || b.sta - a.sta)[0];
+    if (fit) {
+      const pace = paceOf(fit.sta, fit.all), foes = field(other(owner)), y = goalY(owner) - dir(owner) * 16;
+      fit.runTo = [18, 34, 50, 66, 82].map((x) => ({ x, y })).sort((p, q) => Math.min(...foes.map((f) => dist(f, q))) - Math.min(...foes.map((f) => dist(f, p))))[0];
+      fit.run = 1.2;
+      s.log.run += 1;
+      s.nextRun = (1.5 + rnd() * 0.8) / (pace * pace);
+    } else s.nextRun = 0.5;
+  }
+
+  // ── 선수마다 갈 곳 ──
   const base = new Map((["home", "away"] as Side[]).flatMap((side) => bases(m, side).map((b) => [b.p.card.id, b] as const)));
-  const attacking: Side | null = play?.e.side ?? holder?.side ?? actor(s.flight?.toId ?? null)?.side ?? null;
-  const carrier = holder ?? actor(s.flight?.toId ?? null);
-  const pressing = carrier && s.actors.filter((a) => a.side !== carrier.side && a.role !== "GK" && !a.leaving).sort((a, b) => dist(a, carrier) - dist(b, carrier))[0];
+  const pressing = carrier && nearest(field(other(carrier.side)), carrier);
+  const runner = on.find((a) => a.run > 0 && a.side === owner);
+  const marker = runner && nearest(field(other(runner.side)).filter((a) => a !== pressing), runner);
   for (const a of s.actors) {
-    const b = base.get(a.id);
-    let tx: number, ty: number, speed = 17;
-    if (a.leaving || !b) [tx, ty, speed] = [a.x < 50 ? -12 : 112, a.y, 34];
-    else if (s.calm > 0) [tx, ty, speed] = [b.x, b.y, 40];
+    const b = base.get(a.id), pace = paceOf(a.sta, a.all), d = dir(a.side), own = a.side === "home" ? 100 : 0;
+    let tx: number, ty: number, speed = 32 * pace;
+    for (const k of ["bump", "jump", "dive", "stun", "run"] as const) a[k] = Math.max(0, a[k] - dt);
+    if (a.leaving || !b) [tx, ty, speed] = [BENCH.x, BENCH[a.side], 48];
+    else if (a.x > 100) [tx, ty, speed] = [b.x, b.y, 52];
+    else if (s.calm > 0) [tx, ty, speed] = [b.x, b.y, 46];
     else if (a.role === "GK") {
-      [tx, ty] = [50 + (s.ball.x - 50) * 0.16, a.side === "home" ? 95 : 5];
-      if (play?.shot && a.side !== play.e.side) [tx, ty, speed] = [play.e.kind === "save" ? play.target.x : 50 + Math.sign(play.target.x - 50) * 3, ty, 40];
+      [tx, ty] = [50 + (s.ball.x - 50) * 0.18, own === 100 ? 94.5 : 5.5];
+      if (a.dive > 0 && play) [tx, speed] = [play.e.kind === "save" ? play.target.x : 50 + a.diveTo * 5, 46];
     } else {
-      const push = a.side === attacking ? 7 : -3;
-      tx = b.x + (s.ball.x - 50) * 0.22 + Math.sin(s.clock * 0.9 + a.phase * 2.1) * 4;
-      ty = b.y + (s.ball.y - 50) * 0.3 + dir(a.side) * push + Math.cos(s.clock * 0.7 + a.phase) * 3;
-      if (play && a.id === play.e.id) [tx, ty, speed] = play.shot ? (play.e.kind === "goal" ? [a.x > 50 ? 84 : 16, a.y, 26] : [a.x, a.y, 6]) : [play.spot.x, play.spot.y, 46];
-      else if (a === holder) [tx, ty] = [a.x + (50 - a.x) * 0.1, clamp(a.y + dir(a.side) * 14, 16, 84)];
-      else if (a === pressing) [tx, ty, speed] = [carrier!.x + (a.x < carrier!.x ? -5 : 5), carrier!.y + dir(carrier!.side) * 5, 21];
+      // 평상시: 자리 주변에서 흔들리며 공 쪽으로 쏠린다.
+      tx = b.x + (s.ball.x - 50) * 0.3 + Math.sin(s.clock * 1.5 + a.phase * 2.1) * 2.4;
+      ty = b.y + (s.ball.y - 50) * 0.42 + Math.cos(s.clock * 1.2 + a.phase) * 2 + (a.side === owner ? d * 8 : 0);
+      if (owner && a.side !== owner) {
+        // 수비: 공과 우리 골문 사이로 좁힌다.
+        const k = a.role === "DF" ? 0.38 : 0.26;
+        tx += ((s.ball.x + 50) / 2 - tx) * k;
+        ty += ((s.ball.y * 0.55 + own * 0.45) - ty) * k * 0.7;
+      }
+      if (play && a.id === play.e.id) [tx, ty, speed] = !play.shot ? [play.spot.x, play.spot.y, 30 + 26 * pace] : play.e.kind === "goal" && play.done ? [a.x > 50 ? 80 : 20, goalY(a.side) - d * 20, 26] : [a.x, a.y, 8];
+      else if (s.tackle?.thief === a.id) [tx, ty, speed] = [carrier!.x, carrier!.y, 62];
+      else if (a.run > 0 && a.side === owner) [tx, ty, speed] = [a.runTo.x, a.runTo.y, 58 * pace];
+      else if (a === holder) [tx, ty, speed] = [a.x + (50 - a.x) * 0.15, clamp(a.y + d * 16, 18, 82), 34 * pace];
+      else if (a === pressing) [tx, ty, speed] = [carrier!.x + (a.x < carrier!.x ? -8 : 8), carrier!.y + dir(carrier!.side) * 9, 42 * pace];
+      else if (a === marker) [tx, ty, speed] = [runner!.x + (runner!.x < 50 ? 9 : -9), runner!.y + dir(runner!.side) * 6, 50 * pace];
+      if (a.stun > 0) speed = 3;
     }
-    const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
-    const want = Math.min(speed, d * 4), ease = 1 - Math.exp(-dt * 9);
-    a.vx += ((d > 0.01 ? (dx / d) * want : 0) - a.vx) * ease;
-    a.vy += ((d > 0.01 ? (dy / d) * want : 0) - a.vy) * ease;
+    const dx = tx - a.x, dy = ty - a.y, far = Math.hypot(dx, dy), want = Math.min(speed, far * (a.role === "GK" || a.leaving ? 4 : 1 + 3.4 * pace)), ease = 1 - Math.exp(-dt * 8);
+    a.vx += ((far > 0.01 ? (dx / far) * want : 0) - a.vx) * ease;
+    a.vy += ((far > 0.01 ? (dy / far) * want : 0) - a.vy) * ease;
     a.x += a.vx * dt;
     a.y += a.vy * dt;
-    // 필드 선수는 골라인 안쪽에 머문다.
-    if (a.role !== "GK" && !a.leaving) a.y = clamp(a.y, 9, 91);
-    a.step += Math.hypot(a.vx, a.vy) * dt * 0.34;
-    a.poseLeft = Math.max(0, a.poseLeft - dt);
-    if (a.poseLeft === 0) {
-      a.pose = "run";
-      if (Math.abs(a.vx) > 2.5) a.face = a.vx > 0 ? 1 : -1;
-    }
+    if (a.role !== "GK" && !a.leaving) a.y = clamp(a.y, 11, 89);
   }
-  // 겹치지 않게 살짝 밀어낸다.
-  for (const a of s.actors) for (const c of s.actors) {
-    const d = dist(a, c);
-    if (a === c || a.leaving || c.leaving || d > 8 || d < 0.01) continue;
-    a.x += ((a.x - c.x) / d) * (8 - d) * dt * 3;
-    a.y += ((a.y - c.y) / d) * (8 - d) * dt * 3;
+  // 토큰이 겹치지 않게 밀어낸다(가로가 좁은 화면이라 가로 거리는 조금 작게 친다).
+  for (const a of on) for (const c of on) {
+    const dx = (a.x - c.x) * 0.85, dy = a.y - c.y, d = Math.hypot(dx, dy);
+    if (a === c || d > 11.5 || d < 0.01 || a.x > 100 || c.x > 100) continue;
+    if (s.tackle && [s.tackle.thief, s.tackle.victim].every((id) => id === a.id || id === c.id)) continue;
+    const push = (11.5 - d) * dt * 11;
+    a.x += (dx / d) * push;
+    if (a.role !== "GK") a.y += (dy / d) * push;
   }
-  s.actors = s.actors.filter((a) => !(a.leaving && (a.x < -10 || a.x > 110)));
+  s.actors = s.actors.filter((a) => !(a.leaving && Math.abs(a.x - BENCH.x) < 2 && Math.abs(a.y - BENCH[a.side]) < 3));
   if (holder && !s.flight) {
-    const f = Math.abs(holder.vx) > 2.5 ? Math.sign(holder.vx) : holder.face;
-    const k = 1 - Math.exp(-dt * 16);
-    s.ball = { x: s.ball.x + (holder.x + f * 2.6 - s.ball.x) * k, y: s.ball.y + (holder.y + 0.8 - s.ball.y) * k, z: 0 };
+    // 드리블: 공은 나아가는 쪽 발 앞에 붙는다.
+    const k = 1 - Math.exp(-dt * 14), v = Math.hypot(holder.vx, holder.vy), d = dir(holder.side);
+    const nx = v > 4 ? holder.vx / v : 0, ny = v > 4 ? holder.vy / v : d;
+    s.ball = { x: s.ball.x + (holder.x + nx * 6 - s.ball.x) * k, y: s.ball.y + (holder.y + ny * 5 - s.ball.y) * k };
   }
 }
 
-/** 교체와 체력을 장면에 반영한다: 나간 선수는 옆줄로 뛰어나가고 새 선수는 옆줄에서 들어온다. */
+/** 교체와 체력을 장면에 반영한다: 나간 선수는 벤치로, 새 선수는 벤치에서 뛰어 들어온다. */
 function sync(s: Scene, m: Match) {
   for (const side of ["home", "away"] as Side[]) {
     const now = new Map(m[side].field.map((p) => [p.card.id, p]));
@@ -187,10 +288,6 @@ function sync(s: Scene, m: Match) {
       if (!p) a.leaving = true;
       else [a.role, a.sta] = [p.role, p.sta];
     }
-    for (const p of m[side].field) {
-      if (s.actors.some((a) => a.side === side && a.id === p.card.id)) continue;
-      const out = s.actors.find((a) => a.side === side && a.leaving);
-      s.actors.push({ id: p.card.id, name: p.card.label, cat: p.card.cat, side, role: p.role, sta: p.sta, x: (out?.x ?? 0) < 50 ? -6 : 106, y: out?.y ?? 50, vx: 0, vy: 0, face: 1, pose: "run", poseLeft: 0, step: 0, leaving: false, phase: s.actors.length * 1.3 });
-    }
+    for (const p of m[side].field) if (!s.actors.some((a) => a.id === p.card.id)) s.actors.push(actorOf(p, side, { x: BENCH.x, y: BENCH[side] }, s.actors.length * 1.3));
   }
 }

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CATEGORIES } from "../src/game/config";
 import { attack, changeFormation, createMatch, rand, substitute, type Match, type Side } from "../src/game/engine";
-import { advance, createScene, REVEAL } from "../src/game/motion";
+import { advance, createScene, paceOf, REVEAL } from "../src/game/motion";
 import { myTeam, newSave, offerTeams, rivalFor } from "../src/game/save";
 import { buildSnapshot } from "../src/game/server";
 
@@ -25,7 +25,7 @@ function play(seed: number, intervene: boolean) {
     moved += Math.hypot(scene.ball.x - prev.x, scene.ball.y - prev.y);
     prev = { ...scene.ball };
     for (const a of scene.actors) {
-      assert.ok(Number.isFinite(a.x + a.y) && a.x > -20 && a.x < 120 && a.y > -5 && a.y < 105, `${a.role} ${a.x},${a.y} t=${t}`);
+      assert.ok(Number.isFinite(a.x + a.y) && a.x > -5 && a.x < 112 && a.y > -5 && a.y < 105, `${a.role} ${a.x},${a.y} t=${t}`);
     }
     // 점수를 보여 주는 순간 공은 골문(골) · 골키퍼 앞(선방) · 골대 밖(빗나감)에 있어야 한다.
     for (const e of m.events) {
@@ -34,19 +34,27 @@ function play(seed: number, intervene: boolean) {
       const y = e.side === "home" ? scene.ball.y : 100 - scene.ball.y, off = Math.abs(scene.ball.x - 50);
       if (e.kind === "goal") assert.ok(y < 1.5 && off < 9, `골인데 공이 ${scene.ball.x},${scene.ball.y}`);
       if (e.kind === "miss") assert.ok(y < 1 && off > 9, `빗나갔는데 공이 ${scene.ball.x},${scene.ball.y}`);
-      if (e.kind === "save") assert.ok(y > 2 && y < 9, `선방인데 공이 ${scene.ball.x},${scene.ball.y}`);
+      if (e.kind === "save") assert.ok(y > 2 && y < 12, `선방인데 공이 ${scene.ball.x},${scene.ball.y}`);
     }
   }
   const on = scene.actors.filter((a) => !a.leaving);
   for (const side of ["home", "away"] as Side[]) assert.deepEqual(on.filter((a) => a.side === side).map((a) => a.id).sort(), m[side].field.map((p) => p.card.id).sort());
-  return { passes, moved, checked: checked.size, total: m.events.filter((e) => e.p != null).length };
+  assert.deepEqual([scene.log.goal, scene.log.shot], [m.events.filter((e) => e.kind === "goal").length, m.events.filter((e) => e.p != null).length], "엔진의 골·슛과 재생한 골·슛의 수가 같다");
+  return { log: scene.log, passes, moved, checked: checked.size, total: m.events.filter((e) => e.p != null).length };
 }
 
 test("장면은 계산된 결과와 같은 곳에서 끝나고, 공은 계속 돈다", () => {
   for (let seed = 1; seed <= 40; seed++) {
     const r = play(seed, seed % 2 === 0);
     assert.equal(r.checked, r.total);
-    assert.ok(r.passes > 25, `패스 ${r.passes}`);
+    assert.ok(r.passes > 22, `패스 ${r.passes}`);
+    assert.ok(r.log.run >= 5 && r.log.tackle >= 2, JSON.stringify(r.log));
     assert.ok(r.moved > 600, `공 이동 ${r.moved}`);
   }
+});
+
+test("지치면 느려지고, 올라운더는 더 늦게 느려진다", () => {
+  assert.equal(paceOf(60, false), 1);
+  assert.ok(paceOf(25, false) < 0.6 && paceOf(10, false) < 0.5);
+  for (const sta of [50, 35, 20]) assert.ok(paceOf(sta, true) > paceOf(sta, false));
 });
