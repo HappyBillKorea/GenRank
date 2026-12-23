@@ -69,7 +69,7 @@ h3 { font-size: 16px; font-weight: 700; }
 .card-s .card-stats { font-size: 10px; } .card-s .card-stats div { gap: 1px; }
 .card-pos { display: flex; align-items: center; gap: 5px; }
 .card-loan { display: inline-block; max-width: 100%; margin-bottom: 3px; padding: 1px 6px; border-radius: 4px; background: #fff; color: #0a120e; font-weight: 800; font-size: max(10px, 5.5cqw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.r-youth.card { border-style: dashed; }
+.r-youth.card, .r-youth.disc img { border-style: dashed; }
 .team .card-foot { margin: 2px 0 4px; color: #fff; }
 .depth { display: flex; flex-wrap: wrap; gap: 3px; } .depth i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
 .d-elite.card, .r-legend.card { box-shadow: 0 0 22px rgb(226 177 60 / .38); }
@@ -114,7 +114,7 @@ h3 { font-size: 16px; font-weight: 700; }
 .club { font: 400 30px/1.1 var(--big); }
 .power { display: grid; justify-items: center; font-size: 12.5px; font-weight: 700; color: var(--sub); } .power b { font: 400 46px/1 var(--big); color: #fff; }
 .tok-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 700; color: #c3cfc8; text-shadow: 0 1px 3px #000; }
-.deal { display: grid; gap: 6px; } .deal .btn { min-height: 44px; padding: 0 6px; font-size: 14px; }
+.deal { display: grid; gap: 6px; align-content: start; } .deal .btn { min-height: 44px; padding: 0 6px; font-size: 14px; }
 .derby { margin-left: 8px; padding: 2px 8px; border-radius: 4px; background: var(--gold); color: #191203; font-style: normal; font-weight: 800; }
 .odds small { color: var(--sub); font-size: 13px; }
 .formbox { gap: 10px !important; }
@@ -138,7 +138,7 @@ h3 { font-size: 16px; font-weight: 700; }
 .detail-sum { font-weight: 800; font-size: 16px; line-height: 1.45; }
 .trait { padding: 8px 10px; border-radius: 8px; background: var(--panel2); font-size: 13px; line-height: 1.45; color: #d3ded7; } .trait b { display: block; font-size: 14.5px; color: var(--gold); }
 .reasons { display: grid; } .reasons li { display: grid; grid-template-columns: 82px 40px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; } .reasons span { font-weight: 700; } .reasons b { font-size: 18px; font-variant-numeric: tabular-nums; } .reasons p { color: var(--sub); line-height: 1.4; }
-.chem { justify-self: start; font-size: 12px; font-weight: 800; color: var(--gold); }
+.chem { min-height: 18px; justify-self: start; font-size: 12px; font-weight: 800; color: var(--gold); }
 
 /* 경기 */
 .match { display: grid; grid-template: auto minmax(300px, 1fr) auto auto / minmax(0, 1fr); height: 100dvh; min-height: 620px; max-width: 520px; margin: 0 auto; }

@@ -1,13 +1,13 @@
 "use client";
 
-import { Archive, Armchair, Backpack, Banknote, Briefcase, Clapperboard, Coffee, CookingPot, CreditCard, Crown, Dumbbell, FileText, Gem, Glasses, GraduationCap, HandCoins, HousePlug, Image as ImageIcon, KeyRound, Landmark, Languages, LineChart, MessageSquareText, Mic, Music, NotebookPen, Package, PhoneOff, PiggyBank, Radio, Refrigerator, Search, Server, ShieldCheck, Shirt, ShoppingBag, ShoppingCart, Signal, Smile, Sparkles, Sprout, TicketsPlane, ToyBrick, Trophy, Utensils, UtensilsCrossed, Wind, BedSingle, type LucideIcon } from "lucide-react";
+import { Archive, Armchair, Backpack, Banknote, Briefcase, Clapperboard, Coffee, CookingPot, CreditCard, Crown, Dumbbell, FileText, Gem, Glasses, GraduationCap, HandCoins, HousePlug, Image as ImageIcon, KeyRound, Landmark, Layers, Languages, LineChart, MessageSquareText, Mic, Music, NotebookPen, Package, PhoneOff, PiggyBank, Radio, Refrigerator, Search, Server, ShieldCheck, Shirt, ShoppingBag, ShoppingCart, Signal, Sparkles, Sprout, Tag, TicketsPlane, ToyBrick, Trophy, Utensils, UtensilsCrossed, Wind, BedSingle, type LucideIcon } from "lucide-react";
 import { CATEGORIES, positionOf } from "../config";
 
 // 카테고리 상징 아이콘
 const ICONS: Record<string, LucideIcon> = {
   "places-cafes": Coffee, "products-beauty-makeup": Sparkles, "products-fashion-accessories": Gem, "products-fashion-activewear": Dumbbell, "products-fashion-bags": ShoppingBag,
-  "products-fashion-casual": Shirt, "products-fashion-denim": Smile, "products-fashion-eyewear": Glasses, "products-fashion-luggage": Backpack, "products-fashion-outerwear": Wind,
-  "products-fashion-suits": Briefcase, "products-fashion-underwear": Shirt, "products-home-cookware": CookingPot, "products-home-tableware": UtensilsCrossed, "services-restaurant-brands": Utensils, "software-ecommerce-shopping": ShoppingCart,
+  "products-fashion-casual": Shirt, "products-fashion-denim": Tag, "products-fashion-eyewear": Glasses, "products-fashion-luggage": Backpack, "products-fashion-outerwear": Wind,
+  "products-fashion-suits": Briefcase, "products-fashion-underwear": Layers, "products-home-cookware": CookingPot, "products-home-tableware": UtensilsCrossed, "services-restaurant-brands": Utensils, "software-ecommerce-shopping": ShoppingCart,
   "orgs-brands": Crown, "products-baby-nursery": BedSingle, "products-baby-toys": ToyBrick, "products-home-decor": Armchair, "products-sports-team": Trophy, "services-travel-booking": TicketsPlane,
   "software-ai-assistants": MessageSquareText, "software-ai-image": ImageIcon, "software-ai-meetings": Mic, "software-ai-writing": NotebookPen, "software-education-languages": Languages, "software-education-study": GraduationCap,
   "software-entertainment-live": Radio, "software-entertainment-musicstreaming": Music, "software-entertainment-videostreaming": Clapperboard, "software-lifestyle-translation": Languages,

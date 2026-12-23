@@ -123,7 +123,7 @@ function Loans({ save, snap, commit, onClose }: { save: Save; snap: Snapshot; co
       <p className="muted">{full ? `임대 선수는 ${MAX_LOANS}명까지예요. 한 명을 돌려보내면 새로 데려올 수 있어요.` : "다른 브랜드 팀의 선수예요. 매일 자정에 바뀌어요."}</p>
       <div className="grid3" data-market>
         {market.map((c) => (
-          <div key={c.id} className="deal"><button className="cardbtn" onClick={() => setView(c)} aria-label={`${c.team} ${c.label} 자세히`}><Card card={c} small loan /></button>{mates.some((x) => linked(c, x)) && <span className="chem">케미 좋음</span>}<button className="btn" disabled={full || save.coins < loanCost(c)} onClick={() => { const v = loanIn(save, c); if (v) commit(v); }}>{loanCost(c)}코인</button></div>
+          <div key={c.id} className="deal"><button className="cardbtn" onClick={() => setView(c)} aria-label={`${c.team} ${c.label} 자세히`}><Card card={c} small loan /></button><span className="chem">{mates.some((x) => linked(c, x)) ? "케미 좋음" : ""}</span><button className="btn" disabled={full || save.coins < loanCost(c)} onClick={() => { const v = loanIn(save, c); if (v) commit(v); }}>{loanCost(c)}코인</button></div>
         ))}
       </div>
       {view && <Detail card={view} mates={mates} loan onClose={() => setView(null)} />}

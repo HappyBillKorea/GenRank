@@ -234,7 +234,7 @@ export function weeklyForm(v: Save): { rows: FormRow[]; ace: FormRow | null; gon
     const prev = v.form.before[card.id]?.rank ?? card.prev;
     return prev == null ? [] : [{ card, before: baseOf(prev), after: baseOf(card.rank), form: formOf(card.rank, card.prev) }];
   });
-  const ace = [...rows].sort((a, b) => b.before - a.before || Number(v.starters.includes(b.card.id)) - Number(v.starters.includes(a.card.id)) || a.after - b.after)[0] ?? null;
+  const ace = [...rows].sort((a, b) => b.before - a.before || a.after - b.after || Number(v.starters.includes(b.card.id)) - Number(v.starters.includes(a.card.id)))[0] ?? null;
   const gone = Object.entries(v.form.before).filter(([id]) => !cards.some((c) => c.id === id)).sort((a, b) => a[1].rank - b[1].rank);
   return {
     rows: rows.filter((r) => r.after !== r.before).sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before) || a.after - b.after),
