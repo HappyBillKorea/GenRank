@@ -14,7 +14,7 @@ const start = async (page) => {
   await page.click("[data-first]");
   await page.waitForSelector("[data-field]");
 };
-const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(els.filter((e) => Number(e.style.opacity) > 0.5).map((e) => { const m = e.style.transform.match(/translate3d\(([-\d.]+)px, ?([-\d.]+)px/); return [e.dataset.token, [Number(m[1]), Number(m[2]), Number(e.querySelector(".tk-sta i").style.transform.match(/[\d.]+/)?.[0] ?? 1), e.querySelector(".tk-body b").textContent]]; })));
+const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(els.filter((e) => Number(e.style.opacity) > 0.5).map((e) => { const m = e.style.transform.match(/translate3d\(([-\d.]+)px, ?([-\d.]+)px/); return [e.dataset.token, [Number(m[1]), Number(m[2]), Number(e.querySelector(".tk-sta i").style.transform.match(/[\d.]+/)?.[0] ?? 1), e.querySelector(".tk-name b").textContent]]; })));
 
 (async () => {
   const browser = await chromium.launch();
@@ -89,6 +89,8 @@ const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(el
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const fps = await slow.evaluate(() => new Promise((ok) => { const d = []; let p = performance.now(); const s = p; const f = (n) => { d.push(n - p); p = n; if (n - s < 7000) requestAnimationFrame(f); else { d.sort((a, b) => a - b); ok({ fps: d.length / 7, p95: d[Math.floor(d.length * 0.95)] }); } }; requestAnimationFrame(f); }));
   check(fps.fps > 50, `CPU 4배 느린 조건에서 초당 ${fps.fps.toFixed(0)}프레임, 95% 프레임 간격 ${fps.p95.toFixed(1)}ms`);
+  const moves = await slow.evaluate(() => new Promise((ok) => { const seen = new Set(), t0 = performance.now(); const f = () => { document.querySelectorAll("[data-move]").forEach((e) => seen.add(e.dataset.move)); if (performance.now() - t0 < 6000) requestAnimationFrame(f); else ok([...seen].map(Number).sort((a, b) => a - b)); }; f(); }));
+  check(moves.length >= 14, `6초 동안 나온 전신 동작 ${moves.length}가지: ${moves.join(" ")}`);
   // 3. 탭이 숨겨지면 멈춘다
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   const t = () => slow.getAttribute(".match", "data-t");

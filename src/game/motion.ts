@@ -20,6 +20,8 @@ export type Actor = {
   x: number; y: number; vx: number; vy: number; phase: number; leaving: boolean;
   /** 남은 시간(초): 몸싸움 흔들림 · 골 세리머니 · 몸 날리기 · 비틀거림 · 침투 */
   bump: number; jump: number; dive: number; stun: number; run: number; diveTo: number; runTo: Vec;
+  /** 전신 그림: 바라보는 쪽, 달린 거리에 맞춘 걸음, 동작마다 남은 시간(슛 · 패스 · 받기 · 슬라이딩 · 아쉬움) */
+  face: 1 | -1; step: number; kick: number; pass: number; trap: number; slide: number; regret: number;
 };
 type Vec = { x: number; y: number };
 type Flight = { from: Vec; to: Vec; t: number; dur: number; toId: string | null };
@@ -55,6 +57,7 @@ function bases(m: Match, side: Side) {
 const actorOf = (p: Match["home"]["field"][number], side: Side, at: Vec, phase: number): Actor => ({
   id: p.card.id, side, role: p.role, sta: p.sta, all: statsOf(p.card).all, ...at, vx: 0, vy: 0, phase, leaving: false,
   bump: 0, jump: 0, dive: 0, stun: 0, run: 0, diveTo: 0, runTo: at,
+  face: side === "home" ? 1 : -1, step: phase, kick: 0, pass: 0, trap: 0, slide: 0, regret: 0,
 });
 
 export function createScene(m: Match): Scene {
@@ -114,7 +117,11 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
       play.shot = true;
       s.log.shot += 1;
       s.zoom = 0.3;
-      if (shooter) s.ball = { x: shooter.x, y: shooter.y + d * 4 };
+      if (shooter) {
+        shooter.kick = 0.45;
+        shooter.face = play.target.x >= shooter.x ? 1 : -1;
+        s.ball = { x: shooter.x + shooter.face * 5, y: shooter.y };
+      }
       kick(play.target, null, 1);
       s.flight!.dur = BUDGET.strike;
       gk.dive = 0.75;
@@ -122,6 +129,7 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
     }
     if (!play.done && since >= end) {
       play.done = true;
+      if (shooter && play.e.kind !== "goal") shooter.regret = 0.6;
       revealed = play.e;
       s.ball = { ...play.target };
       if (play.e.kind === "goal") {
@@ -167,6 +175,7 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
       const got = actor(f.toId);
       if (got) {
         take(got);
+        got.trap = 0.2;
         // 받는 선수가 앞으로 튀어나간다.
         got.vy += dir(got.side) * 26 * paceOf(got.sta, got.all);
       } else if (!play) take(nearest(loose(), s.ball));
@@ -186,6 +195,7 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
     s.tackle.t += dt;
     if (!thief || !victim || play || s.holder !== victim.id) s.tackle = null;
     else if (dist(thief, victim) < 9 || s.tackle.t > 0.7) {
+      thief.slide = Math.max(thief.slide, 0.3);
       for (const a of [thief, victim]) a.bump = 0.32;
       victim.stun = 0.45;
       s.log.tackle += 1;
@@ -193,6 +203,12 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
       take(thief);
       holder = thief;
     }
+  }
+
+  if (s.tackle) {
+    // 부딪히기 직전에 몸을 던진다.
+    const thief = actor(s.tackle.thief)!;
+    if (thief.slide === 0 && dist(thief, actor(s.tackle.victim)!) < 19) thief.slide = 0.45;
   }
 
   // ── 공을 가진 선수의 판단 ──
@@ -212,6 +228,8 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
         const best = field(mine).filter((a) => a !== from)
           .map((a) => ({ a, v: (a.y - from.y) * dir(mine) * 0.5 - Math.abs(dist(a, from) - 26) * 0.5 + (a.run > 0 ? 22 : 0) + rnd() * 24 })).sort((p, q) => q.v - p.v)[0].a;
         s.log.pass += 1;
+        from.pass = 0.24;
+        if (Math.abs(best.x - from.x) > 3) from.face = best.x > from.x ? 1 : -1;
         kick(best, best.id, 110);
       }
     }
@@ -240,7 +258,7 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
   for (const a of s.actors) {
     const b = base.get(a.id), pace = paceOf(a.sta, a.all), d = dir(a.side), own = a.side === "home" ? 100 : 0;
     let tx: number, ty: number, speed = 32 * pace;
-    for (const k of ["bump", "jump", "dive", "stun", "run"] as const) a[k] = Math.max(0, a[k] - dt);
+    for (const k of ["bump", "jump", "dive", "stun", "run", "kick", "pass", "trap", "slide", "regret"] as const) a[k] = Math.max(0, a[k] - dt);
     if (a.leaving || !b) [tx, ty, speed] = [BENCH.x, BENCH[a.side], 48];
     else if (a.x > 100) [tx, ty, speed] = [b.x, b.y, 52];
     else if (s.calm > 0) [tx, ty, speed] = [b.x, b.y, 46];
@@ -270,23 +288,28 @@ export function advance(s: Scene, m: Match, dt: number, expect: Side | null, rnd
     a.vy += ((far > 0.01 ? (dy / far) * want : 0) - a.vy) * ease;
     a.x += a.vx * dt;
     a.y += a.vy * dt;
+    a.step += Math.hypot(a.vx, a.vy) * dt * 0.4;
+    if (a.kick === 0 && a.pass === 0 && a.dive === 0 && a.slide === 0) {
+      // 달릴 때는 가는 쪽을, 서 있을 때는 공을 본다.
+      if (Math.abs(a.vx) > 5) a.face = a.vx > 0 ? 1 : -1;
+      else if (Math.hypot(a.vx, a.vy) < 6 && a !== holder && Math.abs(s.ball.x - a.x) > 6) a.face = s.ball.x > a.x ? 1 : -1;
+    }
     if (a.role !== "GK" && !a.leaving) a.y = clamp(a.y, 11, 89);
   }
   // 토큰이 겹치지 않게 밀어낸다(가로가 좁은 화면이라 가로 거리는 조금 작게 친다).
   for (const a of on) for (const c of on) {
     const dx = (a.x - c.x) * 0.85, dy = a.y - c.y, d = Math.hypot(dx, dy);
-    if (a === c || d > 11.5 || d < 0.01 || a.x > 100 || c.x > 100) continue;
+    if (a === c || d > 14 || d < 0.01 || a.x > 100 || c.x > 100) continue;
     if (s.tackle && [s.tackle.thief, s.tackle.victim].every((id) => id === a.id || id === c.id)) continue;
-    const push = (11.5 - d) * dt * 11;
+    const push = (14 - d) * dt * 10;
     a.x += (dx / d) * push;
     if (a.role !== "GK") a.y += (dy / d) * push;
   }
   s.actors = s.actors.filter((a) => !(a.leaving && Math.abs(a.x - BENCH.x) < 2 && Math.abs(a.y - BENCH[a.side]) < 3));
   if (holder && !s.flight) {
-    // 드리블: 공은 나아가는 쪽 발 앞에 붙는다.
-    const k = 1 - Math.exp(-dt * 14), v = Math.hypot(holder.vx, holder.vy), d = dir(holder.side);
-    const nx = v > 4 ? holder.vx / v : 0, ny = v > 4 ? holder.vy / v : d;
-    s.ball = { x: s.ball.x + (holder.x + nx * 6 - s.ball.x) * k, y: s.ball.y + (holder.y + ny * 5 - s.ball.y) * k };
+    // 드리블: 공은 바라보는 쪽 발 앞에 붙는다.
+    const k = 1 - Math.exp(-dt * 14), stride = Math.abs(Math.sin(holder.step * Math.PI / 4));
+    s.ball = { x: s.ball.x + (holder.x + holder.face * (6 + stride * 2.5) - s.ball.x) * k, y: s.ball.y + (holder.y + 0.6 - s.ball.y) * k };
   }
   return revealed;
 }

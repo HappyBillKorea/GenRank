@@ -5,13 +5,29 @@ import type { Side } from "../engine";
 import { BENCH, type Scene } from "../motion";
 import type { MatchRunner } from "../runner";
 import { statsOf, type CardData } from "../stats";
-import { CatIcon } from "./icons";
+import { artKey } from "./icons";
+import { F, FRAMES, moveOf } from "./moves";
 
 const TRAIL = 7;
 // 경기장 그림의 크기(viewBox). 토큰과 공의 자리도 같은 비율로 계산한다.
-const W = 390, H = 460, L = 16, R = 36, T = 28, B = 28;
+const W = 390, H = 460, L = 16, R = 36, T = 58, B = 36;
 const sx = (x: number) => (L + (x / 100) * (W - L - R)) / W;
 const sy = (y: number) => (T + (y / 100) * (H - T - B)) / H;
+
+const TEAM: Record<Side, string> = { home: "#ffffff", away: "#ff6a4d" };
+const CELL = { w: 160, h: 172 }, DUST = 10;
+/** 동작 그림 한 줄에 팀 색 외곽선을 둘러 화면 밖에 준비해 둔다. 화면에는 지금 동작 한 칸만 옮겨 그린다. */
+function prepare(img: HTMLImageElement, color: string): HTMLCanvasElement {
+  const make = () => Object.assign(document.createElement("canvas"), { width: CELL.w * FRAMES, height: CELL.h });
+  const shape = make(), out = make(), s = shape.getContext("2d")!, g = out.getContext("2d")!;
+  s.drawImage(img, 0, 0);
+  s.globalCompositeOperation = "source-in";
+  s.fillStyle = color;
+  s.fillRect(0, 0, shape.width, shape.height);
+  for (let i = 0; i < 12; i++) g.drawImage(shape, Math.cos((i / 6) * Math.PI) * 3, Math.sin((i / 6) * Math.PI) * 3);
+  g.drawImage(img, 0, 0);
+  return out;
+}
 
 /** 등번호: 골키퍼 1번, 나머지는 포지션에 어울리는 번호. 유소년은 이름에 든 번호를 쓴다. */
 function numbers(cards: CardData[]): Map<string, number> {
@@ -20,7 +36,8 @@ function numbers(cards: CardData[]): Map<string, number> {
 }
 
 /**
- * 위에서 본 경기장. React 는 토큰을 한 번만 그리고, 움직임은 requestAnimationFrame 에서 transform 과 opacity 만 바꾼다.
+ * 경기장과 전신 선수. React 는 선수를 한 번만 그리고, 움직임은 requestAnimationFrame 에서 transform 과 opacity 만 바꾼다.
+ * 달리기 같은 동작은 준비해 둔 그림에서 한 칸을 바꿔 그린다.
  * 경기 시계도 이 프레임 하나로만 흐른다: 탭이 숨겨지거나 화면이 꺼지면 시계와 연출이 같은 곳에서 멈추고, 돌아오면 이어진다.
  */
 export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () => void }) {
@@ -32,7 +49,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
   // 벤치까지 모든 선수의 토큰을 처음에 만들어 둔다.
   const [squad] = useState(() => (["home", "away"] as Side[]).flatMap((side) => {
     const cards = [...runner.m[side].field, ...runner.m[side].bench].map((p) => p.card), no = numbers(cards);
-    return cards.map((card) => ({ card, side, no: no.get(card.id)! }));
+    return cards.map((card) => ({ card, side, no: no.get(card.id)!, art: artKey(card.cat, statsOf(card).pos === "GK") }));
   }));
 
   useEffect(() => {
@@ -40,7 +57,18 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const q = (s: string) => el.querySelector<HTMLElement>(s)!;
     const zoom = q("[data-zoom]"), ball = q("[data-ball]"), nets = [q("[data-net=top]"), q("[data-net=bottom]")];
     const trail = [...el.querySelectorAll<HTMLElement>("[data-trail]")];
-    const tokens = new Map([...el.querySelectorAll<HTMLElement>("[data-token]")].map((e) => [e.dataset.token!, { e, body: e.querySelector<HTMLElement>(".tk-body")!, ring: e.querySelector<HTMLElement>(".tk-ring")!, sta: e.querySelector<HTMLElement>(".tk-sta i")! }]));
+    const tokens = new Map([...el.querySelectorAll<HTMLElement>("[data-token]")].map((e) => [e.dataset.token!, { e, body: e.querySelector<HTMLElement>(".tk-body")!, ring: e.querySelector<HTMLElement>(".tk-ring")!, sta: e.querySelector<HTMLElement>(".tk-sta i")!, c: e.querySelector<HTMLCanvasElement>("canvas")!, sheet: null as HTMLCanvasElement | null, move: -1 }]));
+    for (const k of tokens.values()) {
+      const img = new Image();
+      img.onload = () => Object.assign(k, { sheet: prepare(img, TEAM[k.c.dataset.side as Side]), move: -1 });
+      img.src = `/art/${k.c.dataset.art}.webp`;
+    }
+    let order = "";
+    const lastStep = new Map<string, number>();
+    // 발밑에 이는 흙먼지. 정해진 개수만 돌려 쓴다.
+    const dust = [...el.querySelectorAll<HTMLElement>("[data-dust]")].map((e) => ({ e, x: 0, y: 0, dx: 0, life: 0, size: 1 }));
+    let nextDust = 0;
+    const puff = (x: number, y: number, dx: number, size: number) => { Object.assign(dust[nextDust], { x, y, dx, size, life: 1 }); nextDust = (nextDust + 1) % DUST; };
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     let w = el.clientWidth, h = el.clientHeight;
     const size = new ResizeObserver(() => { w = el.clientWidth; h = el.clientHeight; });
@@ -68,20 +96,44 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         const away = a.leaving ? Math.max(0, Math.min(1, (BENCH.x + 1 - a.x) / 9)) : 1;
         k.e.style.transform = `translate3d(${sx(a.x) * w}px,${sy(a.y) * h}px,0)`;
         k.e.style.opacity = String(away);
-        let body = "";
-        if (a.jump > 0) body += `translateY(${-Math.abs(Math.sin((1.3 - a.jump) * 7.2)) * (still ? 4 : 20)}px) scale(${still ? 1 : 1.14})`;
-        if (a.bump > 0 && !still) body += `translateX(${Math.sin(a.bump * 75) * 4.5}px) rotate(${Math.sin(a.bump * 60) * 9}deg)`;
-        if (a.dive > 0) body += `translateX(${a.diveTo * 7 * Math.min(1, a.dive * 3)}px) rotate(${a.diveTo * 52}deg) scale(1.22,.8)`;
-        else if (a.jump === 0 && a.bump === 0) {
-          // 달리는 쪽으로 살짝 늘어난다.
-          const v = Math.hypot(a.vx, a.vy), st = Math.min(0.1, v * 0.0024), ang = Math.atan2(a.vy, a.vx);
-          body = v > 6 ? `rotate(${ang}rad) scale(${1 + st},${1 - st}) rotate(${-ang}rad)` : "none";
+        const v = Math.hypot(a.vx, a.vy), diving = a.dive > 0 && a.role === "GK";
+        const move = moveOf(s, a);
+        // 뛰어오르기 · 부딪힘 · 몸 날리기 · 달릴 때의 들썩임과 기울기
+        const up = a.jump > 0 ? Math.abs(Math.sin((1.3 - a.jump) * 7.2)) * (still ? 4 : 24) : 0;
+        const side = (a.bump > 0 && !still ? Math.sin(a.bump * 75) * 5 : 0) + (diving ? a.diveTo * 9 * Math.min(1, a.dive * 3) : 0);
+        const lean = a.bump > 0 && !still ? Math.sin(a.bump * 60) * 0.16 : 0;
+        const face = diving ? a.diveTo : a.face, size = 0.86 + a.y * 0.0016;
+        k.body.style.transform = `translate(${side}px,${-up}px) scale(${face * size},${size}) rotate(${lean}rad)`;
+        if (k.move !== move && k.sheet) {
+          k.move = move;
+          const g = k.c.getContext("2d")!;
+          g.clearRect(0, 0, CELL.w, CELL.h);
+          g.drawImage(k.sheet, move * CELL.w + 1, 0, CELL.w - 2, CELL.h, 1, 0, CELL.w - 2, CELL.h);
+          k.e.dataset.move = String(move);
         }
-        k.body.style.transform = body || "none";
+        if (!still) {
+          // 전력으로 달리면 한 걸음마다, 슬라이딩은 계속 먼지가 인다.
+          const foot = Math.floor(a.step / 4), px = sx(a.x) * w, py = sy(a.y) * h;
+          if (foot !== lastStep.get(a.id) && v > 30) puff(px - face * 10, py, -face * 9, 0.8);
+          if (a.role !== "GK" && move === F.slide && s.clock % 0.08 < 0.017) puff(px + face * 12, py, -face * 16, 1.5);
+          lastStep.set(a.id, foot);
+        }
         k.ring.style.opacity = a.id === s.holder || (s.play && a.id === s.play.e.id) ? "1" : "0";
         k.sta.style.transform = `scaleX(${Math.min(1, a.sta / 100)})`;
       }
+      // 앞에 선 선수가 뒤 선수를 가리게 한다. 순서가 바뀔 때만 손댄다.
+      const rows = [...s.actors].sort((a, b) => a.y - b.y).map((a) => a.id), key = rows.join();
+      if (key !== order) {
+        order = key;
+        rows.forEach((id, i) => { const k = tokens.get(id); if (k) k.e.style.zIndex = String(i + 1); });
+      }
       for (const [id, k] of tokens) if (!here.has(id)) k.e.style.opacity = "0";
+
+      for (const d of dust) {
+        d.life = Math.max(0, d.life - 0.045);
+        d.e.style.transform = `translate3d(${d.x + d.dx * (1 - d.life)}px,${d.y - 5 * (1 - d.life)}px,0) scale(${d.size * (1.7 - d.life)})`;
+        d.e.style.opacity = String(d.life * 0.5);
+      }
 
       const bx = sx(s.ball.x) * w, by = sy(s.ball.y) * h;
       ball.style.transform = `translate3d(${bx}px,${by}px,0)`;
@@ -126,11 +178,12 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         <Pitch />
         <Net side="top" />
         <Net side="bottom" />
-        {squad.map(({ card, side, no }) => (
+        {Array.from({ length: DUST }, (_, i) => <span key={i} className="dust" data-dust />)}
+        {squad.map(({ card, side, no, art }) => (
           <div key={card.id} className={`tk ${side} ${card.youth ? "young" : ""}`} data-token={card.id} style={{ opacity: 0 }}>
-            <span className="tk-ring" />
-            <span className="tk-body"><CatIcon cat={card.cat} size={15} /><b>{no}</b></span>
-            <span className="tk-name">{card.label}</span>
+            <span className="tk-shadow" /><span className="tk-ring" />
+            <span className="tk-body"><canvas width={CELL.w} height={CELL.h} data-side={side} data-art={`${art}-m`} /></span>
+            <span className="tk-name"><b>{no}</b> {card.label}</span>
             <span className="tk-sta"><i /></span>
           </div>
         ))}
@@ -160,10 +213,10 @@ function Pitch() {
   );
 }
 function Net({ side }: { side: "top" | "bottom" }) {
-  const width = 72, depth = 17;
+  const width = 76, depth = 24;
   return (
     <svg className={`net ${side}`} data-net={side} viewBox={`0 0 ${width} ${depth}`} preserveAspectRatio="none" aria-hidden style={{ left: `${((CX - width / 2) / W) * 100}%`, width: `${(width / W) * 100}%`, height: `${(depth / H) * 100}%`, [side]: `${((T - depth) / H) * 100}%` }}>
-      <path d={Array.from({ length: 11 }, (_, i) => `M${2 + i * 6.8} 0V${depth}`).join("") + [4, 8.5, 13].map((y) => `M0 ${y}H${width}`).join("")} stroke="rgba(255,255,255,.4)" strokeWidth=".8" />
+      <path d={Array.from({ length: 11 }, (_, i) => `M${2 + i * 6.8} 0V${depth}`).join("") + [4, 9, 14, 19].map((y) => `M0 ${y}H${width}`).join("")} stroke="rgba(255,255,255,.4)" strokeWidth=".8" />
       <path d={side === "top" ? `M1.2 ${depth}V1.2H${width - 1.2}V${depth}` : `M1.2 0V${depth - 1.2}H${width - 1.2}V0`} fill="none" stroke="#fff" strokeWidth="2.4" />
     </svg>
   );
