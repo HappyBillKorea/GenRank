@@ -4,7 +4,7 @@ import { useState } from "react";
 import { POS_NAME, POS_SHORT, positionOf, type Pos } from "../config";
 import { collectable, switchTeam, type Save } from "../save";
 import { type BrandTeam, type CardData, type Snapshot } from "../stats";
-import { artOf, Card, Depth, TeamCard } from "./bits";
+import { artOf, Card, Depth, TeamCard, teamCount } from "./bits";
 import { Detail } from "./Detail";
 import { CatIcon } from "./icons";
 import { Sheet } from "./Sheet";
@@ -37,10 +37,10 @@ export function Dex({ save, snap, commit }: { save: Save; snap: Snapshot; commit
               {list.map((t) => save.unlocked[t.id] ? (
                 <button key={t.id} className="cardbtn" onClick={() => setOpen(t)}><TeamCard team={t} small /></button>
               ) : (
-                <div key={t.id} className="shade" role="img" aria-label={`아직 못 모은 팀, 선수 ${t.cards.length}명`}>
+                <div key={t.id} className="shade" role="img" aria-label={`아직 못 모은 팀, ${teamCount(t)}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
                   <img src={artOf(t.cards[0].cat)} alt="" loading="lazy" />
-                  <div><span>?</span><small>선수 {t.cards.length}명</small></div>
+                  <div><span>?</span><small>실제 선수 {t.cards.length}명</small></div>
                 </div>
               ))}
             </div>
@@ -49,7 +49,7 @@ export function Dex({ save, snap, commit }: { save: Save; snap: Snapshot; commit
       })}
       {open && (
         <Sheet title={open.name} onClose={() => setOpen(null)}>
-          <p className="muted">{open.cards.length}개 카테고리 순위에 올라 실제 선수가 {open.cards.length}명이에요.</p>
+          <p className="muted">{open.cards.length}개 카테고리 순위에 올라 실제 선수가 {open.cards.length}명이에요. {teamCount(open)}</p>
           <Depth cards={open.cards} />
           <div className="grid3">{open.cards.map((c) => <button key={c.id} className="cardbtn" onClick={() => setView(c)} aria-label={`${c.label} 자세히`}><Card card={c} small /></button>)}</div>
           {view && <Detail card={view} onClose={() => setView(null)} />}

@@ -35,7 +35,7 @@ export function Gacha({ save, snap, commit }: { save: Save; snap: Snapshot; comm
       <section className="box" aria-labelledby="odds-h">
         <h2 id="odds-h">뽑기 확률</h2>
         <ul className="odds">
-          {DEPTHS.map((d, i) => <li key={d}><span className={`swatch d-${d}`} />{DEPTH_NAME[d]}<small>선수 {i === 0 ? `${DEPTH_MIN[d]}명 이상` : [...new Set([DEPTH_MIN[d], DEPTH_MIN[DEPTHS[i - 1]] - 1])].join("~") + "명"}</small><b>{TEAM_ODDS[d]}%</b></li>)}
+          {DEPTHS.map((d, i) => <li key={d}><span className={`swatch d-${d}`} />{DEPTH_NAME[d]}<small>실제 선수 {i === 0 ? `${DEPTH_MIN[d]}명 이상` : [...new Set([DEPTH_MIN[d], DEPTH_MIN[DEPTHS[i - 1]] - 1])].join("~") + "명"}</small><b>{TEAM_ODDS[d]}%</b></li>)}
         </ul>
         <p className="muted">여러 카테고리 순위에 오른 브랜드일수록 선수층이 두껍고 더 드물게 나와요. 같은 등급 안에서는 확률이 모두 같아요.</p>
       </section>

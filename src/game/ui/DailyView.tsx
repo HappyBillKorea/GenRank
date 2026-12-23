@@ -5,7 +5,7 @@ import { ArrowLeft, Share2 } from "lucide-react";
 import { DAILY_COINS, GAME_NAME } from "../config";
 import { dailyText, type Daily, type DailyResult } from "../daily";
 import { teamPower } from "../save";
-import { Depth } from "./bits";
+import { Depth, teamCount } from "./bits";
 
 /** 오늘의 경기 안내와 결과 */
 export function DailyView({ daily, done, fresh, onStart, onBack }: { daily: Daily; done: DailyResult | null; fresh: number; onStart: () => void; onBack: () => void }) {
@@ -43,7 +43,7 @@ export function DailyView({ daily, done, fresh, onStart, onBack }: { daily: Dail
           ) : (
             <>
               <p className="muted">오늘은 누구나 같은 팀으로 같은 상대와 겨뤄요. 교체와 승부처 선택만으로 결과가 갈려요.</p>
-              <div className="box vs">{([daily.mine, daily.rival] as const).map((t, i) => <div key={t.id}><small>{i ? "상대" : "우리 팀"}</small><b>{t.name}</b><Depth cards={t.cards} /><span className="muted">전력 {teamPower(t)}</span></div>)}</div>
+              <div className="box vs">{([daily.mine, daily.rival] as const).map((t, i) => <div key={t.id}><small>{i ? "상대" : "우리 팀"}</small><b>{t.name}</b><Depth cards={t.cards} /><small>{teamCount(t)}</small><span className="muted">전력 {teamPower(t)}</span></div>)}</div>
               <p className="muted">끝까지 마친 첫 결과만 남아요. 누적 전적과 리그에는 들어가지 않아요.</p>
               <button className="btn btn-xl" onClick={onStart} data-daily-start>경기 시작 · {DAILY_COINS}코인</button>
             </>

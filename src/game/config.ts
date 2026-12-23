@@ -3,7 +3,9 @@ export const GAME_NAME = "랭크몬 감독";
 export const TAGLINE = "브랜드 팀의 감독이 되는 게임";
 /** 첫 화면에서 게임을 소개하는 한 줄 */
 export const PITCH_LINE = "AI 순위가 만든 선수단으로, 브랜드 팀을 이끌어 보세요";
-export const DESCRIPTION = "브랜드 팀의 감독이 되는 게임. GenRank.com의 AI 추천 순위에 오른 카테고리가 그대로 선수가 됩니다. 팀을 고르고, 자동으로 진행되는 경기에 교체와 포메이션 변경으로 개입하세요.";
+/** 검색 결과와 공유 카드의 제목과 설명 */
+export const PAGE_TITLE = `${GAME_NAME} — AI 브랜드 순위가 선수 능력치가 되는 감독 게임`;
+export const DESCRIPTION = "ChatGPT·Gemini 등 AI가 추천하는 브랜드 순위를 선수 능력치로 바꿨습니다. 내 브랜드 팀의 감독이 되어 위 팀을 이기고 리그 1위에 도전하세요. 데이터 출처: GenRank.com";
 export const SOURCE = "출처: GenRank.com";
 export const DISCLAIMER = "브랜드와 무관한 비공식 게임";
 

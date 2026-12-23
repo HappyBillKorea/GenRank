@@ -58,6 +58,8 @@ export function buildSquad(real: CardData[], teamId: string, team: string): Card
   for (let i = 0; out.length < SQUAD_SIZE; i++) add((["DF", "MF", "FW", "GK"] as Pos[])[i % 4]);
   return out;
 }
+/** 실제 카테고리 선수 수와, 모자란 자리를 채우는 유소년 수. 선수층과 등급은 real 로만 센다. */
+export const headcount = (cards: CardData[], id: string, name: string) => ({ real: cards.length, youth: buildSquad(cards, id, name).length - cards.length });
 export const squadOf = (v: Save): CardData[] => buildSquad([...v.cards, ...v.loans], v.team.id, v.team.name);
 
 /** 가장 센 선발. 포메이션을 정하지 않으면 세 가지를 견줘 고른다. */
@@ -147,7 +149,8 @@ export function derbyOf(a: CardData[], b: CardData[]): string | null {
   return both[0]?.label ?? null;
 }
 const might = (t: BrandTeam) => teamPower(t) + Math.min(t.cards.length, 14) * 2.5;
-export type Rival = { id: string; team: Team; derby: string | null; depth: number };
+/** depth: 이 경기에 나올 수 있는 실제 선수 수, youth: 유소년 수 */
+export type Rival = { id: string; team: Team; derby: string | null; depth: number; youth: number };
 const entry = (t: BrandTeam): SeasonTeam => ({ id: t.id, name: t.name, power: teamPower(t) });
 /** 시즌 상대 7팀. 리그 등급마다 전력 구간(선수층 + 능력치)을 정하고, 같은 카테고리 팀(더비)을 셋까지 먼저 넣는다. */
 function pickRivals(s: Snapshot, v: Save, rng: Rng, skip: string[] = []): BrandTeam[] {
@@ -202,7 +205,7 @@ export function rivalOf(s: Snapshot, v: Save, id: string, rng: Rng): Rival | nul
   // 내가 임대해 온 선수는 그 팀에서 뛰지 않는다.
   const squad = buildSquad(t.cards.filter((c) => !v.loans.some((l) => l.id === c.id)), t.id, t.name), { formation, xi } = bestXI(squad, id === bossOf(v.league.season) ? undefined : pickOne(Object.keys(FORMATIONS) as Formation[], rng)); // 보스는 가장 센 구성으로 나온다
   const bench = squad.filter((c) => !xi.includes(c) && statsOf(c).pos !== "GK").sort((a, b) => worth(b) - worth(a)).slice(0, 3);
-  return { id: t.id, team: makeTeam(t.name, formation, xi, bench), derby: derbyOf(v.cards, t.cards), depth: t.cards.length };
+  return { id: t.id, team: makeTeam(t.name, formation, xi, bench), derby: derbyOf(v.cards, t.cards), depth: squad.filter((c) => !c.youth).length, youth: squad.filter((c) => c.youth).length };
 }
 
 /** 한국 날짜(무료 뽑기와 임대 시장은 자정에 바뀐다) */

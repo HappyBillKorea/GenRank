@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CLUTCH_SECONDS, GAME_NAME } from "../config";
+import { CLUTCH_SECONDS, GAME_NAME, POS_NAME } from "../config";
 import type { Side } from "../engine";
 import { BENCH, BUDGET, FX, type Scene } from "../motion";
 import type { MatchRunner } from "../runner";
 import { statsOf, type CardData } from "../stats";
 import { artKey } from "./icons";
+import { place, type Tag } from "./labels";
 import { animate, CELL, drawDive, drawRig, newAnim, pages, PARTS, repeated, type Pose, type Anim } from "./rig";
 
 const TRAIL = 5;
@@ -94,7 +95,47 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const q = (s: string) => el.querySelector<HTMLElement>(s)!;
     const zoom = q("[data-zoom]"), turf = q(".turf"), crowd = q("[data-crowd]"), shade = q("[data-ballshade]"), bars = q("[data-bars]"), ball = q("[data-ball]"), nets = [q("[data-net=top]"), q("[data-net=bottom]")];
     const trail = [...el.querySelectorAll<HTMLElement>("[data-trail]")];
-    const tokens = new Map([...el.querySelectorAll<HTMLElement>("[data-token]")].map((e) => [e.dataset.token!, { e, body: e.querySelector<HTMLElement>(".tk-body")!, ring: e.querySelector<HTMLElement>(".tk-ring")!, shadow: e.querySelector<HTMLElement>(".tk-shadow")!, sta: e.querySelector<HTMLElement>(".tk-sta i")!, label: e.querySelector<HTMLElement>(".tk-label")!, named: 1, c: e.querySelector<HTMLCanvasElement>("canvas")!, sheet: null as ImageBitmap | null, anim: null as Anim | null, due: 0 }]));
+    const tokens = new Map([...el.querySelectorAll<HTMLElement>("[data-token]")].map((e) => [e.dataset.token!, { e, body: e.querySelector<HTMLElement>(".tk-body")!, ring: e.querySelector<HTMLElement>(".tk-ring")!, shadow: e.querySelector<HTMLElement>(".tk-shadow")!, c: e.querySelector<HTMLCanvasElement>("canvas")!, sheet: null as ImageBitmap | null, anim: null as Anim | null, due: 0 }]));
+    // 이름표: 폭은 한 번만 잰다. 재는 동안은 보이지 않게 띄워 둔다.
+    const tags = new Map([...el.querySelectorAll<HTMLElement>("[data-tag]")].map((e) => [e.dataset.tag!, { e, bar: e.querySelector<HTMLElement>("i")!, full: 0, short: 0, slot: 0, since: 0, on: false }]));
+    const measure = () => {
+      for (const g of tags.values()) Object.assign(g.e.style, { display: "", visibility: "hidden" });
+      for (const g of tags.values()) {
+        g.e.classList.remove("num");
+        g.full = Math.ceil(g.e.offsetWidth) + 1;
+        g.e.classList.add("num");
+        g.short = Math.ceil(g.e.offsetWidth) + 1;
+        g.e.classList.remove("num");
+      }
+      for (const g of tags.values()) Object.assign(g.e.style, { display: g.on ? "" : "none", visibility: "" });
+    };
+    measure();
+    void document.fonts.ready.then(measure);
+    /** 이름표를 겹치지 않게 놓는다. 화면에 보이는 선수만 */
+    const label = (s: Shot) => {
+      const seen: Tag[] = [], now = performance.now(), last = new Map<string, number>();
+      for (const a of s.actors) {
+        const g = tags.get(a.id);
+        if (!g || a.leaving) continue;
+        const p = at(a.x, a.y), x = (p.x - cam.x) * cam.s + w / 2, foot = (p.y - cam.y) * cam.s + h / 2 + 7 * p.s * cam.s, head = foot - 84 * p.s * cam.s;
+        if (x < -14 || x > w + 14 || head > h - 24 || foot < 24) continue;
+        seen.push({ id: a.id, x, y: foot, head, full: g.full, short: g.short, first: a.id === s.holder || (s.play != null && a.id === s.play.e.id) });
+        // 한 번 정한 자리는 0.7초 동안 지켜, 이름표가 위아래로 튀지 않게 한다.
+        if (g.on && now - g.since < 700) last.set(a.id, g.slot);
+      }
+      const spots = place(seen, w, h, last);
+      for (const [id, g] of tags) {
+        const q = spots.get(id);
+        if (g.on !== !!q) g.e.style.display = (g.on = !!q) ? "" : "none";
+        if (!q) continue;
+        if (g.slot !== q.slot) [g.slot, g.since] = [q.slot, now];
+        else if (!last.has(id)) g.since = now;
+        g.e.classList.toggle("num", q.short);
+        g.e.style.transform = `translate3d(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px,0)`;
+        const a = s.actors.find((z) => z.id === id)!;
+        lazy(g.bar, `scaleX(${near(Math.min(1, a.sta / 100), 0.04)})`, null);
+      }
+    };
     const sheets = new Map<string, Promise<ImageBitmap>>();
     for (const k of tokens.values()) {
       const { art, side } = k.c.dataset as { art: string; side: Side }, id = `${side}:${art}`;
@@ -326,10 +367,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         const face = kind === "dive" ? a.diveTo : Math.sign(anim.yaw || 1) * Math.max(0.8, Math.abs(anim.yaw)), size = spot.s; // 0.8 아래로는 줄이지 않아 돌아설 때 종잇장처럼 얇아지지 않는다
         k.body.style.transform = `translate(${side}px,${-up}px) scale(${face * size},${size}) rotate(${lean}rad)`;
         if (draw) lazy(k.shadow, `scale(${near(size * (1 - up * 0.012), 0.08)})`, null);
-        // 카메라가 당겨지면 이름표가 커지지 않게 되돌리고, 공을 가진 선수와 골키퍼만 이름을 남긴다.
-        const star = a.id === s.holder || (s.play != null && a.id === s.play.e.id), seen = star || cam.s < 1.22 || (a.role === "GK" && cam.s < 1.6) ? 1 : 0;
-        k.named += (seen - k.named) * 0.16;
-        if (draw) lazy(k.label, `scale(${near(1.06 / cam.s, 0.08)})`, near(k.named, 0.25));
+        const star = a.id === s.holder || (s.play != null && a.id === s.play.e.id);
         if (draw && k.sheet) {
           // 화면 밖 선수는 그리지 않고, 천천히 움직이는 선수는 덜 자주 그린다. 기기가 버거우면(lag) 간격을 스스로 늘린다.
           const px = (spot.x - cam.x) * cam.s, py = (spot.y - 40 - cam.y) * cam.s, near = Math.abs(px) < w / 2 + 50 * cam.s && Math.abs(py) < h / 2 + 60 * cam.s, clockNow = performance.now();
@@ -357,7 +395,6 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
           lastStep.set(a.id, foot);
         }
         if (draw) lazy(k.ring, `scale(${near(size, 0.08)})`, star ? "1" : "0");
-        if (draw) lazy(k.sta, `scaleX(${near(Math.min(1, a.sta / 100), 0.04)})`, null);
       }
       // 앞에 선 선수가 뒤 선수를 가리게 한다. 순서가 바뀔 때만 손댄다.
       const rows = [...s.actors].sort((a, b) => a.y - b.y).map((a) => a.id), key = rows.join();
@@ -394,6 +431,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       });
       const jolt = effects(s, still, bx, by);
       zoom.style.transform = `translate3d(${w / 2 - cam.x * cam.s + jolt.x}px,${h / 2 - cam.y * cam.s + jolt.y}px,0) scale(${cam.s})`;
+      label(s);
       // 골이 들어가면 관중석이 들썩인다.
       crowd.style.transform = s.goalFx && !still ? `translateY(${-Math.abs(Math.sin(s.goalFx.t * 11)) * 5}px)` : "none";
       show(bars, play != null);
@@ -435,11 +473,10 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         <Net side="top" />
         <Net side="bottom" />
         {Array.from({ length: DUST }, (_, i) => <span key={i} className="dust" data-dust />)}
-        {squad.map(({ card, side, no, art }) => (
+        {squad.map(({ card, side, art }) => (
           <div key={card.id} className={`tk ${side} ${card.youth ? "young" : ""}`} data-token={card.id} style={{ opacity: 0 }}>
             <span className="tk-shadow" /><span className="tk-ring" />
             <span className="tk-body"><canvas width={CELL.w} height={CELL.h} data-side={side} data-art={`${art}-r`} /></span>
-            <span className="tk-label"><span className="tk-name"><b>{no}</b> {card.label}</span><span className="tk-sta"><i /></span></span>
           </div>
         ))}
         <span className="ballshade" data-ballshade />
@@ -457,6 +494,12 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
           <span className="fx light" data-fx="light" />
         </span>
         <span className="ball" data-ball />
+      </div>
+      {/* 이름표는 카메라 밖에 두어, 당겨져도 글자 크기가 그대로이고 경기장 밖으로 나가지 않는다. */}
+      <div className="labels" aria-hidden>
+        {squad.map(({ card, side, no }) => (
+          <span key={card.id} className={`tag ${side}`} data-tag={card.id} style={{ display: "none" }}><b>{no}</b><span>{card.youth ? POS_NAME[card.youth.pos] : card.label}</span><i /></span>
+        ))}
       </div>
       <span className="bars" data-bars />
       <span className="replaytag" aria-hidden>다시보기</span>

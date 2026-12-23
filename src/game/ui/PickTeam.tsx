@@ -5,7 +5,7 @@ import { GAME_NAME, PITCH_LINE } from "../config";
 import { FORMATIONS } from "../engine";
 import { cardMap, offerTeams, powerOf, teamPower, type Save } from "../save";
 import type { BrandTeam, Snapshot } from "../stats";
-import { artOf, Depth, Source } from "./bits";
+import { artOf, Depth, Source, teamCount } from "./bits";
 import { Pitch } from "./Pitch";
 
 /** 첫 접속: 설명 없이 브랜드 팀 셋 → 하나를 고르면 자동 포메이션 → 첫 경기 */
@@ -43,7 +43,7 @@ export function PickTeam({ snap, onChoose, onPlay, onLogin }: { snap: Snapshot; 
             <img src={artOf(t.cards[0].cat)} alt="" />
             <span className="offer-main">
               <b>{t.name}</b>
-              <span>선수층 {t.cards.length}명 · {t.cards.slice(0, 3).map((c) => c.label).join(", ")}</span>
+              <span>{teamCount(t)}<br />{t.cards.slice(0, 3).map((c) => c.label).join(", ")}</span>
               <Depth cards={t.cards} />
             </span>
             <span className="offer-power"><b>{teamPower(t)}</b>전력</span>

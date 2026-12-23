@@ -6,12 +6,12 @@ import { RANK_MIN_GAMES } from "../../config/account";
 import { DAILY_COINS, DEPTH_NAME, MAX_LOANS } from "../config";
 import { dailyDone } from "../daily";
 import { eun } from "../ko";
-import { autoDeck, cardMap, depthOf, groupOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, switchTeam, weeklyForm, type Save } from "../save";
+import { autoDeck, cardMap, depthOf, groupOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, squadOf, switchTeam, weeklyForm, type Save } from "../save";
 import { leagueName } from "../leagues";
 import { ladder } from "../season";
 import { linked, teamsOf, type CardData, type Snapshot } from "../stats";
 import type { Account } from "./account";
-import { Card, Depth, Face, FormMark, TeamCard, weekText } from "./bits";
+import { Card, countText, Depth, Face, FormMark, TeamCard, weekText } from "./bits";
 import { Detail } from "./Detail";
 import { RankLine } from "./League";
 import { Lineup } from "./Lineup";
@@ -28,6 +28,8 @@ export function Home({ save, snap, commit, onPlay, onRivals, onDaily, onLeagues,
   const map = cardMap(save), isLoan = (c: CardData) => save.loans.some((l) => l.id === c.id);
   const aceLine = goneAce ? `지난주 에이스 ${goneAce} 부문이 이번 주 순위에서 빠졌어요.`
     : ace && (ace.after < ace.before ? `지난주 에이스 ${eun(`${ace.card.label} 부문`)} 이번 주 약해졌어요. ${ace.before} → ${ace.after}` : ace.after > ace.before ? `에이스 ${eun(`${ace.card.label} 부문`)} 더 세졌어요. ${ace.before} → ${ace.after}` : `에이스 ${eun(`${ace.card.label} 부문`)} 이번 주도 그대로 ${ace.after}예요.`);
+  // 포지션마다 자리가 정해져 있어 실제 선수가 많아도 경기 명단 10명에 다 들지 못할 수 있다. 두 숫자가 다른 이유를 함께 알린다.
+  const squad = squadOf(save), list = [...save.starters, ...save.bench].map((id) => map.get(id)!), young = list.filter((c) => c.youth).length, out = squad.filter((c) => !c.youth && !list.includes(map.get(c.id)!));
   const { me, target } = ladder(save.league.season, save.team.name), { link, rank } = account;
   const bad = !!goneAce || (!!ace && ace.after < ace.before);
 
@@ -36,7 +38,7 @@ export function Home({ save, snap, commit, onPlay, onRivals, onDaily, onLeagues,
       <section className="clubhead" aria-label="내 팀">
         <div className="grow">
           <h2 className="club" data-club>{save.team.name}</h2>
-          <p className="muted">선수층 {save.cards.length}명 · {DEPTH_NAME[depthOf(save.cards.length)]}</p>
+          <p className="muted" data-count>{countText(save.cards.length, squad.filter((c) => c.youth).length, save.loans.length)} · {DEPTH_NAME[depthOf(save.cards.length)]}</p>
           <Depth cards={save.cards} />
         </div>
         <p className="power"><b data-power>{powerOf(save.starters.map((id) => map.get(id)!))}</b>팀 전력</p>
@@ -79,6 +81,7 @@ export function Home({ save, snap, commit, onPlay, onRivals, onDaily, onLeagues,
         <div className="row"><h2 id="team-h">선발</h2><button className="linkbtn" onClick={() => commit(autoDeck(save))}>자동 편성</button></div>
         <Lineup save={save} commit={commit} />
         <p className="muted hint">선수를 누르면 능력치의 이유를 보고 바꿀 수 있어요. 벤치: {save.bench.map((id) => map.get(id)!.label).join(", ")}</p>
+        <p className="muted hint" data-list>경기 명단 {list.length}명은 실제 선수 {list.length - young}명과 유소년 {young}명이에요.{out.length > 0 && ` 포지션 자리가 차서 빠진 실제 선수: ${out.map((c) => c.label).join(", ")}`}</p>
         <div className="two">
           <button className="btn btn-sub" onClick={() => setSheet("loan")} data-loan>임대 영입 {save.loans.length}/{MAX_LOANS}</button>
           <button className="btn btn-sub" onClick={() => setSheet("team")} data-switch>팀 바꾸기</button>

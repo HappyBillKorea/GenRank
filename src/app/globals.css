@@ -155,8 +155,6 @@ h3 { font-size: 16px; font-weight: 700; }
 .tk-body { position: absolute; left: -41px; top: -82px; width: 82px; height: 88px; transform-origin: 50% 94%; will-change: transform; } .tk-body canvas { display: block; width: 100%; height: 100%; }
 .dust { position: absolute; left: -7px; top: -5px; width: 14px; height: 9px; border-radius: 50%; background: #cfe3c8; opacity: 0; will-change: transform, opacity; }
 .tk-shadow, .tk-ring { position: absolute; left: -17px; top: -4px; width: 34px; height: 11px; border-radius: 50%; background: rgb(0 0 0 / .4); } .tk-ring { left: -22px; top: -6px; width: 44px; height: 15px; background: none; border: 2.5px solid var(--gold); }
-.tk-name { position: absolute; left: -45px; top: 8px; width: 90px; text-align: center; font-size: 11px; font-weight: 800; line-height: 1.15; color: #fff; text-shadow: 0 0 3px #04100a, 0 0 3px #04100a, 0 1px 2px #04100a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tk-name b { color: var(--gold); font-variant-numeric: tabular-nums; } .tk.away .tk-name { color: #ffc3b5; }
-.tk-sta { position: absolute; left: -15px; top: 22px; width: 28px; height: 3px; border-radius: 2px; background: rgb(0 0 0 / .5); overflow: hidden; } .tk-sta i { display: block; height: 100%; background: var(--up); transform-origin: 0 50%; }
 .ball, .trail { position: absolute; z-index: 20; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #fff; will-change: transform, opacity; } .ball { border: 1.5px solid #0a120e; }
 .goaltext { position: absolute; left: 0; right: 0; z-index: 5; display: grid; justify-items: center; font-family: var(--big); color: #fff; -webkit-text-stroke: 8px #0a120e; paint-order: stroke fill; animation: goal .45s cubic-bezier(.2, 1.4, .4, 1); pointer-events: none; } .goaltext.home { bottom: 12%; } .goaltext.away { top: 12%; } .goaltext b { font-size: 46px; line-height: 1; font-weight: 400; color: var(--gold); } .goaltext span { font-size: 92px; line-height: 1.02; }
 @keyframes goal { from { transform: scale(1.6); opacity: 0; } }
@@ -273,10 +271,15 @@ h3 { font-size: 16px; font-weight: 700; }
 .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .chips button { min-height: 42px; border-radius: 8px; background: var(--panel2); font-size: 14.5px; font-weight: 700; } .box .chips button { background: #26362d; } .chips [aria-pressed="true"], .box .chips [aria-pressed="true"] { background: var(--ink); color: var(--act-ink); }
 .lgname { display: block; color: var(--ink); font-size: 16.5px; } .opp small { display: block; } .opp:disabled { cursor: not-allowed; }
 
+.labels { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; max-width: 104px; height: 21px; padding: 0 5px 3px; border-radius: 5px; background: rgb(4 14 9 / .72); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; will-change: transform; }
+.tag b { flex: none; color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums; } .tag span { min-width: 0; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; } .tag.away { color: #ffcabd; } .tag.num span { display: none; }
+.tag i { position: absolute; left: 5px; right: 5px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--up); transform-origin: 0 50%; }
+
 /* 중계 화면: 관중석 · 조명 · 클로즈업 · 다시보기 */
 .field { background: #050b08; }
 .pitch-match::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(ellipse 85% 70% at 50% 52%, transparent 55%, rgb(3 8 5 / .62) 100%); }
-.stand { position: absolute; left: -10%; right: -10%; top: 0; height: 24.5%; background: linear-gradient(#060d0a, #14231b); } .stand svg { position: absolute; inset: 0 0 auto; width: 100%; height: 90%; } .tk-label { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 8px; }
+.stand { position: absolute; left: -10%; right: -10%; top: 0; height: 24.5%; background: linear-gradient(#060d0a, #14231b); } .stand svg { position: absolute; inset: 0 0 auto; width: 100%; height: 90%; }
 .stand p { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 0; text-align: center; font: 400 10px/1.1 var(--big); letter-spacing: .04em; color: #cfe0d6; background: #0c2f4a; white-space: nowrap; } .stand p b { margin: 0 12px; font-weight: 400; color: var(--gold); }
 .lamp { position: absolute; top: -14px; width: 150px; height: 150px; margin-left: -75px; border-radius: 50%; background: radial-gradient(#fff 0 5%, rgb(220 240 255 / .5) 12%, rgb(180 215 255 / .14) 38%, transparent 68%); }
 .snap { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 9px 3px rgb(255 255 255 / .7); opacity: 0; animation: snap 6.5s infinite; } @keyframes snap { 0%, 3.5% { opacity: 0; } 1.2% { opacity: 1; } }

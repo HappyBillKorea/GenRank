@@ -6,7 +6,7 @@ import { weaknessOf } from "../clutch";
 import { myTeam, squadOf, type Rival, type Save } from "../save";
 import { bossOf, decider, standings } from "../season";
 import { eul } from "../ko";
-import { Face } from "./bits";
+import { countText, Face } from "./bits";
 import { Lineup } from "./Lineup";
 
 export const lastMatch = (v: Save) => decider(v.league.season, v.team.name, v.league.tier < TIERS.length - 1, v.league.tier > 0);
@@ -22,7 +22,7 @@ export function Brief({ save, rival, commit, onStart, onBack }: { save: Save; ri
         <section>
           {last && <p className="notice" data-decider><b>{last.name}</b><br />{last.text}</p>}
           <div className={`versus ${boss ? "boss" : ""}`}>
-            <div className="grow"><h1 className="title-s">{rival.team.name}</h1><p className="muted">{rank}위 · {boss ? "시즌 보스" : `선수층 ${rival.depth}명`}</p></div>
+            <div className="grow"><h1 className="title-s">{rival.team.name}</h1><p className="muted">{rank}위 · {boss ? "시즌 보스" : countText(rival.depth, rival.youth)}</p></div>
             <Face cat={cards.find((c) => !c.youth && c !== cards[0])?.cat ?? cards[0].cat} />
           </div>
           {boss && <p className="muted bossline"><Crown size={17} aria-hidden /> {save.league.season.beaten.includes(rival.id) ? "이번 시즌에 이미 이긴 보스예요." : `처음 이기면 ${BOSS_COINS}코인을 더 받아요.`}</p>}

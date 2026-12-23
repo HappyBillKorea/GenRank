@@ -14,7 +14,7 @@ const start = async (page) => {
   await page.click("[data-first]");
   await page.waitForSelector("[data-field]");
 };
-const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(els.filter((e) => Number(e.style.opacity) > 0.5).map((e) => { const m = e.style.transform.match(/translate3d\(([-\d.]+)px, ?([-\d.]+)px/); return [e.dataset.token, [Number(m[1]), Number(m[2]), Number(e.querySelector(".tk-sta i").style.transform.match(/[\d.]+/)?.[0] ?? 1), e.querySelector(".tk-name b").textContent]]; })));
+const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(els.filter((e) => Number(e.style.opacity) > 0.5).map((e) => { const m = e.style.transform.match(/translate3d\(([-\d.]+)px, ?([-\d.]+)px/); return [e.dataset.token, [Number(m[1]), Number(m[2]), Number(document.querySelector(`[data-tag="${CSS.escape(e.dataset.token)}"] i`).style.transform.match(/[\d.]+/)?.[0] ?? 1), document.querySelector(`[data-tag="${CSS.escape(e.dataset.token)}"] b`).textContent]]; })));
 
 (async () => {
   const browser = await chromium.launch();

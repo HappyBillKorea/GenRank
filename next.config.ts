@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // 예전 서비스(구매 후회 방지 시뮬레이터 등) 주소로 들어오면 게임으로 보낸다. 임시 이동(307).
   async redirects() {
-    return ["/category/:path*", "/v/:path*", "/how", "/saved", "/add", "/dangol/:path*", "/admin/:path*", "/owner"].map((source) => ({ source, destination: "/", permanent: false }));
+    return [{ source: "/opengraph-image", destination: "/og.png", permanent: false }, ...["/category/:path*", "/v/:path*", "/how", "/saved", "/add", "/dangol/:path*", "/admin/:path*", "/owner"].map((source) => ({ source, destination: "/", permanent: false }))];
   },
   async headers() {
     return [
