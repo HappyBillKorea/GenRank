@@ -8,8 +8,8 @@ export type Choice = { name: string; /** 고르면 우리 공격의 득점 확�
 export type Clutch = { title: string; now: number; choices: [Choice, Choice] };
 
 const pct = (v: number) => `${Math.round(v * 100)}%p`;
-/** 우리 공격 직전의 갈림길. no 는 이번 경기의 몇 번째 승부처인지(0부터) */
-export function clutchOf(m: Match, no: number): Clutch {
+/** 우리 공격 직전의 갈림길. no 는 이번 경기의 몇 번째 승부처인지(0부터), seen 은 이번 경기에 이미 나온 상황(다시 나오지 않는다) */
+export function clutchOf(m: Match, no: number, seen: string[] = []): Clutch {
   const field = m.home.field.filter((p) => p.role !== "GK");
   const star = [...field].sort((a, b) => effective(b).atk - effective(a).atk)[0], s = statsOf(star.card), name = star.card.label;
   const pass = passAvg(m.home), chance = chanceAvg(m.home), now = goalParts(m.home, m.away).total;
@@ -24,10 +24,12 @@ export function clutchOf(m: Match, no: number): Clutch {
   const allIn = make({ name: "모두 올려 몰아붙이기", why: "수비까지 공격에 가담", cost: `다음 실점 확률 +${pct(0.12)}`, add: 0.2, risk: 0.12, sta: 0 });
   const rest = make({ name: "숨 고르기", why: "공을 돌리며 회복", cost: "모두 체력 +12", add: 0, risk: 0, sta: 12 });
   const kinds: Clutch[] = [];
-  if (link) kinds.push({ title: "역습 기회!", now, choices: [solo, link] });
+  // 패스 기록이 없는 팀에도 상황이 둘 이상 있게, 역습은 늘 넣는다.
+  kinds.push({ title: "역습 기회!", now, choices: [solo, link ?? rest] });
   if (set) kinds.push({ title: "좋은 위치에서 프리킥!", now, choices: [direct, set] });
   kinds.push({ title: "승부를 걸 시간!", now, choices: [allIn, rest] });
-  return kinds[((Math.imul(m.home.field.length + m.goals.length * 7 + (m.seed | 1), 0x9e3779b1) >>> 16) + no) % kinds.length];
+  const left = kinds.filter((k) => !seen.includes(k.title)), pool = left.length ? left : kinds;
+  return pool[((Math.imul(m.home.field.length + m.goals.length * 7 + (m.seed | 1), 0x9e3779b1) >>> 16) + no) % pool.length];
 }
 export function choose(prev: Match, c: Choice): Match {
   const m = structuredClone(prev);

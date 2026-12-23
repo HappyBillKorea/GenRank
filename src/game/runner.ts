@@ -37,7 +37,7 @@ export class MatchRunner {
   note: Note | null = null;
   /** 지금 고르는 승부처와 남은 실제 시간(초) */
   clutch: (Clutch & { left: number }) | null = null;
-  private clutches = 0;
+  private clutches: string[] = [];
   /** 교체 창 등을 보고 있으면 승부처를 띄우지 않는다 */
   private away = false;
   /** 바뀔 때마다 오르는 번호. React 는 이것으로 다시 그린다. */
@@ -117,11 +117,11 @@ export class MatchRunner {
 
   /** 우리 공격 직전이면 승부처를 띄운다. */
   private offer() {
-    const at = CLUTCH_AT[this.clutches], next = this.m.schedule[0];
+    const at = CLUTCH_AT[this.clutches.length], next = this.m.schedule[0];
     if (at == null || this.t < at || next == null || this.clutch || this.away || this.busy || this.scene.queue.length || this.orders.length) return;
     if (next - this.t > 0.9 || next - this.t < 0.7 || this.next() !== "home") return;
-    this.clutch = { ...clutchOf(this.m, this.clutches), left: CLUTCH_SECONDS };
-    this.clutches += 1;
+    this.clutch = { ...clutchOf(this.m, this.clutches.length, this.clutches), left: CLUTCH_SECONDS };
+    this.clutches = [...this.clutches, this.clutch.title];
     this.version += 1;
   }
   /** 승부처에서 고른다. null 이면 아무 효과 없이 이어 간다. */

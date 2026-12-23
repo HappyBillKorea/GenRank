@@ -27,11 +27,14 @@ test("승부처: 우리 공격 직전에만 나오고, 고르지 않으면 결�
   for (let i = 1; i <= 25; i++) {
     const m = deal(i), r = new MatchRunner(m, seeded(`v${i}`));
     let open = 0, real = 0;
+    const titles: string[] = [];
     while (!r.over && real < 100) {
       const was = r.clutch;
       r.step(FRAME); real += FRAME;
       if (!was && r.clutch) {
         shown += 1; open = 0;
+        assert.ok(!titles.includes(r.clutch.title), "한 경기에 같은 상황이 두 번 나오지 않는다");
+        titles.push(r.clutch.title);
         assert.ok(r.m.schedule[0] - r.t > 0.65 && !r.busy);
         assert.equal(attack(r.m, r.m.schedule[0]).events.at(-1)!.side === "home" || attack(r.m, r.m.schedule[0]).events.some((e) => e.t === r.m.schedule[0] && e.side === "home" && e.p != null), true);
         assert.equal(r.clutch.choices.length, 2);

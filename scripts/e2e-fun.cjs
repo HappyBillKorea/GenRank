@@ -27,9 +27,10 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
     const met = (await p.getAttribute("[data-weak]", "data-weak")) === "met"; if (/나가기/.test(weak)) check(met, "포메이션을 맞추면 약점 공략 표시"); await shot(p, "brief-met");
     await p.click("[data-go]"); await p.waitForSelector("[data-field]");
     let n = 0;
+    const titles = [];
     for (; n < 2; n++) {
       if (!(await p.waitForSelector("[data-clutch]", { timeout: 40_000 }).catch(() => null))) break;
-      const t1 = Number(await p.getAttribute(".match", "data-t")), line = await text(p, "[data-clutch]"); await p.waitForTimeout(400); await shot(p, `clutch-${n + 1}`); await wide(p, "승부처");
+      const t1 = Number(await p.getAttribute(".match", "data-t")), line = await text(p, "[data-clutch]"); titles.push(await text(p, "[data-clutch] .row b")); await p.waitForTimeout(400); await shot(p, `clutch-${n + 1}`); await wide(p, "승부처");
       const box = await p.locator("[data-choice]").first().boundingBox(); check(box.height >= 90 && box.y + box.height <= 844, `승부처 ${n + 1}: ${line} | 버튼 ${box.width | 0}×${box.height | 0}`);
       if (n === 0) {
         const want = await p.locator("[data-choice]").nth(1).getAttribute("data-choice"); await p.locator("[data-choice]").nth(1).click(); await p.waitForTimeout(80);
@@ -38,7 +39,7 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
         await p.click("[data-say]"); const f = await text(p, "[data-feed]"); await p.click('[aria-label="닫기"]'); if (/몰아|패스로|세트피스|돌파|직접/.test(line)) console.log("  중계 내역:", f.slice(0, 170));
       } else { const t = Date.now(); await p.waitForSelector("[data-clutch]", { state: "detached", timeout: 8000 }); check(Date.now() - t < 6000, "고르지 않으면 5초 뒤 저절로 이어짐"); }
     }
-    check(n === 2, `승부처 ${n}번`); await p.waitForSelector("[data-finish]", { timeout: 60_000 }); console.log(`  한 경기 ${((Date.now() - t0) / 1000).toFixed(0)}초`);
+    check(n === 2 && titles[0] !== titles[1], `승부처 ${n}번, 서로 다른 상황: ${titles.join(" / ")}`); await p.waitForSelector("[data-finish]", { timeout: 60_000 }); console.log(`  한 경기 ${((Date.now() - t0) / 1000).toFixed(0)}초`);
   })();
 
   const rest = (async () => {
