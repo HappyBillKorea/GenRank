@@ -1,20 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Share2 } from "lucide-react";
+import { Download, LockOpen, Share2 } from "lucide-react";
 import { DISCLAIMER, GAME_NAME, SOURCE, TAGLINE, TIERS } from "../config";
 import { minuteOf, type Match } from "../engine";
+import { ro } from "../ko";
+import { ladder } from "../season";
 import type { Rival, Settled } from "../save";
 import type { Snapshot } from "../stats";
 import { artOf, Source, weekText } from "./bits";
 
 const TITLE = { win: "승리", draw: "무승부", loss: "패배" };
 
-type Props = { match: Match; rival: Rival; settled: Settled; rating: number; snap: Snapshot; onAgain: () => void; onHome: (tab: "home" | "gacha") => void };
-export function Result({ match, rival, settled, rating, snap, onAgain, onHome }: Props) {
+type Props = { match: Match; rival: Rival; settled: Settled; rating: number; snap: Snapshot; onAgain: (id: string) => void; onRivals: () => void; onHome: (tab: "home" | "gacha") => void };
+export function Result({ match, rival, settled, rating, snap, onAgain, onRivals, onHome }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const { outcome, coins, move, save } = settled;
+  const { outcome, coins, league, save } = settled;
+  const { me, target } = ladder(save.league.season, save.team.name), finish = league?.finish;
+  // 비기거나 졌으면 같은 상대에 바로 재도전, 이겼으면 다음 상대
+  const again = league && !finish && outcome !== "win";
   const tier = save.matches[0].tier;
   const us = match.goals.filter((g) => g.side === "home");
 
@@ -65,10 +70,13 @@ export function Result({ match, rival, settled, rating, snap, onAgain, onHome }:
       {msg && <p role="status">{msg}</p>}
       <dl className="gain">
         <div><dt>보상 코인</dt><dd data-coins>+{coins}</dd></div>
-        <div><dt>{outcome === "loss" ? "강등 포인트" : "승격 포인트"}</dt><dd>{outcome === "win" ? "+3" : "+1"}</dd></div>
+        {league && <div><dt>승점</dt><dd>+{league.pts}</dd></div>}
+        {league && <div><dt>{finish ? "최종 순위" : "리그 순위"}</dt><dd data-rank>{league.rank}위</dd></div>}
       </dl>
-      {move && <p className="move">{move === "up" ? `${TIERS[save.league.tier]}로 승격했어요!` : `${TIERS[save.league.tier]}로 내려갔어요.`}</p>}
-      <button className="btn btn-xl" onClick={onAgain}>다음 경기</button>
+      {league?.opened && <p className="notice unlocked" role="status" data-opened><LockOpen size={18} aria-hidden /> 다음 도전이 열렸어요: {league.opened.rank}위 {league.opened.name}</p>}
+      {finish && <p className="move" data-finish-season>시즌 {finish.no} 마감, {finish.rank}위. {finish.move === "up" ? `${ro(TIERS[finish.to])} 승격했어요!` : finish.move === "down" ? `${ro(TIERS[finish.to])} 내려갔어요.` : `${TIERS[finish.to]}에 남았어요.`} 새 시즌이 시작됐어요.</p>}
+      <button className="btn btn-xl" onClick={() => onAgain(again ? rival.id : target.id)} data-again>{again ? `${match.away.name}에 재도전` : me.rank === 1 ? `방어전: ${target.name}` : `${target.rank}위 ${target.name}에 도전`}</button>
+      <button className="btn btn-sub" onClick={onRivals} data-rivals-open>상대 고르기</button>
       <div className="two">
         <button className="btn btn-sub" onClick={() => onHome("gacha")}>뽑으러 가기</button>
         <button className="btn btn-sub" onClick={() => onHome("home")} data-home>홈으로</button>

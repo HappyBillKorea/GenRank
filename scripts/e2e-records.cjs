@@ -42,7 +42,7 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
   check(/^[0-9a-f-]{36}$/.test(p0.id) && Object.keys(p0).join() === "v,id,nickname,since", "익명 프로필: 임의 ID · 닉네임 · 시작일만");
   await page.click("[data-empty] .btn");
   const scores = [await play()];
-  for (let i = 0; i < 2; i++) { await page.click('button:has-text("다음 경기")'); scores.unshift(await play()); }
+  for (let i = 0; i < 2; i++) { await page.click('[data-again]'); scores.unshift(await play()); }
   await page.click("[data-home]"); await page.waitForSelector("[data-play]"); await tab("기록");
   const before = [await text("[data-totals]"), await text("[data-recent]"), await text("[data-rivals]"), await text("[data-derby-record]")];
   const v = await store();
@@ -82,13 +82,13 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
   }, v);
   await page.reload(); await page.waitForSelector("[data-play]"); await tab("기록");
   const m = await store(), t = await text("[data-totals]");
-  check(m.v === 3 && m.team.id === v.team.id && t.includes("5승 1무 2패"), `예전 저장본 옮김: ${t}`);
+  check(m.v === 4 && m.team.id === v.team.id && t.includes("5승 1무 2패"), `예전 저장본 옮김: ${t}`);
   await shot("r6-migrated");
 
   // 손상된 저장본
-  await page.evaluate(() => localStorage.setItem("rankmon.save", '{"v":3,"team":'));
+  await page.evaluate(() => localStorage.setItem("rankmon.save", '{"v":4,"team":'));
   await page.reload(); await page.waitForSelector("[data-broken]");
-  check((await page.evaluate(() => localStorage.getItem("rankmon.save"))) === '{"v":3,"team":', "손상: 안내만 하고 원본은 그대로");
+  check((await page.evaluate(() => localStorage.getItem("rankmon.save"))) === '{"v":4,"team":', "손상: 안내만 하고 원본은 그대로");
   await page.click('button:has-text("처음부터 새로 시작")'); await shot("r7-broken");
   check((await text("[data-confirm-broken]")).includes("해금한 팀"), "손상 초기화도 확인 단계와 범위 표시");
   await page.click('button:has-text("지우고 새로 시작")'); await page.waitForSelector("[data-offer]");

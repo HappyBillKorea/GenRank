@@ -9,7 +9,7 @@ import { artOf, Depth, Source } from "./bits";
 import { Pitch } from "./Pitch";
 
 /** 첫 접속: 설명 없이 브랜드 팀 셋 → 하나를 고르면 자동 포메이션 → 첫 경기 */
-export function PickTeam({ snap, onChoose, onPlay }: { snap: Snapshot; onChoose: (t: BrandTeam) => Save; onPlay: (v: Save) => void }) {
+export function PickTeam({ snap, onChoose, onPlay, onLogin }: { snap: Snapshot; onChoose: (t: BrandTeam) => Save; onPlay: (v: Save) => void; onLogin: (() => void) | null }) {
   const [teams] = useState(() => offerTeams(snap, Math.random));
   const [save, setSave] = useState<Save | null>(null);
   const [left, setLeft] = useState(5);
@@ -50,6 +50,7 @@ export function PickTeam({ snap, onChoose, onPlay }: { snap: Snapshot; onChoose:
           </button>
         ))}
       </div>
+      {onLogin && <button className="linkbtn" onClick={onLogin} data-login>계정이 있으면 로그인해서 이어 하기</button>}
       <Source snap={snap} />
     </main>
   );

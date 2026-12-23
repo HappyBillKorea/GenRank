@@ -1,17 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { DEPTH_NAME, MAX_LOANS, TIERS } from "../config";
+import { RANK_MIN_GAMES } from "../../config/account";
+import { DEPTH_NAME, MAX_LOANS } from "../config";
 import { FORMATIONS, type Formation } from "../engine";
 import { eun } from "../ko";
 import { autoDeck, cardMap, depthOf, loanCost, loanIn, loanMarket, loanOut, powerOf, setStarter, squadOf, switchTeam, weeklyForm, type Save } from "../save";
+import { ladder } from "../season";
 import { linked, statsOf, teamsOf, type CardData, type Snapshot } from "../stats";
+import type { Account } from "./account";
 import { Card, Depth, Face, FormMark, TeamCard, weekText } from "./bits";
 import { Detail } from "./Detail";
+import { RankLine } from "./League";
 import { Pitch } from "./Pitch";
+import { needMore } from "./Ranking";
 import { Sheet } from "./Sheet";
 
-export function Home({ save, snap, commit, onPlay }: { save: Save; snap: Snapshot; commit: (v: Save) => void; onPlay: () => void }) {
+export function Home({ save, snap, commit, onPlay, onRivals, account, onRanking, onJoin }: { save: Save; snap: Snapshot; commit: (v: Save) => void; onPlay: () => void; onRivals: () => void; account: Account; onRanking: () => void; onJoin: (m: "signup" | "login") => void }) {
   const [view, setView] = useState<string | null>(null);
   const [out, setOut] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"loan" | "team" | null>(null);
@@ -26,6 +31,7 @@ export function Home({ save, snap, commit, onPlay }: { save: Save; snap: Snapsho
     : [];
   const aceLine = goneAce ? `지난주 에이스 ${goneAce} 부문이 이번 주 순위에서 빠졌어요.`
     : ace && (ace.after < ace.before ? `지난주 에이스 ${eun(`${ace.card.label} 부문`)} 이번 주 약해졌어요. ${ace.before} → ${ace.after}` : ace.after > ace.before ? `에이스 ${eun(`${ace.card.label} 부문`)} 더 세졌어요. ${ace.before} → ${ace.after}` : `에이스 ${eun(`${ace.card.label} 부문`)} 이번 주도 그대로 ${ace.after}예요.`);
+  const { me, target } = ladder(save.league.season, save.team.name), { link, rank } = account;
   const bad = !!goneAce || (!!ace && ace.after < ace.before);
 
   return (
@@ -37,6 +43,12 @@ export function Home({ save, snap, commit, onPlay }: { save: Save; snap: Snapsho
           <Depth cards={save.cards} />
         </div>
         <p className="power"><b data-power>{powerOf(save.starters.map((id) => map.get(id)!))}</b>팀 전력</p>
+      </section>
+
+      <section className="ranks" aria-label="내 순위">
+        <RankLine save={save} onOpen={onRivals} />
+        {link ? <button className="rankline small" onClick={onRanking} data-total-rank><span className="grow">{!rank ? "전체 감독 순위 보기" : rank.rank ? <b>전체 감독 중 {rank.rank}위</b> : `전체 감독 순위: ${needMore(rank)}`}</span></button>
+          : <p className="muted" data-invite>계정을 만들면 다른 기기에서 이어 하고, {RANK_MIN_GAMES}경기부터 전체 감독 순위에 올라요. <button className="linkbtn" onClick={() => onJoin("signup")} data-signup>계정 만들기</button> <button className="linkbtn" onClick={() => onJoin("login")}>로그인</button></p>}
       </section>
 
       <section className="box formbox" aria-labelledby="form-h">
@@ -72,7 +84,7 @@ export function Home({ save, snap, commit, onPlay }: { save: Save; snap: Snapsho
         </div>
       </section>
 
-      <button className="btn btn-xl sticky" onClick={onPlay} data-play>{TIERS[save.league.tier]} 경기 시작</button>
+      <button className="btn btn-xl sticky" onClick={onPlay} data-play>{me.rank === 1 ? `방어전: ${target.name}` : `${target.rank}위 ${target.name}에 도전`}</button>
 
       {view && map.get(view) && (
         <Detail card={map.get(view)!} loan={isLoan(map.get(view)!)} mates={save.starters.flatMap((id) => (id === view ? [] : [map.get(id)!]))} onClose={() => setView(null)}>
@@ -99,7 +111,7 @@ export function Home({ save, snap, commit, onPlay }: { save: Save; snap: Snapsho
               return t ? [<button key={id} className="cardbtn" disabled={id === save.team.id} onClick={() => { commit(switchTeam(save, snap, id)); setSheet(null); }}><TeamCard team={t} small tag={id === save.team.id ? "지휘 중" : undefined} /></button>] : [];
             })}
           </div>
-          <p className="muted">뽑기에서 새 팀을 데려오면 여기서 갈아탈 수 있어요. 코인과 리그 기록은 그대로예요.</p>
+          <p className="muted">뽑기에서 새 팀을 데려오면 여기서 갈아탈 수 있어요. 코인과 리그 순위는 그대로예요.</p>
         </Sheet>
       )}
     </>

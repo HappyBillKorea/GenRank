@@ -84,8 +84,10 @@ export function rivalTallies(ms: MatchRecord[]): RivalTally[] {
 
 /** 새 기록을 앞에 넣는다. 같은 경기는 두 번 넣지 않고, 한도를 넘은 오래된 경기는 합계로 접는다. */
 export function addMatch(matches: MatchRecord[], carry: Carry, m: MatchRecord, max = MAX_MATCHES): { matches: MatchRecord[]; carry: Carry } {
-  if (matches.some((x) => x.id === m.id)) return { matches, carry };
-  const all = [m, ...matches];
+  return matches.some((x) => x.id === m.id) ? { matches, carry } : fold([m, ...matches], carry, max);
+}
+/** 한도를 넘은 오래된 경기를 합계로 접는다. all 은 최근 경기가 앞 */
+export function fold(all: MatchRecord[], carry: Carry, max = MAX_MATCHES): { matches: MatchRecord[]; carry: Carry } {
   if (all.length <= max) return { matches: all, carry };
   const t = totalsOf(all.slice(max), carry), whole = totalsOf(all, carry);
   return { matches: all.slice(0, max), carry: { win: t.win, draw: t.draw, loss: t.loss, us: carry.us == null ? null : t.us, them: carry.them == null ? null : t.them, best: whole.best } };
@@ -101,7 +103,7 @@ export function validMatch(v: unknown): v is MatchRecord {
 }
 export const validCarry = (c: Carry | undefined): c is Carry => !!c && num(c.win) && num(c.draw) && num(c.loss) && num(c.best) && (c.us === null || num(c.us)) && (c.them === null || num(c.them));
 
-/** 익명 프로필. 이 기기에서만 쓰고 서버로 보내지 않는다. */
+/** 익명 프로필. 닉네임은 게스트일 때 이 기기에서만 쓴다. ID 는 계정에 합칠 때 같은 게스트 기록을 두 번 더하지 않게 하는 데만 쓴다. */
 export type Profile = { v: 1; id: string; nickname: string; since: number };
 export const PROFILE_KEY = "rankmon.profile";
 export const cleanNickname = (s: string) => Array.from(s.replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trimStart()).slice(0, 12).join("");

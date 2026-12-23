@@ -4,15 +4,18 @@ import { CATEGORIES } from "../src/game/config";
 import { attack, createMatch, rand, type Match, type Side } from "../src/game/engine";
 import { BUDGET, paceOf } from "../src/game/motion";
 import { MatchRunner } from "../src/game/runner";
-import { myTeam, newSave, offerTeams, rivalFor } from "../src/game/save";
+import { myTeam, newSave, offerTeams, rivalOf } from "../src/game/save";
 import { buildSnapshot } from "../src/game/server";
 import { statsOf } from "../src/game/stats";
 
 const snap = buildSnapshot(CATEGORIES.map(({ key }, c) => ({ key, name: key, aiTotal: 6, trials: 24, questions: 6, rows: Array.from({ length: 60 }, (_, i) => i).filter((i) => (c * 7 + i * 5) % CATEGORIES.length < (i % 14) + 2).map((i, r) => ({ id: `b${i}`, name: `시험${i}`, rank: r + 1, prev: r + 1, ai: 6, mentions: 12, sources: r % 25, old: null })) })), new Map(), "2026-12-20", "");
 
-const kickoff = (seed: number): Match => {
+// 시즌 상대는 새 저장본마다 달라지므로, 같은 시드는 같은 경기를 쓴다.
+const games = new Map<number, Match>();
+const kickoff = (seed: number): Match => structuredClone(games.get(seed) ?? games.set(seed, deal(seed)).get(seed)!);
+const deal = (seed: number): Match => {
   const s = { seed }, rnd = () => rand(s), v = newSave(snap, offerTeams(snap, rnd)[0], 1);
-  return createMatch(myTeam(v), rivalFor(snap, v, rnd).team, seed);
+  return createMatch(myTeam(v), rivalOf(snap, v, v.league.season.teams[6].id, rnd)!.team, seed);
 };
 const rng = (seed: number) => { const s = { seed }; return () => rand(s); };
 const FRAME = 1 / 60;

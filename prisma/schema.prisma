@@ -41,3 +41,71 @@ model GrCache {
 
   @@map("gr_cache")
 }
+
+// 감독 계정(선택 기능). 비밀번호는 argon2id 해시만 저장한다.
+model Account {
+  id           String   @id @default(uuid())
+  nickname     String
+  nicknameKey  String   @unique @map("nickname_key") // 대소문자 · 띄어쓰기를 무시한 중복 검사용
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  agreedAt     DateTime @map("agreed_at") // 개인정보 수집·이용에 동의한 시각
+  policyDate   String   @map("policy_date") // 동의한 처리방침의 시행일
+  createdAt    DateTime @default(now()) @map("created_at")
+  lastSeenAt   DateTime @default(now()) @map("last_seen_at") // 보관 기간을 셀 때 쓴다
+
+  rev    Int      @default(0) // 동기화할 때마다 1씩 오른다
+  save   Json? // 내 팀 · 선발 · 임대 · 코인 · 리그 시즌과 도전 잠금(경기 기록은 account_matches)
+  guests String[] @default([]) // 이미 합친 게스트 프로필 ID. 같은 게스트의 예전 합계를 두 번 더하지 않게 한다.
+
+  // 아래는 동기화할 때 경기 기록에서 다시 센 값
+  games      Int      @default(0)
+  win        Int      @default(0)
+  draw       Int      @default(0)
+  loss       Int      @default(0)
+  points     Int      @default(0)
+  leagueTier Int      @default(0) @map("league_tier")
+  leagueRank Int?     @map("league_rank")
+  unlocked   String[] @default([])
+
+  matches  AccountMatch[]
+  sessions AccountSession[]
+
+  @@index([points])
+  @@index([lastSeenAt])
+  @@map("accounts")
+}
+
+model AccountMatch {
+  accountId String   @map("account_id")
+  matchId   String   @map("match_id")
+  at        DateTime
+  outcome   String
+  data      Json
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, matchId])
+  @@index([accountId, at])
+  @@map("account_matches")
+}
+
+// 쿠키에 든 토큰의 SHA-256 만 저장한다. DB 가 새어도 로그인에 쓸 수 없다.
+model AccountSession {
+  tokenHash String   @id @map("token_hash")
+  accountId String   @map("account_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@map("account_sessions")
+}
+
+// 로그인 연속 실패 횟수. 이메일은 해시로만 적는다.
+model LoginAttempt {
+  emailHash String   @id @map("email_hash")
+  fails     Int      @default(0)
+  updatedAt DateTime @default(now()) @map("updated_at")
+
+  @@map("login_attempts")
+}

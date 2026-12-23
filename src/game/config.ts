@@ -191,8 +191,10 @@ export const REWARD = { win: 100, draw: 40, loss: 20, perGoal: 10 };
 export const DERBY_COINS = 30;
 
 export const TIERS = ["동네리그", "시티리그", "내셔널리그", "챔피언스리그"];
-/** 승격 포인트가 다 차면 승격, 강등 포인트가 다 차면 강등 */
-export const PROMOTE_AT = 9;
-export const DEMOTE_AT = 4;
-/** 리그 등급별 상대 구간. 모든 팀을 센 순서로 세웠을 때 어디부터 어디까지에서 고르는지(0 = 가장 센 팀) */
+/** 한 시즌에 팀마다 치르는 경기 수 */
+export const SEASON_GAMES = 10;
+/** 8팀 가운데 이 순위까지 승격, 이 순위부터 강등 */
+export const PROMOTE_TO = 2;
+export const DEMOTE_FROM = 7;
+/** 리그 등급별 상대 구간. 모든 팀을 센 순서로 세웠을 때 어디부터 어디까지에서 시즌 상대 7팀을 고르는지(0 = 가장 센 팀) */
 export const RIVAL_WINDOW: [from: number, to: number][] = [[0.45, 1], [0.22, 0.6], [0.08, 0.32], [0, 0.12]];

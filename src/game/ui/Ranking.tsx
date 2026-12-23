@@ -1,0 +1,54 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { RANK_MIN_GAMES } from "../../config/account";
+import type { MyRank, RankRow } from "@/lib/account/sync";
+import { api, failText, type Link } from "./account";
+import { RulesButton } from "./League";
+
+type Data = { rows: RankRow[]; mine: MyRank | null; total: number };
+export const needMore = (r: MyRank) => `${Math.max(1, RANK_MIN_GAMES - r.games)}경기 더 하면 순위에 올라요`;
+
+/** 전체 감독 순위. 닉네임과 전적만 보인다. */
+export function Ranking({ link, onBack, onJoin }: { link: Link | null; onBack: () => void; onJoin: () => void }) {
+  const [data, setData] = useState<Data | null>(null);
+  const [fail, setFail] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void api.ranking().then((r) => {
+      if (!alive) return;
+      setFail(r.ok ? null : failText(r));
+      if (r.ok) setData(r.data);
+    });
+    return () => { alive = false; };
+  }, [again]);
+  return (
+    <div className="shell" data-ranking>
+      <header className="topbar"><button className="linkbtn back" onClick={onBack}><ArrowLeft size={18} aria-hidden /> 돌아가기</button><RulesButton /></header>
+      <main className="page">
+        <section>
+          <h1 className="title-s">전체 감독 순위</h1>
+          {data?.mine && <p className="notice" data-my-rank>{data.mine.rank ? `전체 감독 ${data.total}명 중 ${data.mine.rank}위` : needMore(data.mine)}</p>}
+          {!link && <div className="box invite"><p>계정을 만들면 지금까지의 전적으로 순위에 올라요.</p><button className="btn" onClick={onJoin}>계정 만들기</button></div>}
+          {fail ? <div className="box"><p>{fail}</p><button className="linkbtn" onClick={() => setAgain(again + 1)}>다시 불러오기</button></div>
+            : !data ? <p className="muted">순위를 불러오는 중이에요.</p>
+              : data.rows.length === 0 ? <p className="muted">아직 순위에 오른 감독이 없어요. {RANK_MIN_GAMES}경기를 먼저 마치면 1위예요.</p> : (
+                <table className="table">
+                  <thead><tr><th scope="col">순위</th><th scope="col">감독</th><th scope="col">승무패</th><th scope="col">승률</th><th scope="col">승점</th></tr></thead>
+                  <tbody>
+                    {data.rows.map((r) => (
+                      <tr key={r.nickname} className={r.me ? "mine" : ""} aria-current={r.me || undefined} data-me={r.me || undefined}>
+                        <td>{r.rank}</td><td>{r.nickname}{r.me && <em>나</em>}</td><td>{r.win}-{r.draw}-{r.loss}</td><td>{Math.round(r.rate * 100)}%</td><td><b>{r.points}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+          <p className="muted">{RANK_MIN_GAMES}경기 이상 치른 감독의 순위예요.</p>
+        </section>
+      </main>
+    </div>
+  );
+}

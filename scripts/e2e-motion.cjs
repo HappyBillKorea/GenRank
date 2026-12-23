@@ -34,7 +34,7 @@ const pos = (page) => page.$$eval("[data-token]", (els) => Object.fromEntries(el
     if (game === 0) {
       await start(page);
       await page.clock.pauseAt(new Date(Date.now() + 60_000)).catch(() => {});
-    } else { await page.click('button:has-text("다음 경기")'); await page.waitForSelector("[data-field]"); }
+    } else { await page.click('[data-again]'); await page.waitForSelector("[data-field]"); }
     let last = null;
     prev = null;
     for (let i = 0; i < 1300 && !(await page.locator("[data-finish]").count()); i++) {

@@ -4,7 +4,8 @@ import { CATEGORIES, MAX_LOANS, MIN_START_CARDS, MIN_TEAM_CARDS, positionOf, SQU
 import { reasons } from "../src/game/evidence";
 import { attack, attackGap, attackShare, changeFormation, createMatch, goalChance, makeTeam, oddsOf, rand, substitute, type Match } from "../src/game/engine";
 import { addMatch, cleanNickname, derbyTally, NO_CARRY, readProfile, rivalTallies, totalsOf, type MatchRecord } from "../src/game/records";
-import { buildSquad, clearRecords, collectable, depthOf, derbyOf, loanCost, loanIn, loanMarket, loanOut, newSave, offerTeams, parseSave, powerOf, pullTeam, rivalFor, settle, squadOf, startable, switchTeam, syncWeek, teamPower, weeklyForm, type Save } from "../src/game/save";
+import { ladder } from "../src/game/season";
+import { buildSquad, clearRecords, collectable, depthOf, derbyOf, loanCost, loanIn, loanMarket, loanOut, newSave, offerTeams, parseSave, powerOf, pullTeam, rivalOf, settle, squadOf, startable, startSeason, switchTeam, syncWeek, teamPower, weeklyForm, type Save } from "../src/game/save";
 import { buildCategory, buildSnapshot, comparable } from "../src/game/server";
 import { baseOf, chanceOf, formOf, growthOf, passOf, rarityOf, shortCat, staminaOf, statsOf, linked, teamsOf, type CardData } from "../src/game/stats";
 
@@ -133,14 +134,25 @@ test("교체: 지친 선수를 바꾸면 확률이 오르고, 3번까지, 골키
   assert.equal(substitute(k, k.home.field[1].card.id, bench[3].id, 41), null);
 });
 
-test("상대: 같은 카테고리 팀이면 더비, 리그가 오를수록 선수층이 두껍고 세다", () => {
+test("시즌 상대: 7팀이 겹치지 않고 더비가 있고, 리그가 오를수록 선수층이 두껍고 세다", () => {
   const v = start();
-  const avg = (tier: number) => { let d = 0, p = 0; for (let i = 0; i < 200; i++) { const r = rivalFor(snap, { ...v, league: { tier, up: 0, down: 0 } }, rng(i)); assert.notEqual(r.id, v.team.id); d += r.depth; p += r.team.field.reduce((t, x) => t + statsOf(x.card).base, 0) / 5; } return [d / 200, p / 200]; };
+  const avg = (tier: number) => {
+    let d = 0, p = 0;
+    for (let i = 0; i < 60; i++) {
+      const { teams } = startSeason({ ...v, league: { ...v.league, tier } }, snap).league.season;
+      assert.equal(new Set(teams.map((t) => t.id)).size, 7);
+      assert.ok(!teams.some((t) => t.id === v.team.id));
+      for (const t of teams) [d, p] = [d + teamsOf(snap).get(t.id)!.cards.length, p + t.power];
+    }
+    return [d / 420, p / 420];
+  };
   const a = [0, 1, 2, 3].map(avg);
   for (let i = 1; i < 4; i++) assert.ok(a[i][0] > a[i - 1][0] && a[i][1] > a[i - 1][1], JSON.stringify(a));
-  const r = rivalFor(snap, v, rng(3));
+  const { target, steps } = ladder(v.league.season, v.team.name);
+  const r = rivalOf(snap, v, target.id, rng(3))!;
   assert.equal(r.derby, derbyOf(v.cards, teamsOf(snap).get(r.id)!.cards));
-  assert.ok(r.derby);
+  assert.equal(rivalOf(snap, v, steps[0].id, rng(3)), null, "잠긴 팀과는 경기를 만들 수 없다");
+  assert.ok(v.league.season.teams.some((t) => derbyOf(v.cards, teamsOf(snap).get(t.id)!.cards)));
   assert.equal(derbyOf([card("a", 1)], [card("b", 1)]), null);
 });
 
@@ -172,16 +184,7 @@ test("임대: 다른 팀 선수를 2명까지, 원래 팀이 남고, 돌려보�
   assert.ok(squadOf(v).some((c) => c.id === market[0].id && c.team === market[0].team));
   assert.equal(loanOut(v, market[0].id).loans.length, 1);
   assert.equal(loanIn({ ...start(), coins: 0 }, market[0]), null);
-  for (let i = 0; i < 100; i++) { const r = rivalFor(snap, v, rng(i)); for (const p of [...r.team.field, ...r.team.bench]) assert.ok(!v.loans.some((l) => l.id === p.card.id)); }
-});
-
-test("리그: 3승이면 승격, 강등 포인트 4면 강등", () => {
-  let v = start(), n = 0;
-  const play = (us: number, them: number) => { const r = settle(v, { id: `g${n++}`, us, them, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: snap.week, at: 1, scorers: [], formations: ["balanced"], subs: 0 }); v = r.save; return r.move; };
-  assert.deepEqual([play(1, 0), play(1, 0), play(1, 0)], [null, null, "up"]);
-  assert.deepEqual([play(0, 1), play(0, 1), play(0, 1), play(0, 1)], [null, null, null, "down"]);
-  const t = totalsOf(v.matches, v.carry);
-  assert.deepEqual([t.win, t.draw, t.loss, t.best, t.streak], [3, 0, 4, 3, 0]);
+  for (let i = 0; i < 100; i++) { const w = startSeason(v, snap), r = rivalOf(snap, w, w.league.season.teams[6].id, rng(i))!; for (const p of [...r.team.field, ...r.team.bench]) assert.ok(!v.loans.some((l) => l.id === p.card.id)); }
 });
 
 test("새 주차: 능력치 변화와 순위에서 빠진 선수가 보인다", () => {
@@ -203,7 +206,7 @@ test("새 주차: 능력치 변화와 순위에서 빠진 선수가 보인다", 
 test("저장본: 그대로 돌아오고, 깨진 값은 버린다", () => {
   const v = start();
   assert.deepEqual(parseSave(JSON.stringify(v)), { kind: "ok", save: v, migrated: false });
-  for (const bad of ["{", "null", '{"v":3,"team":{}}', '{"v":99}', JSON.stringify({ ...v, matches: [{ id: 1 }] })]) assert.deepEqual(parseSave(bad), { kind: "bad", raw: bad });
+  for (const bad of ["{", "null", '{"v":3,"team":{}}', '{"v":4,"team":{}}', '{"v":99}', JSON.stringify({ ...v, matches: [{ id: 1 }] })]) assert.deepEqual(parseSave(bad), { kind: "bad", raw: bad });
   assert.deepEqual(parseSave(null), { kind: "none" });
   assert.ok(MIN_TEAM_CARDS < MIN_START_CARDS);
 });
@@ -217,7 +220,9 @@ test("예전 저장본(스키마 2)을 옮겨도 팀·해금·리그·전적이 
   const got = parseSave(JSON.stringify(old));
   assert.ok(got.kind === "ok" && got.migrated);
   const s = got.save, t = totalsOf(s.matches, s.carry);
-  assert.deepEqual([s.team, s.unlocked, s.coins, s.league], [old.team, old.unlocked, 321, old.league]);
+  assert.deepEqual([s.team, s.unlocked, s.coins, s.league.tier], [old.team, old.unlocked, 321, 2]);
+  const opened = syncWeek(s, snap).league;
+  assert.deepEqual([opened.tier, opened.season.no, opened.season.teams.length], [2, 1, 7], "등급은 그대로, 시즌은 새로 연다");
   assert.deepEqual([t.games, t.win, t.draw, t.loss, t.streak, t.best, t.us, t.noGoals], [39, 10, 2, 27, 4, 4, 60, 9]);
   assert.deepEqual([s.matches[0].scorers, s.matches[0].formations, s.matches[0].subs], [null, null, null], "없는 값은 지어내지 않는다");
   const again = parseSave(JSON.stringify(s));
@@ -239,8 +244,8 @@ test("누적 전적 · 더비 · 상대별 전적 · 오래된 경기 접기", (
   order.forEach((o, i) => { f = addMatch(f.matches, f.carry, g(i, o), 3); });
   assert.equal(f.matches.length, 3);
   assert.deepEqual(totalsOf(f.matches, f.carry), t, "접어도 누적 숫자는 같다");
-  const v = settle(start(), { id: "one", us: 2, them: 1, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: "", at: 1, scorers: [], formations: ["balanced"], subs: 0 }).save;
-  const twice = settle(v, { id: "one", us: 2, them: 1, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: "", at: 1, scorers: [], formations: ["balanced"], subs: 0 });
+  const v = settle(start(), snap, { id: "one", us: 2, them: 1, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: "", at: 1, scorers: [], formations: ["balanced"], subs: 0 }).save;
+  const twice = settle(v, snap, { id: "one", us: 2, them: 1, rating: 7, rival: { id: "x", name: "x" }, derby: null, week: "", at: 1, scorers: [], formations: ["balanced"], subs: 0 });
   assert.deepEqual([twice.save, twice.coins], [v, 0], "같은 경기 ID 는 기록 · 코인 · 리그 포인트를 한 번만 준다");
   const c = clearRecords(v);
   assert.deepEqual([c.matches, c.carry, c.team, c.unlocked, c.league, c.coins], [[], NO_CARRY, v.team, v.unlocked, v.league, v.coins]);

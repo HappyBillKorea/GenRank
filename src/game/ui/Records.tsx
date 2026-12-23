@@ -2,10 +2,15 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { DEMOTE_AT, PROMOTE_AT, TIERS } from "../config";
+import { RETENTION_DAYS } from "../../config/account";
+import { TIERS } from "../config";
 import { FORMATIONS } from "../engine";
 import { cleanNickname, derbyTally, rivalTallies, totalsOf, type MatchRecord, type Profile, type Tally } from "../records";
 import { clearRecords, type Save } from "../save";
+import { api, failText, type Account } from "./account";
+import { loginFail } from "./Join";
+import { Standings } from "./League";
+import { needMore } from "./Ranking";
 import { Sheet } from "./Sheet";
 
 const NAME = { win: "승", draw: "무", loss: "패" };
@@ -15,16 +20,17 @@ const clock = (t: number) => new Date(t).toLocaleString("ko-KR", { month: "numer
 const wdl = (t: Tally) => `${t.win}승 ${t.draw}무 ${t.loss}패`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-type Props = { save: Save; profile: Profile; onRename: (s: string) => void; commit: (v: Save) => void; onPlay: () => void; onWipe: () => void };
-export function Records({ save, profile, onRename, commit, onPlay, onWipe }: Props) {
-  const { tier, up, down } = save.league;
+type Props = { save: Save; profile: Profile; onRename: (s: string) => void; commit: (v: Save) => void; onPlay: () => void; onWipe: (logout: boolean) => void; account: Account; onRanking: () => void; onJoin: (m: "signup" | "login") => void };
+export function Records({ save, profile, onRename, commit, onPlay, onWipe, account, onRanking, onJoin }: Props) {
   const [more, setMore] = useState(PAGE);
   const [allRivals, setAllRivals] = useState(false);
   const [reset, setReset] = useState(false);
+  const [left, setLeft] = useState(false);
   const t = totalsOf(save.matches, save.carry), derby = derbyTally(save.matches), rivals = rivalTallies(save.matches);
   return (
     <>
-      <Me profile={profile} onRename={onRename} />
+      {left && !account.link && <p className="notice" role="status" data-left>탈퇴했어요. 계정과 서버 기록을 모두 지웠어요. 이 기기의 기록은 게스트로 남아 있어요.</p>}
+      {account.link ? <Mine account={account} onRanking={onRanking} /> : <Me profile={profile} onRename={onRename} />}
       {t.games === 0 ? (
         <section className="box empty" data-empty>
           <p className="title-s">아직 경기 기록이 없어요</p>
@@ -46,13 +52,14 @@ export function Records({ save, profile, onRename, commit, onPlay, onWipe }: Pro
         </section>
       )}
 
-      <section className="box league" aria-labelledby="lg-h">
-        <h2 id="lg-h" className="title-s">{TIERS[tier]}</h2>
-        <ol className="ladder">{TIERS.map((x, i) => <li key={x} className={i === tier ? "on" : i < tier ? "past" : ""}>{x}</li>)}</ol>
-        <Points name="승격 포인트" v={up} max={PROMOTE_AT} note={tier === TIERS.length - 1 ? "가장 높은 리그예요" : `다 차면 ${TIERS[tier + 1]}로 승격`} />
-        <Points name="강등 포인트" v={down} max={DEMOTE_AT} bad note={tier === 0 ? "가장 낮은 리그라 강등은 없어요" : `다 차면 ${TIERS[tier - 1]}로 강등`} />
-        <p className="muted">이기면 승격 +3, 비기면 승격 +1, 지면 강등 +1이에요.</p>
-      </section>
+      <Standings save={save} />
+      {!account.link && (
+        <section className="box invite" data-invite>
+          <p>계정을 만들면 이 기록을 다른 기기에서 이어 보고, 전체 감독 순위에 오를 수 있어요.</p>
+          <div className="two"><button className="btn" onClick={() => onJoin("signup")} data-signup>계정 만들기</button><button className="btn btn-sub" onClick={() => onJoin("login")}>로그인</button></div>
+          <button className="linkbtn" onClick={onRanking} data-open-ranking>전체 감독 순위 보기</button>
+        </section>
+      )}
 
       {save.matches.length > 0 && (
         <>
@@ -78,10 +85,27 @@ export function Records({ save, profile, onRename, commit, onPlay, onWipe }: Pro
       )}
 
       <section className="keep">
-        <p className="muted">모든 기록은 이 기기의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 함께 사라져요.</p>
+        <p className="muted">{account.link ? "기록은 이 기기와 계정에 함께 저장돼요." : "모든 기록은 이 기기의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 함께 사라져요."}</p>
         <button className="linkbtn" onClick={() => setReset(true)} data-reset>기록 초기화</button>
+        {account.link && <Leave account={account} onGone={() => onWipe(true)} onLeft={() => { setLeft(true); window.scrollTo(0, 0); }} />}
+        <a className="linkbtn" href="/privacy">개인정보처리방침</a>
       </section>
-      {reset && <Reset save={save} games={t.games} onClose={() => setReset(false)} onRecords={() => { commit(clearRecords(save)); setReset(false); window.scrollTo(0, 0); }} onAll={onWipe} />}
+      {reset && <Reset save={save} games={t.games} linked={!!account.link} onClose={() => setReset(false)} onGo={async (all) => {
+        const { link } = account;
+        if (link) {
+          // 계정 기록을 먼저 지운다. 서버에서 실패하면 이 기기의 기록도 그대로 둔다.
+          const r = await api.reset(all);
+          if (!r.ok) return r.status === 401 ? "로그인이 끝났어요. 다시 로그인한 뒤 해 주세요." : failText(r);
+          account.keep({ ...link, rev: r.data.rev, dirty: false, upto: 0 });
+        }
+        if (all) onWipe(false);
+        else {
+          commit(clearRecords(save));
+          setReset(false);
+          window.scrollTo(0, 0);
+        }
+        return null;
+      }} />}
     </>
   );
 }
@@ -100,6 +124,84 @@ function Me({ profile, onRename }: { profile: Profile; onRename: (s: string) => 
       <p className="grow"><b className="club" data-nickname>{profile.nickname || "이름 없는"} 감독</b><span className="muted">{day(profile.since)}부터</span></p>
       <button className="linkbtn" onClick={() => setDraft(profile.nickname)}>{profile.nickname ? "닉네임 바꾸기" : "닉네임 정하기"}</button>
     </div>
+  );
+}
+
+/** 로그인한 감독: 닉네임, 저장 상태, 전체 순위 */
+function Mine({ account, onRanking }: { account: Account; onRanking: () => void }) {
+  const { link, rank, state } = account;
+  return (
+    <section className="box mine-box" data-mine>
+      <p><b className="club" data-nickname>{link!.nickname} 감독</b></p>
+      <p className="muted" data-sync={state === "ok" && link!.dirty ? "saving" : state}>{state === "waiting" ? "아직 계정에 저장하지 못했어요. 연결되면 자동으로 저장해요." : state === "expired" ? "로그인이 끝나서 이 기기에만 저장하고 있어요." : link!.dirty ? "계정에 저장하는 중이에요." : "계정에 저장됐어요."}</p>
+      <button className="btn btn-sub" onClick={onRanking} data-open-ranking>{rank?.rank ? `전체 감독 중 ${rank.rank}위` : rank ? `전체 감독 순위: ${needMore(rank)}` : "전체 감독 순위"}</button>
+    </section>
+  );
+}
+
+/** 로그아웃과 회원 탈퇴 */
+function Leave({ account, onGone, onLeft }: { account: Account; onGone: () => void; onLeft: () => void }) {
+  const [open, setOpen] = useState<"logout" | "withdraw" | null>(null);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState<string | null>(null);
+  const [force, setForce] = useState(false);
+  const close = () => {
+    setOpen(null);
+    setFail(null);
+    setForce(false);
+    setPassword("");
+  };
+  const logout = async () => {
+    setBusy(true);
+    // 아직 올리지 못한 기록이 있으면 먼저 올린다.
+    if (!force && account.link?.dirty && !(await account.run())) {
+      setBusy(false);
+      setForce(true);
+      return setFail("아직 계정에 저장하지 못한 기록이 있어요. 지금 로그아웃하면 그 기록은 사라져요.");
+    }
+    const r = await api.logout();
+    setBusy(false);
+    if (!r.ok) return setFail(failText(r));
+    onGone();
+  };
+  const withdraw = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const r = await api.withdraw(password);
+    setBusy(false);
+    if (!r.ok) return setFail(r.status === 401 ? "로그인이 끝났어요. 다시 로그인한 뒤 해 주세요." : r.error === "wrong" ? "비밀번호가 맞지 않아요." : loginFail(r));
+    onLeft();
+    account.keep(null);
+  };
+  return (
+    <>
+      <div className="row leave"><button className="linkbtn" onClick={() => setOpen("logout")} data-logout>로그아웃</button><button className="linkbtn" onClick={() => setOpen("withdraw")} data-withdraw>회원 탈퇴</button></div>
+      {open === "logout" && (
+        <Sheet title="로그아웃" onClose={close}>
+          <p>계정의 기록은 서버에 남고, 이 기기에서는 지워져요. 다시 로그인하면 이어서 할 수 있어요.</p>
+          {fail && <p className="err" role="alert">{fail}</p>}
+          <div className="two"><button className="btn btn-sub" onClick={close}>취소</button><button className={`btn ${force ? "btn-danger" : ""}`} disabled={busy} onClick={logout} data-logout-go>{force ? "그래도 로그아웃" : "로그아웃"}</button></div>
+        </Sheet>
+      )}
+      {open === "withdraw" && (
+        <Sheet title="회원 탈퇴" onClose={close}>
+          <form className="form-col" onSubmit={withdraw}>
+            <div className="box danger" data-withdraw-scope>
+              <h3>서버에서 바로 지워지는 것</h3>
+              <ul>{["닉네임, 이메일, 비밀번호", "누적 전적과 경기 히스토리", "해금 팀과 내 팀 구성", "리그 등급과 순위", "전체 감독 순위의 내 줄"].map((x) => <li key={x}>{x}</li>)}</ul>
+              <h3>남는 것</h3>
+              <ul className="muted"><li>이 기기에 저장된 게임 기록 (게스트로 계속할 수 있어요)</li></ul>
+            </div>
+            <p className="muted">지운 계정과 서버 기록은 되돌릴 수 없어요. 탈퇴하지 않아도 {RETENTION_DAYS}일 동안 접속하지 않으면 자동으로 지워져요.</p>
+            <div className="fld"><label htmlFor="bye">비밀번호를 한 번 더 적어 주세요</label><input id="bye" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+            {fail && <p className="err" role="alert">{fail}</p>}
+            <div className="two"><button type="button" className="btn btn-sub" onClick={close}>취소</button><button className="btn btn-danger" disabled={busy || !password} data-withdraw-go>탈퇴하고 지우기</button></div>
+          </form>
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -129,12 +231,22 @@ function Game({ m }: { m: MatchRecord }) {
 }
 
 /** 초기화: 범위를 고르고 → 지워지는 것과 남는 것을 확인한 뒤 지운다. */
-function Reset({ save, games, onClose, onRecords, onAll }: { save: Save; games: number; onClose: () => void; onRecords: () => void; onAll: () => void }) {
+function Reset({ save, games, linked, onClose, onGo }: { save: Save; games: number; linked: boolean; onClose: () => void; onGo: (all: boolean) => Promise<string | null> }) {
+  const [fail, setFail] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    const e = await onGo(scope === "all");
+    if (e) {
+      setFail(e);
+      setBusy(false);
+    }
+  };
   const [scope, setScope] = useState<"records" | "all">("records");
   const [sure, setSure] = useState(false);
   const all = scope === "all";
   const teams = `해금한 팀 ${Object.keys(save.unlocked).length}개`;
-  const league = `리그 등급(${TIERS[save.league.tier]})`;
+  const league = `리그 등급(${TIERS[save.league.tier]})과 이번 시즌 순위`;
   const gone = all ? [`경기 기록 ${games}경기와 전적`, `내 팀(${save.team.name})`, teams, "임대 선수", `코인 ${save.coins}`, league, "닉네임과 시작일"] : [`경기 기록 ${games}경기`, "승무패, 연승, 득점·실점", "더비와 상대 팀별 전적"];
   const kept = [`내 팀(${save.team.name})`, teams, "임대 선수", `코인 ${save.coins}`, league, "닉네임과 시작일"];
   return (
@@ -150,21 +262,12 @@ function Reset({ save, games, onClose, onRecords, onAll }: { save: Save; games: 
         <ul>{gone.map((x) => <li key={x}>{x}</li>)}</ul>
         {!all && <><h3>남는 것</h3><ul className="muted">{kept.map((x) => <li key={x}>{x}</li>)}</ul></>}
       </div>
-      <p className="muted">지운 기록은 되돌릴 수 없어요.</p>
+      <p className="muted">{linked ? "이 기기와 계정의 기록이 함께 지워져요. 계정은 남아요. " : ""}지운 기록은 되돌릴 수 없어요.</p>
+      {fail && <p className="err" role="alert">{fail}</p>}
       <div className="two">
         <button className="btn btn-sub" onClick={sure ? () => setSure(false) : onClose}>{sure ? "뒤로" : "취소"}</button>
-        {sure ? <button className="btn btn-danger" onClick={all ? onAll : onRecords} data-reset-go>{all ? "모두 지우기" : "기록 지우기"}</button> : <button className="btn" onClick={() => setSure(true)} data-reset-next>다음</button>}
+        {sure ? <button className="btn btn-danger" disabled={busy} onClick={go} data-reset-go>{all ? "모두 지우기" : "기록 지우기"}</button> : <button className="btn" onClick={() => setSure(true)} data-reset-next>다음</button>}
       </div>
     </Sheet>
-  );
-}
-
-function Points({ name, v, max, note, bad }: { name: string; v: number; max: number; note: string; bad?: boolean }) {
-  return (
-    <div className="points">
-      <div className="row"><b>{name}</b><span>{v} / {max}</span></div>
-      <div className={`bar ${bad ? "bad" : ""}`} role="progressbar" aria-label={name} aria-valuenow={v} aria-valuemax={max}><i style={{ width: `${(v / max) * 100}%` }} /></div>
-      <small className="muted">{note}</small>
-    </div>
   );
 }
