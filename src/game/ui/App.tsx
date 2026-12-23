@@ -51,15 +51,24 @@ export default function App({ snapshot }: { snapshot: Snapshot | null }) {
   // 서버 자료가 없으면 이 기기에 남은 마지막 자료로 계속한다. 그것도 없으면 오류 화면.
   const [snap] = useState<Snapshot | null>(() => snapshot ?? localSnapshot());
   if (!snap || collectable(snap).length < 8 || startable(snap).length < 1)
-    return (
-      <main className="splash" role="alert">
-        <h1 className="title">{GAME_NAME}</h1>
-        <p className="lead">팀 자료를 받지 못했어요</p>
-        <p>GenRank.com 측정 자료가 아직 준비되지 않았어요. 가짜 브랜드는 만들지 않아요. 잠시 뒤 다시 열어 주세요.</p>
-        <button className="btn" onClick={() => window.location.reload()}>다시 불러오기</button>
-      </main>
-    );
+    return <NotReady />;
   return <Play snap={snap} fromServer={!!snapshot} />;
+}
+
+/** 자료가 없을 때. 서버가 처음 자료를 받는 데 10분쯤 걸리므로, 준비되면 저절로 열리게 다시 불러온다. */
+function NotReady() {
+  useEffect(() => {
+    const id = setTimeout(() => window.location.reload(), 20_000);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <main className="splash" role="alert">
+      <h1 className="title">{GAME_NAME}</h1>
+      <p className="lead">이번 주 팀 자료를 준비하고 있어요</p>
+      <p>GenRank.com 측정 자료를 아직 받지 못했어요. 처음 받을 때는 10분쯤 걸려요. 준비되면 이 화면이 저절로 바뀌어요. 가짜 브랜드는 만들지 않아요.</p>
+      <button className="btn" onClick={() => window.location.reload()}>지금 다시 불러오기</button>
+    </main>
+  );
 }
 
 type Screen = { at: "pick" } | { at: "tabs" } | { at: "match"; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
