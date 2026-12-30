@@ -6,7 +6,7 @@ export type Spot = { x: number; y: number; w: number; short: boolean; slot: numb
 /** 이름표가 피해야 할 자리(배너, 다시보기의 검은 띠) */
 export type Box = { x: number; y: number; w: number; h: number };
 export const LABEL_H = 25;
-const EDGE = 4, GAP = 2;
+const EDGE = 9, GAP = 4;
 
 type Slot = { short: boolean; up: boolean; row: number; shift: number };
 /** 앞에 있을수록 먼저 시도한다: 발밑 → 머리 위 → 한 줄 더 → 옆으로 비켜서. 그래도 자리가 없으면 등번호만 남긴다. */

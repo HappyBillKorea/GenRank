@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { ArrowLeft, Check, Crown, Target } from "lucide-react";
 import { BOSS_COINS, PLAN_BONUS, TIERS } from "../config";
 import { weaknessOf } from "../clutch";
@@ -8,11 +9,15 @@ import { bossOf, decider, standings } from "../season";
 import { eul } from "../ko";
 import { countText, Face } from "./bits";
 import { Lineup } from "./Lineup";
+import { facesOf } from "./MatchView";
+import { preload } from "./preload";
 
 export const lastMatch = (v: Save) => decider(v.league.season, v.team.name, v.league.tier < TIERS.length - 1, v.league.tier > 0);
 /** 경기 전: 상대의 약점을 보고 선발을 맞춘다. */
 export function Brief({ save, rival, commit, onStart, onBack }: { save: Save; rival: Rival; commit: (v: Save) => void; onStart: () => void; onBack: () => void }) {
   const mine = myTeam(save), weak = weaknessOf(rival.team, squadOf(save)), met = weak.met(mine.field.map((p) => p.card), mine.formation);
+  const faces = facesOf(mine, rival.team).join(" ");
+  useEffect(() => { void preload(faces.split(" ")); }, [faces]);
   const last = lastMatch(save), boss = bossOf(save.league.season) === rival.id, cards = rival.team.field.map((p) => p.card);
   const rank = standings(save.league.season, save.team.name).find((r) => r.id === rival.id)?.rank;
   return (

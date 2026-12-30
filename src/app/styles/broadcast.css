@@ -16,7 +16,8 @@
   padding: 0 6px 3px;
   border-radius: 5px;
   background: rgb(4 14 9 / 0.92);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16);
+  /* 테두리 색이 팀이다: 우리 금색, 상대 흰색 */
+  box-shadow: 0 0 0 1.5px var(--gold);
   text-shadow: 0 1px 2px #000;
   font-size: 14.5px;
   font-weight: 700;
@@ -38,14 +39,13 @@
   text-overflow: ellipsis;
 }
 .tag.away {
-  color: #ffcabd;
+  box-shadow: 0 0 0 1.5px #fff;
 }
 .tag.num span {
   display: none;
 }
-/* 이름 없이 등번호만 남아도 어느 팀인지 보이게 */
 .tag.away b {
-  color: #ff9d86;
+  color: #fff;
 }
 .tag i {
   position: absolute;
@@ -254,7 +254,7 @@
   inset: 0;
   z-index: 7;
   overflow: hidden;
-  background: var(--gold);
+  background: #0f2a1c;
   animation: out 0.35s 1.05s both;
   pointer-events: none;
 }
@@ -271,19 +271,18 @@
 }
 .kickoff .away {
   top: 0;
-  clip-path: polygon(0 0, 100% 0, 100% 72%, 0 100%);
-  animation: from-r 0.4s ease-out;
+  clip-path: polygon(0 0, 100% 0, 100% 72.5%, 0 100%);
 }
 .kickoff .home {
   bottom: 0;
-  clip-path: polygon(0 28.8%, 100% 0.8%, 100% 100%, 0 100%);
-  animation: from-l 0.4s ease-out;
+  clip-path: polygon(0 27.5%, 100% 0, 100% 100%, 0 100%);
 }
 .kickoff img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: 50% 0;
+  animation: near 1.4s ease-out both;
 }
 .kickoff .home img {
   transform: scaleX(-1);
@@ -310,6 +309,7 @@
 }
 .kickoff > i {
   position: absolute;
+  z-index: 1;
   left: 50%;
   top: 50%;
   translate: -50% -50%;
@@ -319,13 +319,30 @@
   font: 400 34px/1 var(--big);
   color: var(--gold);
 }
-@keyframes from-l {
+/* 두 면을 가르는 금색 선 */
+.kickoff::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--gold);
+  clip-path: polygon(0 57.6%, 100% 41.6%, 100% 42.4%, 0 58.4%);
+}
+/* 처음부터 화면을 가득 채운 채 살짝 다가온다. 옆에서 밀려 들어오면 그 사이 빈 바탕이 드러난다 */
+@keyframes near {
   from {
-    transform: translateX(-60%);
+    scale: 1.12;
   }
 }
-@keyframes from-r {
-  from {
-    transform: translateX(60%);
-  }
+/* 소개 그림을 기다리는 동안의 경기장 */
+.entrance {
+  display: grid;
+  place-content: center;
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(220 240 255 / 0.16), transparent 60%), repeating-linear-gradient(#1c633d 0 10%, #23774a 10% 20%);
+}
+.entrance p {
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: rgb(4 14 9 / 0.9);
+  font-weight: 700;
 }

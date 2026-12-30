@@ -10,6 +10,7 @@ import { MatchRunner } from "../runner";
 import { statsOf, type Snapshot } from "../stats";
 import { artOf, Face, weekText } from "./bits";
 import { Field } from "./Field";
+import { preload } from "./preload";
 import { Sheet } from "./Sheet";
 
 /** T 는 휘슬이 울릴 때 저장하고 돌려받는 결과다(리그 경기와 오늘의 경기가 다르다). */
@@ -33,17 +34,48 @@ function say(e: MatchEvent): string {
 }
 
 /** 경기 소개에 나올 간판 선수 그림. 두 팀이 같은 그림이면 상대는 다른 선수를 내세운다. */
-function facesOf(m: Match): [string, string] {
-  const arts = (t: Match["home"]) => [...t.field].sort((a, b) => statsOf(b.card).base - statsOf(a.card).base).map((p) => artOf(p.card.cat)), [us, them] = [arts(m.home), arts(m.away)];
+export function facesOf(home: Match["home"], away: Match["home"]): [string, string] {
+  const arts = (t: Match["home"]) => [...t.field].sort((a, b) => statsOf(b.card).base - statsOf(a.card).base).map((p) => artOf(p.card.cat)), [us, them] = [arts(home), arts(away)];
   return [us[0], them.find((x) => x !== us[0]) ?? them[0]];
 }
 
-export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult, onFormation }: Props<T>) {
+/** 간판 선수 그림을 기다리는 시간. 넘기면 소개 없이 바로 경기한다. */
+const INTRO_WAIT = 2500;
+
+/** 경기 소개 그림이 준비된 뒤에 경기를 연다. 그동안 시계는 흐르지 않고, 빈 화면 대신 경기장과 두 팀 이름을 보여 준다. */
+export function MatchView<T>(p: Props<T>) {
+  const [faces] = useState(() => facesOf(p.initial.home, p.initial.away));
+  const [intro, setIntro] = useState<"wait" | "show" | "skip">("wait");
+  useEffect(() => {
+    let alive = true;
+    const end = (ok: boolean) => { if (alive) setIntro((v) => (v === "wait" ? (ok ? "show" : "skip") : v)); };
+    const id = setTimeout(() => end(false), INTRO_WAIT);
+    void preload(faces).then(end);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
+  }, [faces]);
+  if (intro !== "wait") return <Play {...p} faces={intro === "show" ? faces : null} />;
+  const { home, away } = p.initial;
+  return (
+    <main className="match" data-waiting-match>
+      <header className="score">
+        <span className="tname">{home.name}<small>{FORMATIONS[home.formation].name}</small></span>
+        <span className="nums"><b>0</b><i>:</i><b>0</b></span>
+        <span className="tname">{away.name}<small>{FORMATIONS[away.formation].name}</small></span>
+        <span className="clock">0분 · {p.tag}</span>
+      </header>
+      <div className="pitch-match entrance" role="status"><p>선수들이 입장하고 있어요</p></div>
+    </main>
+  );
+}
+
+function Play<T>({ initial, derby, tag, snap, onWhistle, onResult, onFormation, faces }: Props<T> & { faces: [string, string] | null }) {
   // 경기 상태는 진행기가 갖고 있고, 바뀔 때만 다시 그린다.
   const [run] = useState(() => { const r = new MatchRunner(initial); r.setSpeed(readSpeed()); return r; });
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [speed, setSpeed] = useState(run.speed);
-  const [faces] = useState(() => facesOf(initial));
   const [sheet, setSheet] = useState<"sub" | "feed" | null>(null);
   const result = useRef<{ r: T } | null>(null);
   const { m, t, over, note, clutch } = run;
@@ -107,12 +139,12 @@ export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult, o
             <img src={artOf(cut.cat)} alt="" /><b>{cut.name}</b>
           </div>
         )}
-        {t < 1.5 && !over && (
+        {faces && t < 1.5 && !over && (
           <div className="kickoff" data-intro>
             {([m.home, m.away] as const).map((x, i) => (
               <div key={i} className={i ? "away" : "home"}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
-                <img src={faces[i]} alt="" /><b>{x.name}</b>
+                <img src={faces[i]} alt="" decoding="sync" /><b>{x.name}</b>
               </div>
             ))}
             <i>VS</i>

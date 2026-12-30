@@ -24,7 +24,7 @@ test("이름표: 어떤 배치에서도 겹치지 않고 경기장 안에 있고
       last = new Map([...out].map(([id, s]) => [id, s.slot]));
     }
     console.log(`# 이름표 ${w}px: 이름까지 보임 ${((full / all) * 100).toFixed(0)}%, 나머지는 등번호만`);
-    assert.ok(full / all > (w < 360 ? 0.8 : 0.88), `이름까지 보이는 비율 ${full / all}`);
+    assert.ok(full / all > (w < 360 ? 0.75 : 0.85), `이름까지 보이는 비율 ${full / all}`);
   }
 });
 
@@ -33,7 +33,7 @@ test("이름표: 자리가 비어 있으면 직전 자리를 지키고, 공 가�
   assert.equal(place([t("a", 200, 200)], 390, 480, new Map([["a", 1]])).get("a")!.slot, 1);
   const p = place([t("a", 200, 205), t("b", 205, 200, true)], 390, 480);
   assert.deepEqual([p.get("b")!.slot, p.get("a")!.slot === 0], [0, false]);
-  assert.equal(place([t("a", 389, 200)], 390, 480).get("a")!.x, 390 - 4 - 80, "오른쪽 끝에서도 잘리지 않는다");
+  assert.equal(place([t("a", 389, 200)], 390, 480).get("a")!.x, 390 - 9 - 80, "오른쪽 끝에서도 잘리지 않는다");
 });
 
 test("선수층: 실제 카테고리 선수만 세고, 등급도 그 수로 정한다", () => {

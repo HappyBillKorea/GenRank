@@ -89,7 +89,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
   // 벤치까지 모든 선수의 토큰을 처음에 만들어 둔다.
   const [squad] = useState(() => (["home", "away"] as Side[]).flatMap((side) => {
     const cards = [...runner.m[side].field, ...runner.m[side].bench].map((p) => p.card), no = numbers(cards);
-    return cards.map((card) => ({ card, side, name: card.youth ? POS_NAME[card.youth.pos] : card.label, no: no.get(card.id)!, art: artKey(card.cat, statsOf(card).pos === "GK") }));
+    return cards.map((card) => ({ card, side, name: !card.youth ? card.label : side === "away" && card.youth.pos === "GK" ? `상대 ${POS_NAME.GK}` : POS_NAME[card.youth.pos], no: no.get(card.id)!, art: artKey(card.cat, statsOf(card).pos === "GK") }));
   }));
 
   useEffect(() => {
@@ -128,8 +128,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       for (const a of s.actors) {
         const g = tags.get(a.id);
         if (!g || a.leaving) continue;
-        const p = at(a.x, a.y), x = (p.x - cam.x) * cam.s + w / 2, foot = (p.y - cam.y) * cam.s + h / 2 + 7 * p.s * cam.s, head = foot - 84 * p.s * cam.s;
-        if (x < -14 || x > w + 14 || head > h - 24 || foot < 24) continue;
+        const p = inside(a), x = (p.x - cam.x) * cam.s + w / 2, foot = (p.y - cam.y) * cam.s + h / 2 + 7 * p.s * cam.s, head = foot - 84 * p.s * cam.s;
+        if (p.fade < 0.6) continue;
         // 화면을 가로지르는 큰 배너(골 · 승부처) 뒤에 선 선수는 몸이 안 보이므로 이름표도 쉰다.
         if (wide.some((b) => (foot + head) / 2 > b.y && (foot + head) / 2 < b.y + b.h)) continue;
         seen.push({ id: a.id, x, y: foot, head, full: g.full, short: g.short, first: a.id === s.holder || (s.play != null && a.id === s.play.e.id) });
@@ -280,7 +280,18 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const size = new ResizeObserver(fit);
     size.observe(el);
     fit();
-    const cam = { x: w / 2, y: h / 2, s: 1 };
+    const cam = { x: w / 2, y: h / 2, s: 1 }, drag = { x: 0, y: 0 };
+    /**
+     * 선수를 세울 자리. 카메라가 당겨져 화면 끝에 걸린 선수는 몸이 잘리지 않게 안쪽으로 들이고, 더 멀어지면 흐려지며 사라진다.
+     * 벤치에서 드나드는 선수는 경기장 밖에서 오가므로 그대로 둔다.
+     */
+    const inside = (a: { x: number; y: number; leaving?: boolean }) => {
+      const p = at(a.x, a.y), k = cam.s;
+      if (a.leaving || a.x > 100) return { ...p, fade: 1, bench: true };
+      const half = 26 * p.s * k, tall = 80 * p.s * k, x = (p.x - cam.x) * k + w / 2, y = (p.y - cam.y) * k + h / 2;
+      const nx = Math.min(w - half - 11, Math.max(half + 11, x)), ny = Math.min(h - 14, Math.max(tall + 8, y)), far = Math.max(Math.abs(x - nx) / half, Math.abs(y - ny) / (tall * 0.6));
+      return { x: cam.x + (nx - w / 2) / k, y: cam.y + (ny - h / 2) / k, s: p.s, fade: Math.min(1, Math.max(0, (1.7 - far) / 0.7)), bench: false };
+    };
     /** 카메라: 평소에는 공을 따라가고, 슛에는 골문 쪽으로 당기고, 골 뒤에는 득점 선수를 잡는다. */
     const aim = (s: Shot, dt: number, cut: boolean, tight: number) => {
       const b = at(s.ball.x, s.ball.y), p = s.play, wide = !cut && ((runner.note != null && runner.t - runner.note.at < 1.6) || s.actors.some((a) => a.x > 101) || runner.t < 1.4);
@@ -374,9 +385,10 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         here.add(a.id);
         show(k.e, true);
         const away = a.leaving ? Math.max(0, Math.min(1, (BENCH.x + 1 - a.x) / 9)) : 1;
-        const spot = at(a.x, a.y);
+        const spot = inside(a);
         k.e.style.transform = `translate3d(${spot.x}px,${spot.y}px,0)`;
-        k.e.style.opacity = String(away);
+        k.e.style.opacity = String(away * spot.fade);
+        if ((k.e.dataset.bench != null) !== spot.bench) k.e.toggleAttribute("data-bench", spot.bench);
         const v = Math.hypot(a.vx, a.vy), diving = a.dive > 0 && a.role === "GK";
         const anim = (k.anim ??= newAnim(a)), { kind, pose } = animate(anim, s, a);
         // 뛰어오르기 · 부딪힘 · 몸 날리기 · 달릴 때의 들썩임과 기울기
@@ -434,7 +446,14 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         d.e.style.opacity = String(d.life * 0.5);
       }
 
-      const ground = at(s.ball.x, s.ball.y), high = lift(s) * ground.s, bx = ground.x, by = ground.y - high;
+      const ground = at(s.ball.x, s.ball.y), high = lift(s) * ground.s;
+      // 안쪽으로 들인 선수가 공을 몰면 공도 그만큼 따라간다. 갑자기 튀지 않게 조금씩 옮긴다.
+      const owner = s.holder && !s.flight ? s.actors.find((a) => a.id === s.holder) : null, own = owner && at(owner.x, owner.y), put2 = owner && inside(owner);
+      drag.x += ((own && put2 ? put2.x - own.x : 0) - drag.x) * 0.25;
+      drag.y += ((own && put2 ? put2.y - own.y : 0) - drag.y) * 0.25;
+      ground.x += drag.x;
+      ground.y += drag.y;
+      const bx = ground.x, by = ground.y - high;
       ball.style.transform = `translate3d(${bx}px,${by}px,0) scale(${ground.s})`;
       shade.style.transform = `translate3d(${bx}px,${ground.y + 2}px,0) scale(${ground.s * (1 + high * 0.012)})`;
       shade.style.opacity = String(0.55 - Math.min(0.35, high * 0.012));
