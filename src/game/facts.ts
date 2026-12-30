@@ -43,10 +43,10 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
   const team = (c: CardData) => by.get(c.teamId)!, foe = (t: BrandTeam) => rivalsOf(s, t, 1)[0], ones = (t: BrandTeam) => t.cards.filter((c) => c.rank === 1).length;
   const table = extra.table?.week === s.week ? extra.table : null, order = table?.rows.flatMap((r) => by.get(r.id) ?? []) ?? [];
 
-  // 0. 순위가 높은데 묻는 말만 바꾸면 거의 사라지는 브랜드 둘. 두 질문 모두에 나오는 이름만 견준다(상관없는 질문이라 안 나온 것은 뺀다).
+  // 0. 순위가 높은데 묻는 말만 바꾸면 거의 사라지는 브랜드 둘. 두 질문 모두에서 15% 넘게 나온 이름만 견준다(명품 브랜드가 학생 가방 질문에 안 나오는 것처럼 당연한 일은 뺀다).
   const answers = extra.answers?.week === s.week ? extra.answers : null;
   const words = teams.flatMap((t) => t.cards.filter((c) => c.rank <= 3).flatMap((c) => {
-    const q = saidOf(t, c.cat, extra.asks ?? {}, answers).filter((x) => x.n > 0);
+    const q = saidOf(t, c.cat, extra.asks ?? {}, answers).filter((x) => x.n / x.trials >= 0.15);
     // 많이 갈릴수록, 그리고 두 질문이 비슷한 말일수록 의외다.
     return q.flatMap((hi) => q.map((lo) => ({ t, c, hi, lo, gap: hi.n / hi.trials - lo.n / lo.trials, k: hi.n / hi.trials - lo.n / lo.trials + alike(hi.text, lo.text) }))).filter((x) => x.gap >= 0.5);
   })).sort((a, b) => b.k - a.k || (a.c.id < b.c.id ? -1 : 1));
