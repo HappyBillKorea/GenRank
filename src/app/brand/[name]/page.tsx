@@ -7,6 +7,8 @@ import { collectable, depthOf, startable, teamPower } from "@/game/save";
 import type { Snapshot } from "@/game/stats";
 import { rivalsOf, versus, VERSUS_GAMES } from "@/game/versus";
 import { Depth } from "@/game/ui/bits";
+import { lineup } from "@/game/daily";
+import { Lineups } from "@/game/ui/draw";
 import { artOf, teamCount } from "@/game/ui/text";
 import { countOf, divideOf } from "@/game/votes";
 import { finds, votes, weekly } from "@/site/data";
@@ -31,8 +33,8 @@ export default async function Page({ params }: PageProps<"/brand/[name]">) {
   const t = load(s, (await params).name), best = t.cards[0], all = t.cards.filter((c) => c.ai === c.aiTotal).length, can = startable(s).some((x) => x.id === t.id), rivals = rivalsOf(s, t), href = genrankBrand(t.slug);
   const most = [...t.cards].filter((c) => c.trials > 0).sort((x, y) => y.mentions / y.trials - x.mentions / x.trials)[0], d = divideOf(t, heard), facts = (await finds()).filter((f) => f.teams.includes(t.id));
   return (
-    <Site snap={s}>
-      <section className="club-top" data-brand>
+    <Site snap={s} look="sheet">
+      <div className="col"><section className="club-top" data-brand>
         {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
         <img src={artOf(best.cat)} alt="" />
         <div><h1 className="title-s">{t.name}</h1><p>{teamCount(t)} · {DEPTH_NAME[depthOf(t.cards.length)]}</p><Depth cards={t.cards} /></div>
@@ -43,7 +45,8 @@ export default async function Page({ params }: PageProps<"/brand/[name]">) {
         {href && <From week={s.week} links={[{ label: `${t.name} 페이지`, href }]} />}
         {can ? <a className="btn btn-xl" href={`/?team=${t.id}`} data-take>{t.name} 감독 맡기</a> : <a className="btn btn-xl" href={`/?a=${t.id}&b=${rivals[0].id}`} data-friendly>{t.name} 감독으로 {rivals[0].name}전 하기</a>}
       </section>
-      <section><h2>붙여 볼 만한 상대</h2><ul className="pairs">{rivals.map((r) => { const v = versus(s, t, r); return <li key={r.id}><Link href={versusPath(t, r)}>{r.name}전 {VERSUS_GAMES}판에 {v.win}승 {v.draw}무 {v.loss}패</Link></li>; })}</ul></section>
+      <section><h2>붙여 볼 만한 상대</h2><ul className="foes">{rivals.map((r) => { const v = versus(s, t, r); return <li key={r.id}><Link href={versusPath(t, r)}><b>{r.name}전</b><span>{v.win}승 {v.draw}무 {v.loss}패</span><span className="share3" aria-hidden>{([["win", v.win], ["draw", v.draw], ["loss", v.loss]] as const).map(([k, n]) => n > 0 && <i key={k} className={k} style={{ flexGrow: n }} />)}</span></Link></li>; })}</ul><p className="muted">감독 없이 {VERSUS_GAMES}판씩 붙인 결과예요.</p></section>
+      </div><div className="col"><section><h2>선발 배치</h2><Lineups us={lineup(t)} names={[t.name]} /></section>
       {d && <section id="votes" data-divide={d.index}><h2>AI 의견 갈림 지수 {d.index}</h2>
         <p>{d.index >= 20 ? <>{eul(d.card.catName)} 물었을 때 가장 갈려요. {ga(d.votes[0].name)} 가장 자주 꺼내고({countOf(d.votes[0])}), {ga(d.votes[d.votes.length - 1].name)} 가장 외면해요({countOf(d.votes[d.votes.length - 1])}).</> : <>AI마다 의견이 비슷해요. 가장 갈린 {d.card.catName} 부문에서도 차이가 {d.index}%p예요.</>}</p>
         <Bars votes={d.votes} label={`${d.card.catName} 부문에서 AI마다 ${t.name}를 꺼낸 비율`} />
@@ -53,7 +56,7 @@ export default async function Page({ params }: PageProps<"/brand/[name]">) {
         <p className="muted">{HOW} <Link href="/split">가장 갈린 브랜드 모두 보기</Link></p></section>}
       {facts.length > 0 && <section><h2>{t.name}에서 찾은 이번 주 발견</h2><FactList facts={facts} week={s.week} /></section>}
       <section><h2>선수단: 순위에 오른 부문 {t.cards.length}개</h2><Records snap={s} cards={t.cards} by="category" /></section>
-      <Index snap={s} />
+      <Index snap={s} /></div>
     </Site>
   );
 }

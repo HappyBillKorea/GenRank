@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { SOURCE } from "../config";
 import type { Fact } from "../facts";
+import { FactArt } from "./draw";
 import { weekText } from "./text";
 
 /** 발견 하나: 사실 → 근거 수치 → 왜 의외인지 → 출처 → 그 팀으로 바로 경기 */
 export function FactItem({ fact: f, week }: { fact: Fact; week: string }) {
   return (
     <li data-fact={f.key}>
+      <FactArt draw={f.draw} />
       <h3>{f.title}</h3>
       <p>{f.body}</p>
       <dl className="nums-line">{f.nums.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

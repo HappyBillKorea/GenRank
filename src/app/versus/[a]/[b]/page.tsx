@@ -5,7 +5,9 @@ import { eun, ga } from "@/game/ko";
 import { collectable, teamPower } from "@/game/save";
 import type { Snapshot } from "@/game/stats";
 import { CLOSE, rivalsOf, versus, VERSUS_GAMES } from "@/game/versus";
+import { lineup } from "@/game/daily";
 import { reasonOf } from "@/game/ui/card";
+import { Lineups } from "@/game/ui/draw";
 import { ShareCard } from "@/game/ui/ShareCard";
 import { artOf, weekText } from "@/game/ui/text";
 import { weekly } from "@/site/data";
@@ -30,8 +32,8 @@ export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
   const faces = [a.cards[0].cat, (b.cards.find((c) => artOf(c.cat) !== artOf(a.cards[0].cat)) ?? b.cards[0]).cat];
   const ahead = v.shared.filter((c) => c.a.rank < c.b.rank).length;
   return (
-    <Site snap={s}>
-      <section className="duel" data-versus>
+    <Site snap={s} look="sheet">
+      <div className="col"><section className="duel" data-versus>
         <div className="duel-art" aria-hidden>{faces.map((cat, i) => (
           // eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림
           <img key={i} src={artOf(cat)} alt="" />))}</div>
@@ -42,6 +44,7 @@ export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
         <ShareCard card={{ label: `${VERSUS_GAMES}판 붙인 결과`, left: { name: a.name, art: artOf(faces[0]) }, right: { name: b.name, art: artOf(faces[1]) }, score: [v.win, v.draw, v.loss], line: reasonOf(v, a.name, b.name), week: weekText(s.week) }} path={versusPath(a, b)} text={`${a.name} 대 ${b.name}, ${VERSUS_GAMES}판 붙이면 ${v.win}승 ${v.draw}무 ${v.loss}패`} alt={`${a.name} 대 ${b.name} ${v.win}승 ${v.draw}무 ${v.loss}패, ${reasonOf(v, a.name, b.name)}`} />
         <p className="muted">1분이면 끝나요. 교체와 승부처 선택으로 결과를 바꿔 보세요. <Link href={versusPath(b, a)}>{b.name} 편에서 보기</Link></p>
       </section>
+      </div><div className="col"><section><h2>두 팀의 선발</h2><Lineups us={lineup(a)} them={lineup(b)} names={[a.name, b.name]} /><p className="muted">말 하나가 순위에 오른 부문 하나, 숫자는 그 순위로 만든 기본 능력치예요. 유소년은 모자란 자리를 채운 선수라 GenRank 기록이 없어요.</p></section>
       <section><h2>어디서 갈렸을까</h2>
         <p>{up ? `${ga(up.name)} ${best.name}에서 가장 크게 앞서요. ${eun(best.name)} ${best.why}에서 나온 값이에요.` : "다섯 능력치가 거의 같아요."}</p>
         <table className="gauges"><thead><tr><th scope="col">능력치</th><th scope="col">{a.name}</th><th scope="col">{b.name}</th></tr></thead><tbody>
@@ -56,7 +59,7 @@ export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
       </section>
       <section><h2>다른 상대와 붙여 보기</h2><Picker teams={collectable(s)} a={a.id} b={rivalsOf(s, a, 4).find((t) => t.id !== b.id)?.id} />
         <ul className="pairs">{[a, b].map((t) => <li key={t.id}><Link href={brandPath(t)}>{t.name} 선수단 보기 (전력 {teamPower(t)})</Link></li>)}</ul>
-        <p className="muted">경기 결과는 AI 추천 순위로 만든 게임 속 승부예요. 어느 브랜드의 제품이 더 좋은지를 뜻하지 않아요.</p></section>
+        <p className="muted">경기 결과는 AI 추천 순위로 만든 게임 속 승부예요. 어느 브랜드의 제품이 더 좋은지를 뜻하지 않아요.</p></section></div>
     </Site>
   );
 }

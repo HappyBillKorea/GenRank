@@ -1,14 +1,13 @@
 import { rateOf, countOf, percent, type Vote } from "@/game/votes";
 
-/** AI마다 몇 번 꺼냈는지. 위가 가장 자주 꺼낸 AI, 아래가 외면한 AI */
+/** AI마다 한 레인씩인 달리기 트랙. 자주 꺼낸 AI일수록 멀리 달려가 있고, 한 번도 꺼내지 않은 AI는 출발선에 서 있다. */
 export function Bars({ votes, label }: { votes: Vote[]; label: string }) {
   return (
     <ul className="votes" aria-label={label} data-votes>
       {votes.map((v) => (
         <li key={v.name} data-none={v.mentions === 0 || undefined}>
-          <span>{v.name}</span><b>{percent(v)}%</b>
+          <span>{v.name}</span><small>{v.mentions === 0 ? `${v.trials}번 물어도 0번` : countOf(v)}</small><b>{percent(v)}%</b>
           <i aria-hidden><i style={{ width: `${rateOf(v) * 100}%` }} /></i>
-          <small>{v.mentions === 0 ? `${v.trials}번 물어도 0번` : countOf(v)}</small>
         </li>
       ))}
     </ul>

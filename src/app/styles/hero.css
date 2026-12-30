@@ -71,3 +71,28 @@
   line-height: 1.5;
   color: #c9d6ce;
 }
+
+/* PC: 왼쪽에 할 일, 오른쪽에 감독과 선수들 */
+@media (min-width: 1000px) {
+  .hero {
+    grid-template-columns: minmax(0, 500px);
+    justify-content: start;
+    justify-items: start;
+    align-content: center;
+    min-height: min(calc(100svh - 90px), 720px);
+    text-align: left;
+  }
+  .hero::before {
+    inset: 0 calc(50% - 50vw);
+    background:
+      linear-gradient(90deg, var(--bg) 38%, rgb(10 18 14 / 0.3) 62%, transparent 80%),
+      linear-gradient(transparent 66%, var(--bg) 98%),
+      url(/art/cover.webp) 100% 16% / 62vw auto no-repeat;
+  }
+  .hero .title {
+    font-size: 104px;
+  }
+  .hero .lead {
+    font-size: 24px;
+  }
+}

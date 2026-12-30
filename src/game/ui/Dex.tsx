@@ -17,7 +17,9 @@ export function Dex({ save, snap, commit }: { save: Save; snap: Snapshot; commit
   const got = teams.filter((t) => save.unlocked[t.id]).length;
   return (
     <>
-      <div className="row"><h2>도감</h2><b className="big" data-dex>{got} / {teams.length} 팀</b></div>
+      <section className="album"><h2>도감</h2><p data-dex><b>{got}</b> / {teams.length} 팀</p>
+        <span className="album-bar" role="progressbar" aria-valuemin={0} aria-valuemax={teams.length} aria-valuenow={got} aria-label="모은 팀"><i style={{ width: `${(got / teams.length) * 100}%` }} /></span>
+      </section>
       <p className="muted">여러 카테고리 순위에 오른 브랜드일수록 선수층이 두꺼워요. 점 하나가 실제 순위 기록 하나예요.</p>
       <div className="seg" role="group" aria-label="포지션">
         <button aria-pressed={!pos} onClick={() => setPos(null)}>전체</button>

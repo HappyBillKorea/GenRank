@@ -59,7 +59,7 @@ export function ShareCard({ card, path, text, open: shown = false, alt }: { card
   return (
     <div className="share" data-sharebox>
       <canvas ref={ref} width={CARD.w} height={CARD.h} className="sharecard" role="img" aria-label={alt} hidden={!open} data-sharecard />
-      <button className={`btn ${shown ? "btn-sub" : ""}`} onClick={share} disabled={busy} data-share><Share2 size={20} aria-hidden /> {busy ? "카드 만드는 중" : "결과 카드 공유"}</button>
+      <button className="btn btn-sub" onClick={share} disabled={busy} data-share><Share2 size={20} aria-hidden /> {busy ? "카드 만드는 중" : "결과 카드 공유"}</button>
       {open && <div className="two"><button className="btn btn-sub" onClick={save} data-download><Download size={20} aria-hidden /> 이미지 저장</button><button className="btn btn-sub" onClick={copy} data-copy>같은 대진 주소 복사</button></div>}
       {msg && <p role="status">{msg}</p>}
     </div>

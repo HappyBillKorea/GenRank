@@ -40,10 +40,12 @@ export function Ranking({ link, onBack, onJoin }: { link: Link | null; onBack: (
           <LeagueTabs value={league} keys={LEAGUES.map((l) => l.key)} onChange={pick} />
           <h2 data-rank-title>{league ? `${leagueName(league)} 감독 순위` : "통합 감독 순위"}</h2>
           {data?.mine && <p className="notice" data-my-rank>{data.mine.rank ? `${league ? leagueName(league) : "전체"} 감독 ${data.total}명 중 ${data.mine.rank}위` : needMore(data.mine)}</p>}
-          {!link && <div className="box invite"><p>계정을 만들면 지금까지의 전적으로 순위에 올라요.</p><button className="btn" onClick={onJoin}>계정 만들기</button></div>}
-          {fail ? <div className="box"><p>{fail}</p><button className="linkbtn" onClick={() => setAgain(again + 1)}>다시 불러오기</button></div>
+          {!link && <div className="invite"><p>계정을 만들면 지금까지의 전적으로 순위에 올라요.</p><button className="btn" onClick={onJoin}>계정 만들기</button></div>}
+          {fail ? <div className="invite"><p>{fail}</p><button className="linkbtn" onClick={() => setAgain(again + 1)}>다시 불러오기</button></div>
             : !data ? <p className="muted">순위를 불러오는 중이에요.</p>
-              : data.rows.length === 0 ? <p className="muted">아직 순위에 오른 감독이 없어요. {RANK_MIN_GAMES}경기를 먼저 마치면 1위예요.</p> : (
+              : data.rows.length === 0 ? <><ol className="podium empty-podium" aria-hidden>{[2, 1, 3].map((n) => <li key={n} data-place={n}><small>빈자리</small><i>{n}</i></li>)}</ol><p>아직 순위에 오른 감독이 없어요. {RANK_MIN_GAMES}경기를 먼저 마치면 1위예요.</p></> : (
+                <>
+                <ol className="podium" aria-hidden>{[1, 0, 2].map((i) => { const r = data.rows[i]; return <li key={i} data-place={i + 1}>{r ? <><b>{r.nickname}</b><small>승점 {r.points}</small></> : <small>빈자리</small>}<i>{i + 1}</i></li>; })}</ol>
                 <table className="table">
                   <thead><tr><th scope="col">순위</th><th scope="col">감독</th><th scope="col">승무패</th><th scope="col">승률</th><th scope="col">승점</th></tr></thead>
                   <tbody>
@@ -54,6 +56,7 @@ export function Ranking({ link, onBack, onJoin }: { link: Link | null; onBack: (
                     ))}
                   </tbody>
                 </table>
+                </>
               )}
           <p className="muted">{league ? "이 리그에서 " : ""}{RANK_MIN_GAMES}경기 이상 치른 감독의 순위예요.</p>
         </section>

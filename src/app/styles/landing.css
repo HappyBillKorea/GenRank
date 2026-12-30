@@ -385,9 +385,6 @@
   .site {
     max-width: 640px;
   }
-  .hero::before {
-    background-size: auto, cover;
-  }
   .shots {
     justify-items: center;
   }

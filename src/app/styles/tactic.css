@@ -1,0 +1,489 @@
+/* 작전판: 발견과 선발 배치를 그린 그림. 색의 뜻은 어디서나 같다(금색 = 주인공, 흰색 = 상대) */
+.tactic {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.d-big {
+  font-family: var(--big);
+}
+.d-text {
+  font-family: "Pretendard Variable", Pretendard, sans-serif;
+  font-weight: 800;
+}
+.d-label {
+  fill: #fff;
+  paint-order: stroke;
+  stroke: #0c2b1c;
+  stroke-width: 4px;
+}
+.scale {
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  margin: 4px 0 2px;
+}
+
+/* 신문 1면: 큰 제호, 날짜줄, 머리기사 */
+.masthead h1 {
+  font: 400 clamp(46px, 14.5vw, 104px)/1 var(--big);
+  letter-spacing: -0.01em;
+}
+.dateline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  padding: 9px 0 8px;
+  border-block: 3px double #56685d;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--gold);
+}
+.facts li > h3 {
+  font: 400 25px/1.28 var(--big);
+}
+.look-paper .facts > li:first-child > h3 {
+  font-size: 34px;
+  line-height: 1.2;
+}
+.facts li > .tactic {
+  margin-bottom: 6px;
+}
+.facts .why {
+  padding-left: 0;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* 달리기 트랙: AI 한 곳이 한 레인. 멀리 갈수록 자주 추천한 것이다 */
+.votes {
+  gap: 0;
+  padding: 4px 0;
+  border-block: 3px solid #e9efe9;
+  background: #6f3526;
+}
+.votes li,
+.facts .votes li {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0 10px;
+  align-items: center;
+  min-height: 58px;
+  padding: 8px 14px 30px;
+  border: 0;
+  border-bottom: 2px solid rgb(255 255 255 / 0.55);
+}
+.votes li:last-child {
+  border-bottom: 0;
+}
+.votes li > span {
+  font-weight: 800;
+  color: #fff;
+}
+.votes li > small,
+.votes [data-none] > small {
+  grid-column: auto;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffe9df;
+}
+.votes li > b,
+.votes [data-none] > b {
+  min-width: 48px;
+  text-align: right;
+  color: #ffd97a;
+}
+.votes li > i {
+  position: absolute;
+  inset: auto 24px 14px 24px;
+  height: 0;
+  overflow: visible;
+  border-radius: 0;
+  border-top: 2px dotted rgb(255 255 255 / 0.55);
+  background: none;
+}
+.votes li > i > i {
+  position: relative;
+  top: -4px;
+  height: 6px;
+  background: #ffd97a;
+}
+.votes li > i > i::after {
+  content: "";
+  position: absolute;
+  right: -9px;
+  top: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #2b120b;
+  background: #ffd97a;
+}
+.votes [data-none] > i > i::after {
+  background: #fff;
+}
+.split-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.split-title b {
+  font: 400 84px/0.86 var(--big);
+  color: var(--gold);
+}
+.split-title small {
+  display: block;
+  font:
+    700 15px/1.4 "Pretendard Variable",
+    Pretendard,
+    sans-serif;
+  color: var(--sub);
+}
+
+/* 붙여 볼 상대: 승 · 무 · 패 비율이 한 줄 막대로 */
+.foes {
+  display: grid;
+}
+.foes li {
+  border-top: 1px solid var(--line);
+}
+.foes a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: baseline;
+  padding: 14px 0;
+}
+.foes b {
+  font: 400 20px/1.2 var(--big);
+}
+.foes a > span:nth-child(2) {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #c9d6ce;
+}
+.foes .share3 {
+  grid-column: 1 / -1;
+}
+.club-top .title-s {
+  font-size: 34px;
+}
+
+/* 뽑기: 조명 하나가 비추는 무대 */
+.page > .spot {
+  position: relative;
+  margin: -8px -18px 0;
+  padding: 28px 18px 20px;
+  background:
+    linear-gradient(to bottom, rgb(255 244 205 / 0.2), transparent 82%) 50% 0 / 100% 100%,
+    radial-gradient(ellipse 58% 34px at 50% 82%, rgb(255 236 180 / 0.2), transparent),
+    #060c09;
+  clip-path: none;
+}
+.spot::before,
+.spot::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 36%;
+  background: #060c09;
+  pointer-events: none;
+}
+.spot::before {
+  left: 0;
+  clip-path: polygon(0 0, 100% 0, 10% 100%, 0 100%);
+}
+.spot::after {
+  right: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 90% 100%);
+}
+.spot > * {
+  position: relative;
+  z-index: 1;
+}
+.oddsbar {
+  display: flex;
+  gap: 3px;
+  height: 22px;
+}
+.oddsbar i {
+  flex-basis: 0;
+  min-width: 8px;
+  background: var(--c, #7e8f86);
+}
+.oddsbar .d-elite,
+.oddsbar .d-lux {
+  background: var(--gold);
+}
+.page > .oddsbox {
+  gap: 14px;
+}
+.oddsbox .odds li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+/* 도감: 붙임딱지 앨범. 못 모은 자리는 점선 빈칸이다 */
+.page > .album {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px 12px;
+}
+.album h2 {
+  font: 400 40px/1 var(--big);
+}
+.album p {
+  font: 400 22px/1 var(--big);
+  color: var(--sub);
+}
+.album p b {
+  font: 400 58px/0.86 var(--big);
+  color: var(--gold);
+}
+.album-bar {
+  grid-column: 1 / -1;
+  height: 10px;
+  background: repeating-linear-gradient(90deg, #22322a 0 calc(100% / 31 - 2px), transparent 0 calc(100% / 31));
+}
+.album-bar i {
+  display: block;
+  min-width: 9px;
+  height: 100%;
+  background: var(--gold);
+}
+.page > .dexcat {
+  padding-top: 18px;
+}
+.dexcat h3 {
+  font: 400 21px/1.2 var(--big);
+}
+.dexcat h3 svg {
+  color: var(--gold);
+}
+.shade {
+  border: 2px dashed #4b6055;
+  background: #0c1511;
+}
+.shade img {
+  opacity: 0.42;
+}
+.shade span {
+  font-size: 40px;
+  color: #dfe8e2;
+}
+.shade small {
+  font-size: 13px;
+  color: #c3cfc8;
+}
+
+/* 감독 순위: 시상대 */
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  margin-top: 10px;
+}
+.podium li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: center;
+}
+.podium b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15.5px;
+}
+.podium small {
+  font-size: 13px;
+  color: var(--sub);
+}
+.podium i {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 62px;
+  margin-top: 4px;
+  background: #2a3b32;
+  font: 400 34px/1 var(--big);
+  color: #dfe8e2;
+}
+.podium [data-place="1"] i {
+  height: 112px;
+  background: var(--gold);
+  font-size: 58px;
+  color: #191203;
+}
+.podium [data-place="2"] i {
+  height: 84px;
+  background: #cfd8d2;
+  color: #14201a;
+}
+[data-ranking] .title-s {
+  font-size: 40px;
+}
+
+/* 가입과 로그인: 감독의 뒷모습이 걸린 구단 사무실 */
+.join-head {
+  position: relative;
+  display: grid;
+  align-content: end;
+  width: calc(100% + 36px);
+  height: 196px;
+  margin: -8px -18px 4px;
+  padding: 0 18px 14px;
+  background:
+    linear-gradient(rgb(10 18 14 / 0.1) 30%, rgb(10 18 14 / 0.82) 74%, var(--bg)),
+    url(/art/cover.webp) 50% 21% / 116% auto no-repeat;
+}
+.join-head h1 {
+  font: 400 36px/1.1 var(--big);
+  text-shadow: 0 2px 12px #000;
+}
+.account .input {
+  border-width: 0 0 2px;
+  border-radius: 4px 4px 0 0;
+  border-color: #6b8276;
+  background: #142019;
+  font-size: 17px;
+}
+.account .input:focus {
+  border-color: var(--gold);
+  outline: 0;
+}
+.account .fld label {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* PC: 넓은 화면에서는 단을 나눠 한눈에 본다 */
+@media (min-width: 1000px) {
+  .site {
+    max-width: 1120px;
+  }
+  .site-head {
+    padding-block: 24px 20px;
+  }
+  .site-head .logo {
+    font-size: 30px;
+  }
+  .site-head nav {
+    gap: 30px;
+    font-size: 17px;
+  }
+  .site-main.look-sheet {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: start;
+    gap: 64px;
+  }
+  .look-sheet .col:first-child {
+    position: sticky;
+    top: 24px;
+  }
+  .look-sheet .duel-art {
+    height: 260px;
+    margin-inline: 0;
+  }
+  .look-paper .facts {
+    grid-template-columns: 1fr 1fr;
+    gap: 44px 48px;
+  }
+  .look-paper .facts > li {
+    align-content: start;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+  }
+  .look-paper .facts:not(:has([data-votes])) > li:first-child {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: 40px;
+  }
+  .look-paper .facts > li:first-child > .tactic {
+    grid-row: 1 / span 6;
+  }
+  .look-paper .facts > li:first-child > h3 {
+    font-size: 46px;
+  }
+  .landing {
+    max-width: 1120px;
+  }
+  .landing .picks {
+    grid-template-columns: repeat(3, 1fr);
+    display: grid;
+    gap: 0 32px;
+  }
+  .landing .facts {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 36px;
+  }
+  .landing .facts li {
+    align-content: start;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .landing .shots {
+    grid-template-columns: repeat(2, 400px);
+    justify-content: space-evenly;
+  }
+}
+/* 단을 나누지 않는 읽는 화면은 글줄이 길어지지 않게 가운데로 모은다 */
+@media (min-width: 1000px) {
+  .site .site-main:not([class*="look-"]) {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+}
+/* PC 에서 게임을 할 때: 양옆을 흐린 경기장으로 채운다 */
+@media (min-width: 760px) {
+  body:has(.shell, .match, .splash) {
+    background: none;
+  }
+  body:has(.shell, .match, .splash)::before {
+    content: "";
+    position: fixed;
+    inset: -20px;
+    z-index: -1;
+    background:
+      linear-gradient(rgb(6 12 9 / 0.62), rgb(6 12 9 / 0.86)),
+      url(/art/cover.webp) 50% 30% / cover;
+    filter: blur(7px);
+  }
+  .shell,
+  .match,
+  .splash {
+    background: var(--bg);
+    box-shadow:
+      0 0 0 1px #26332b,
+      0 0 60px #000;
+  }
+  .shell {
+    min-height: 100vh;
+  }
+}
+
+/* 두 단으로 나뉘는 화면의 한 단. 휴대폰에서는 그대로 이어진다 */
+.col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section);
+}
+.col > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--in);
+}
+.facts li > h3.split-title {
+  font-size: 30px;
+}
+.dexcat h3 small {
+  font:
+    800 13px/1.5 "Pretendard Variable",
+    Pretendard,
+    sans-serif;
+}

@@ -8,6 +8,7 @@ import { brandPath, categoryPath, genrankBrand, genrankCategory } from "@/game/l
 import { collectable } from "@/game/save";
 import { statsOf, type BrandTeam, type CardData, type Snapshot } from "@/game/stats";
 import { Face, Source } from "@/game/ui/bits";
+import { RankScale } from "@/game/ui/draw";
 import { weekText } from "@/game/ui/text";
 
 /** 화면마다 제 제목 · 설명 · 대표 주소를 단다. 공유 그림은 각 폴더의 opengraph-image.tsx 가 만든다. */
@@ -17,11 +18,12 @@ export const meta = (title: string, description: string, path: string): Metadata
   twitter: { card: "summary_large_image", title, description },
 });
 
-export function Site({ snap, children }: { snap: Snapshot | null; children: React.ReactNode }) {
+/** look: PC 에서의 판짜기. paper 는 신문 1면, sheet 는 왼쪽에 요약을 세워 둔 두 단 */
+export function Site({ snap, look, children }: { snap: Snapshot | null; look?: "paper" | "sheet"; children: React.ReactNode }) {
   return (
     <div className="site">
       <header className="site-head"><Link href="/" className="logo">{GAME_NAME}</Link><nav aria-label="둘러보기"><Link href="/versus">맞대결</Link><Link href="/finds">발견</Link><Link href="/split">의견 갈림</Link></nav></header>
-      <main className="site-main">{snap ? children : <Waiting />}</main>
+      <main className={`site-main ${look ? `look-${look}` : ""}`}>{snap ? children : <Waiting />}</main>
       {snap && <Source snap={snap} />}
     </div>
   );
@@ -64,6 +66,7 @@ export function Records({ snap, cards, by }: { snap: Snapshot; cards: CardData[]
             <Face cat={c.cat} />
             <div><b className="rec-name">{href ? <Link href={href}>{name}</Link> : name}</b>
               <p><strong>{c.rank}위</strong> · {moved(c)} · AI {c.aiTotal}곳 중 {c.ai}곳이 언급</p>
+              <RankScale rank={c.rank} prev={c.prev} />
               <p className="muted">{why.join(" · ")}</p>
               {out && <From week={snap.week} links={[{ label: by === "category" ? `${c.label} 부문 순위` : `${c.team} 페이지`, href: out }]} />}
             </div>

@@ -18,7 +18,7 @@ export function Join({ mode, nickname, account, onMode, onBack, onDone }: Props)
   return (
     <main className="splash account" data-account={mode}>
       <button className="linkbtn back" onClick={onBack}><ArrowLeft size={18} aria-hidden /> 돌아가기</button>
-      <h1 className="title-s">{mode === "signup" ? "감독 계정 만들기" : "로그인"}</h1>
+      <header className="join-head"><h1>{mode === "signup" ? "감독 계정 만들기" : "로그인"}</h1></header>
       {mode === "signup" ? <Signup nickname={nickname} onMade={(me) => finish(me, true)} /> : <Login onIn={(me) => finish(me, false)} />}
       <p className="muted">{mode === "signup" ? "이미 계정이 있나요?" : "아직 계정이 없나요?"} <button className="linkbtn" onClick={() => onMode(mode === "signup" ? "login" : "signup")} data-mode>{mode === "signup" ? "로그인" : "계정 만들기"}</button></p>
     </main>

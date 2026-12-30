@@ -19,7 +19,7 @@ export function Gacha({ save, snap, commit }: { save: Save; snap: Snapshot; comm
   };
   return (
     <>
-      <section className="stage" aria-live="polite">
+      <section className="stage spot" aria-live="polite">
         {got ? (
           <div key={got.n} className="flip auto" data-reveal>
             <div className="flip-in"><div className="flip-back" aria-hidden /><div className="flip-front">{!got.duplicate && <span className="card-new">NEW</span>}<TeamCard team={got.team} /></div></div>
@@ -32,8 +32,9 @@ export function Gacha({ save, snap, commit }: { save: Save; snap: Snapshot; comm
         {got && got.team.id === save.team.id && <p className="stage-msg">지금 맡은 팀이에요</p>}
       </section>
       <button className="btn btn-xl" onClick={draw} disabled={!can} data-pull>{free ? "오늘의 무료 뽑기" : can ? `${PULL_COST}코인으로 뽑기` : `${PULL_COST - save.coins}코인 모자라요`}</button>
-      <section className="box" aria-labelledby="odds-h">
+      <section className="oddsbox" aria-labelledby="odds-h">
         <h2 id="odds-h">뽑기 확률</h2>
+        <span className="oddsbar" aria-hidden>{DEPTHS.map((d) => <i key={d} className={`d-${d}`} style={{ flexGrow: TEAM_ODDS[d] }} />)}</span>
         <ul className="odds">
           {DEPTHS.map((d, i) => <li key={d}><span className={`swatch d-${d}`} />{DEPTH_NAME[d]}<small>실제 선수 {i === 0 ? `${DEPTH_MIN[d]}명 이상` : [...new Set([DEPTH_MIN[d], DEPTH_MIN[DEPTHS[i - 1]] - 1])].join("~") + "명"}</small><b>{TEAM_ODDS[d]}%</b></li>)}
         </ul>
