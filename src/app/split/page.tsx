@@ -18,6 +18,7 @@ export default async function Page() {
       {s && <>
         <section className="masthead"><h1>AI 의견 갈림</h1><p className="dateline"><span>{weekText(s.week)}</span><span>브랜드 {list.length}팀</span><span>AI {top[0]?.d.votes.length ?? 0}곳</span></p><p>어떤 AI에게 묻느냐에 따라 추천에서 사라지는 브랜드가 있어요. AI별 언급 수로 브랜드 {list.length}팀의 갈림 정도를 쟀어요.</p><p className="muted">{HOW}</p></section>
         {!list.length && <p role="status" className="notice">이번 주 AI별 언급 수를 아직 받지 못했어요. 자료가 오면 여기에 나와요.</p>}
+        {!!list.length && <h2>가장 갈린 브랜드</h2>}
         <ol className="facts">{top.map(({ team: t, d }) => { const href = genrankBrand(t.slug), foe = rivalsOf(s, t, 1)[0]; return (
           <li key={t.id} data-divide={d.index}><h3 className="split-title"><b>{d.index}</b><span>{t.name}<small>AI 의견 갈림 지수</small></span></h3><p>{d.card.catName} {d.card.rank}위. AI마다 이름을 꺼낸 비율이에요.</p><Bars votes={d.votes} label={`${d.card.catName} 부문에서 AI마다 ${t.name}를 꺼낸 비율`} />
             <From week={s.week} links={[{ label: `${d.card.label} 부문 순위`, href: genrankCategory(d.card.cat) }, ...(href ? [{ label: t.name, href }] : [])]} />
