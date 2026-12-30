@@ -13,7 +13,9 @@ export type Gauge = { name: string; why: string; a: number; b: number };
 export type Versus = { win: number; draw: number; loss: number; goals: [number, number]; gauges: Gauge[]; shared: { a: CardData; b: CardData }[] };
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : 0);
-const cache = new Map<string, Versus>();
+// 서버가 켜질 때 미리 계산하는 코드와 화면 코드는 따로 묶이므로, 같은 저장소를 쓰도록 전역에 둔다.
+const kept = globalThis as unknown as { rankmonVersus?: Map<string, Versus> };
+const cache = (kept.rankmonVersus ??= new Map<string, Versus>());
 
 type Sum = { win: number; draw: number; gx: number; gy: number };
 /** 감독 없이 n판. 뒤진 상대만 전술을 바꾸는 규칙이 있어, 절반은 자리를 바꿔 치른다. 네 판마다 멈춰 다른 일에 자리를 내줄 수 있다. */
@@ -65,7 +67,7 @@ function fill(s: Snapshot, x: BrandTeam, y: BrandTeam, { win, draw, gx, gy }: Su
   ].filter((g) => g.a > 0 && g.b > 0).map((g) => ({ ...g, a: Math.round(g.a), b: Math.round(g.b) }));
   const other = new Map(y.cards.map((c) => [c.cat, c]));
   const v: Versus = { win, draw, loss: VERSUS_GAMES - win - draw, goals: [gx / VERSUS_GAMES, gy / VERSUS_GAMES], gauges, shared: x.cards.flatMap((c) => (other.has(c.cat) ? [{ a: c, b: other.get(c.cat)! }] : [])) };
-  if (cache.size > 400) cache.clear();
+  if (cache.size > 3000) cache.clear();
   cache.set(keyOf(s, x, y), v);
   return v;
 }

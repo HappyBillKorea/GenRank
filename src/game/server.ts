@@ -9,6 +9,8 @@ import { CategoriesResponse, CategoryGraphResponse, CategoryHistoryResponse, Mat
 import { CATEGORIES, GROWTH_WEEKS, MIN_TEAM_CARDS, positionOf, TRACK_PER_CATEGORY, type Pos } from "./config";
 import type { Snapshot, SnapRow } from "./stats";
 import { buildTable, type Extra, type Table } from "./table";
+import { collectable } from "./save";
+import { rivalsOf, warm } from "./versus";
 import type { Votes } from "./votes";
 
 // 게임 화면은 app_state 의 team_snapshot 한 줄만 읽는다. GenRank 를 부르는 것은 refreshGame(주간 갱신)뿐이다.
@@ -104,6 +106,8 @@ async function refreshExtra(s: Snapshot, votes: Votes) {
   await store(VOTES, votes);
   const old = await readExtra(), rest = () => new Promise<void>((ok) => setTimeout(ok, 30)); // 계산보다 쉬는 시간을 길게 두어 그동안에도 화면이 바로 열리게 한다
   if (old.table?.v !== 2 || old.table.week !== s.week) await store(EXTRA, { table: await buildTable(s, rest) });
+  // 브랜드 화면이 보여 주는 맞대결을 미리 계산해 둔다. 처음 연 사람이 기다리지 않게 한다.
+  for (const t of collectable(s)) for (const r of rivalsOf(s, t)) await warm(s, t, r, rest);
 }
 
 type Stored = Snapshot & { missing: number };
