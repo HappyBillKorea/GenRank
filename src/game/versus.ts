@@ -1,0 +1,54 @@
+// 브랜드 맞대결: 두 팀을 감독 없이 100판 붙여 본다. 경기 규칙은 게임과 같고, 주와 두 팀이 같으면 결과도 늘 같다.
+import { lineup } from "./daily";
+import { chanceAvg, createMatch, passAvg, power, type Match } from "./engine";
+import { playOut } from "./runner";
+import { collectable, teamPower } from "./save";
+import { seeded } from "./season";
+import { statsOf, type BrandTeam, type CardData, type Snapshot } from "./stats";
+
+export const VERSUS_GAMES = 100;
+export type Gauge = { name: string; why: string; a: number; b: number };
+export type Versus = { win: number; draw: number; loss: number; goals: [number, number]; gauges: Gauge[]; shared: { a: CardData; b: CardData }[] };
+
+const mean = (xs: number[]) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : 0);
+const cache = new Map<string, Versus>();
+
+export function versus(s: Snapshot, a: BrandTeam, b: BrandTeam): Versus {
+  const [x, y] = a.id < b.id ? [a, b] : [b, a], key = `${s.week}:${s.fetchedAt}:${x.id}:${y.id}`;
+  let v = cache.get(key);
+  if (!v) {
+    const tx = lineup(x), ty = lineup(y), rng = seeded(`versus:${s.week}:${x.id}:${y.id}`);
+    let [win, draw, gx, gy] = [0, 0, 0, 0];
+    for (let i = 0; i < VERSUS_GAMES; i++) {
+      // 뒤진 상대만 전술을 바꾸는 규칙이 있어, 절반은 자리를 바꿔 치른다.
+      const flip = i % 2 === 1, m = playOut(createMatch(flip ? ty : tx, flip ? tx : ty, Math.floor(rng() * 2 ** 31)));
+      const [p, q] = flip ? [m.score.away, m.score.home] : [m.score.home, m.score.away];
+      gx += p;
+      gy += q;
+      if (p > q) win += 1;
+      else if (p === q) draw += 1;
+    }
+    const field = (t: typeof tx) => t.field.map((p) => p.card), sta = (t: typeof tx) => mean(field(t).map((c) => statsOf(c).sta));
+    const gauges: Gauge[] = [
+      { name: "공격", why: "공격 자리 선수들의 부문 순위", a: power(tx).atk, b: power(ty).atk },
+      { name: "수비", why: "수비 자리 선수들의 부문 순위", a: power(tx).def, b: power(ty).def },
+      { name: "패스", why: "AI가 이름을 말할 때 참고한 사이트 수", a: passAvg(tx) ?? 0, b: passAvg(ty) ?? 0 },
+      { name: "찬스", why: "이름이 나온 질문의 비율", a: chanceAvg(tx) ?? 0, b: chanceAvg(ty) ?? 0 },
+      { name: "체력", why: "AI 답 100번 중 이름이 나온 횟수", a: sta(tx), b: sta(ty) },
+    ].filter((g) => g.a > 0 && g.b > 0).map((g) => ({ ...g, a: Math.round(g.a), b: Math.round(g.b) }));
+    const other = new Map(y.cards.map((c) => [c.cat, c]));
+    v = { win, draw, loss: VERSUS_GAMES - win - draw, goals: [gx / VERSUS_GAMES, gy / VERSUS_GAMES], gauges, shared: x.cards.flatMap((c) => (other.has(c.cat) ? [{ a: c, b: other.get(c.cat)! }] : [])) };
+    if (cache.size > 400) cache.clear();
+    cache.set(key, v);
+  }
+  if (x === a) return v;
+  return { win: v.loss, draw: v.draw, loss: v.win, goals: [v.goals[1], v.goals[0]], gauges: v.gauges.map((g) => ({ ...g, a: g.b, b: g.a })), shared: v.shared.map((c) => ({ a: c.b, b: c.a })) };
+}
+/** 직접 지휘하는 친선경기 한 판 */
+export const friendly = (a: BrandTeam, b: BrandTeam, seed: number): Match => createMatch(lineup(a), lineup(b), seed);
+
+/** 붙여 볼 만한 상대: 같은 부문에서 겨루는 팀을 먼저, 그다음 전력이 비슷한 팀 */
+export function rivalsOf(s: Snapshot, t: BrandTeam, n = 3): BrandTeam[] {
+  const mine = new Set(t.cards.map((c) => c.cat)), same = (x: BrandTeam) => x.cards.filter((c) => mine.has(c.cat)).length;
+  return collectable(s).filter((x) => x.id !== t.id).sort((x, y) => same(y) - same(x) || Math.abs(teamPower(x) - teamPower(t)) - Math.abs(teamPower(y) - teamPower(t)) || (x.id < y.id ? -1 : 1)).slice(0, n);
+}

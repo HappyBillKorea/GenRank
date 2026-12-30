@@ -1,8 +1,8 @@
-import { connection } from "next/server";
 import { siteUrl } from "@/config/site";
 import { DESCRIPTION, GAME_NAME, PAGE_TITLE } from "@/game/config";
-import { readSnapshot } from "@/game/server";
+import { OLD_SAVE_KEY, SAVE_KEY } from "@/game/save";
 import { Game } from "@/game/ui/Game";
+import { weekly } from "@/site/data";
 
 /** 검색 엔진이 읽는 구조화 데이터. 실제로 있는 사실만 적는다(평점이나 후기는 없다). */
 const jsonLd = () => {
@@ -17,17 +17,18 @@ const jsonLd = () => {
   };
 };
 
+/** 열 때마다 다른 세 팀을 보여 주되, 서버와 브라우저가 같은 팀을 그리게 서버가 정한다. */
+const pickFirst = () => ({ seed: crypto.randomUUID(), now: Date.now() });
+
 // 저장해 둔 이번 주 선수 자료만 읽는다. 이 화면은 GenRank 를 부르지 않는다.
 export default async function Page() {
-  await connection();
-  const snapshot = await readSnapshot().catch((e: Error) => {
-    console.error(`[game] 선수 자료를 읽지 못함: ${e.message}`);
-    return null;
-  });
+  const snapshot = await weekly(), first = pickFirst();
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, "\\u003c") }} />
-      <Game snapshot={snapshot} />
+      {/* 하던 기록이 있는 기기에서는 처음 온 사람용 첫 화면을 잠깐이라도 보이지 않게 가린다. */}
+      <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("${SAVE_KEY}")||localStorage.getItem("${OLD_SAVE_KEY}")||/[?&](team|a|go)=/.test(location.search))document.documentElement.dataset.played=""}catch(e){}` }} />
+      <Game snapshot={snapshot} first={first} />
     </>
   );
 }

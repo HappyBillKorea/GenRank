@@ -3,7 +3,7 @@
 import { POS_NAME } from "../config";
 import { reasons, summary, traitsOf } from "../evidence";
 import { statsOf, type CardData } from "../stats";
-import { Card } from "./bits";
+import { Card, CatFrom } from "./bits";
 import { Sheet } from "./Sheet";
 
 /** 선수 상세: 능력치마다 왜 그 숫자인지 쉬운 문장으로 보여 준다. */
@@ -23,6 +23,7 @@ export function Detail({ card, mates = [], loan, onClose, children }: { card: Ca
       ) : (
         <ul className="reasons">{reasons(card).map((r) => <li key={r.stat}><span>{r.stat}</span><b>{r.value}</b><p>{r.why}</p></li>)}</ul>
       )}
+      {!card.youth && <CatFrom card={card} />}
       {children}
     </Sheet>
   );

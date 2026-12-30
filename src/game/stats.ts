@@ -13,8 +13,9 @@ import { positionOf, SOURCES_FULL, YOUTH_BASE, YOUTH_STAMINA, type Pos, type Rar
 export type CardData = { id: string; label: string; cat: string; catName: string; teamId: string; team: string; rank: number; prev: number | null; ai: number; aiTotal: number; mentions: number; trials: number; asked: number | null; questions: number; sources: number | null; old: number | null; co: string[]; youth?: { pos: Pos; no: number } };
 /** 서버가 주는 한 주치 자료. brand·co 는 brands 의 번호 */
 export type SnapRow = [brand: number, rank: number, prev: number | null, ai: number, mentions: number, sources: number | null, old: number | null, asked: number | null];
-export type Snapshot = { week: string; fetchedAt: string; stale: boolean; brands: [id: string, name: string, co: number[]][]; cats: { key: string; name: string; aiTotal: number; trials: number; questions: number; rows: SnapRow[] }[] };
-export type BrandTeam = { id: string; name: string; cards: CardData[] };
+export type Snapshot = { week: string; fetchedAt: string; stale: boolean; brands: [id: string, name: string, co: number[], slug?: string | null][]; cats: { key: string; name: string; aiTotal: number; trials: number; questions: number; rows: SnapRow[] }[] };
+/** slug: GenRank 브랜드 페이지 주소에 쓰는 이름. 예전 저장본에는 없다 */
+export type BrandTeam = { id: string; name: string; cards: CardData[]; slug?: string | null };
 
 export type Stats = { pos: Pos; base: number; atk: number; def: number; sta: number; form: number; chance: number | null; pass: number | null; growth: number | null; all: boolean; special: boolean; rarity: Rarity };
 
@@ -60,8 +61,8 @@ export function teamsOf(s: Snapshot): Map<string, BrandTeam> {
   if (hit) return hit;
   const teams = new Map<string, BrandTeam>();
   for (const c of s.cats) for (const [b, rank, prev, ai, mentions, sources, old, asked] of c.rows) {
-    const [teamId, name, co] = s.brands[b];
-    const t = teams.get(teamId) ?? { id: teamId, name: nick(name), cards: [] };
+    const [teamId, name, co, slug] = s.brands[b];
+    const t = teams.get(teamId) ?? { id: teamId, name: nick(name), cards: [], slug };
     t.cards.push({ id: `${c.key}:${teamId}`, label: shortCat(c.name), cat: c.key, catName: c.name, teamId, team: nick(name), rank, prev, ai, aiTotal: c.aiTotal, mentions, trials: c.trials, asked, questions: c.questions, sources, old, co: co.map((i) => s.brands[i][0]) });
     teams.set(teamId, t);
   }

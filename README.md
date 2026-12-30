@@ -1,12 +1,80 @@
 # 랭크몬 감독
 
-> 브랜드 팀의 감독이 되는 게임
+> 유니클로냐 무신사냐, 말로 다투지 말고 AI 순위로 만든 팀끼리 붙여 보세요
 
-**플레이:** https://wonkrw.com · **데이터 출처:** [GenRank.com](https://www.genrank.com) API v2
+**플레이:** https://wonkrw.com · **시연 영상:** https://www.youtube.com/watch?v=p3ntx3iWAiU · **데이터 출처:** [GenRank.com](https://www.genrank.com) API v2
 
-브랜드가 축구팀이 되는 모바일 웹 감독 게임입니다. GenRank.com의 AI 추천 순위에 오른 카테고리 하나하나가 그 팀의 선수가 됩니다. 팀을 맡아 선수단을 짜고, 60초 동안 자동으로 진행되는 경기에 **선수 교체**와 **포메이션 변경**으로만 개입합니다. 로그인 없이 모두 할 수 있고, 계정은 선택입니다.
+| 첫 화면 | 브랜드 맞대결 | 승부처 | 이번 주 발견 |
+| --- | --- | --- | --- |
+| ![첫 화면](docs/screens/landing.png) | ![맞대결](docs/screens/versus.png) | ![승부처](docs/screens/clutch-1.png) | ![발견](docs/screens/finds.png) |
 
-브랜드와 무관한 비공식 게임입니다. 능력치는 이 게임의 규칙으로 계산한 값이며 GenRank.com의 평가나 브랜드의 품질을 뜻하지 않습니다.
+## 무엇인가
+
+브랜드가 축구팀이 되는 모바일 웹 감독 게임입니다. GenRank.com의 AI 추천 순위에 오른 카테고리 하나하나가 그 팀의 선수가 됩니다. 60초 동안 자동으로 진행되는 경기에 **교체 · 포메이션 · 승부처 선택**으로만 개입합니다. 로그인 없이 모두 할 수 있습니다.
+
+- **쓰는 사람과 순간:** 점심시간에 동료와 "유니클로냐 무신사냐"로 말이 갈린 사람. 폰에서 두 브랜드를 고르면 100판을 붙인 결과와 갈린 이유가 바로 나오고, 억울하면 1분짜리 경기를 직접 지휘해 뒤집습니다.
+- **다시 오는 이유:** 매일 자정에 바뀌는 오늘의 경기, 매주 새 측정으로 바뀌는 팀 전력과 "이번 주 발견".
+- **여기서만 보이는 사실:** 50개 부문을 가로질러 모아야 나오는 것을 근거와 함께 보여 줍니다. 예: 2026-12-20 주 패션 잡화 부문에서 Gucci는 AI 답 192번 중 43번, 무신사 스탠다드는 31번 나왔지만 순위는 무신사 스탠다드 4위, Gucci 5위였습니다. 코드는 `src/game/facts.ts`입니다.
+
+브랜드와 무관한 비공식 게임입니다. 능력치와 승패는 이 게임의 규칙으로 계산한 값이며 GenRank.com의 평가나 브랜드의 품질을 뜻하지 않습니다.
+
+## 실행 방법
+
+Node.js 20 이상과 PostgreSQL이 필요합니다. API 키는 서버 환경변수 `GENRANK_API_KEY`로만 읽습니다.
+
+```bash
+npm install
+cp .env.example .env   # DATABASE_URL, GENRANK_API_KEY 를 채웁니다
+npx prisma migrate deploy
+npm run refresh        # 이번 주 팀 자료 받기(약 10분)
+npm run dev            # http://localhost:3000
+```
+
+운영은 `npm run build` 뒤 `npm start`, 검사는 `npm test`입니다.
+
+## 쓴 GenRank.com API 경로
+
+기본 주소는 `https://www.genrank.com/api/v2`이고 모든 요청에 `language=ko`를 붙입니다. 부르는 코드는 `src/lib/genrank/client.ts`와 `src/game/server.ts`입니다.
+
+| 경로 | 쓰는 곳 |
+| --- | --- |
+| `GET /api/v2/runs` | 새 주 측정이 끝났는지 3시간마다 확인 |
+| `GET /api/v2/categories` | 부문마다 질문이 몇 개인지 |
+| `GET /api/v2/categories/{key}/rankings` | 순위 → 기본 능력치, 지난주 순위 → 컨디션, 브랜드 페이지 주소(`slug`) |
+| `GET /api/v2/categories/{key}/matrix` | AI별 언급 수 → 체력, 특성 |
+| `GET /api/v2/categories/{key}/graph` | 참고한 사이트 수 → 패스 |
+| `GET /api/v2/categories/{key}/history` | 4주 전 순위 → 성장성(비교할 수 있는 주만) |
+| `GET /api/v2/categories/{key}/questions` | 부문 화면의 "AI에게 이렇게 물었어요" |
+| `GET /api/v2/entities/{id}/overview` | 이름이 나온 질문 수 → 찬스 메이킹, 함께 언급된 브랜드 → 케미 |
+
+받은 응답은 PostgreSQL에 저장하고 화면은 저장한 것만 읽습니다. 새 측정 주가 끝나면 다시 받아 바꿉니다. 필드까지 적은 표는 아래 "쓰는 API 필드"에 있습니다.
+
+## 화면과 주소
+
+모두 서버에서 그려 첫 HTML에 내용이 들어 있고, 화면마다 제목 · 설명 · 공유 그림(`opengraph-image.tsx`)이 다릅니다. 자료 옆에는 "출처: GenRank.com", 측정 주, 그 자료가 나온 GenRank.com 페이지 링크가 붙습니다.
+
+| 주소 | 내용 |
+| --- | --- |
+| `/` | 두 브랜드 고르기, 팀 셋, 오늘의 경기, 이번 주 발견. 이어서 게임 |
+| `/versus`, `/versus/{브랜드}/{브랜드}` | 100판 결과, 능력치 비교, 함께 오른 부문 → 직접 지휘하기 |
+| `/brand/{브랜드}` | 팀 전력, 부문별 기록, 붙여 볼 만한 상대 → 감독 맡기 |
+| `/category/{부문 키}` | 부문 순위, AI에게 물은 질문 → 맞수 붙여 보기 |
+| `/finds` | 이번 주 발견 전체 |
+| `/sitemap.xml`, `/robots.txt` | 위 주소를 모두 알리고 검색을 막지 않음 |
+
+## 비었거나 늦거나 실패했을 때
+
+| 상황 | 화면에 나오는 글 |
+| --- | --- |
+| 이번 주 자료가 없음, DB가 5초 넘게 늦음 | "이번 주 팀 자료를 불러오고 있어요", 읽는 화면은 "이번 주 자료를 불러오지 못했어요". 브라우저에 남은 마지막 자료가 있으면 그것으로 시작 |
+| GenRank API가 멈추거나 한도를 넘음 | 저장한 지난 자료로 계속하고 출처 줄에 "(새 측정 받는 중)" 표시 |
+| 게임 코드를 받지 못함 | "게임을 불러오지 못했어요"와 다시 불러오기 버튼 |
+| 화면을 그리다 멈춤 | "화면을 불러오지 못했어요"와 다시 불러오기 버튼 |
+| 순위에 없는 브랜드 · 같은 브랜드를 고름 | 이유를 알리고 다시 고르게 함 |
+| 두 브랜드가 함께 오른 부문이 없음 | "함께 순위에 오른 부문은 없어요" |
+| 저장 데이터 손상 | 덮어쓰지 않고 먼저 알린 뒤 파일로 받아 두게 함 |
+
+가짜 브랜드나 예시 숫자로 채우지 않습니다.
 
 ## 작품 설명
 
@@ -193,6 +261,7 @@
 | `GET /categories/{key}/graph` | `sources.entities[].id` · `sources.links[].domain` `.entity_id` |
 | `GET /categories/{key}/history` | `weeks[].week_start` `.methodology_version` · `points[].week_start` `.entity_id` `.rank` |
 | `GET /entities/{id}/overview` | `categories[].key` `.questions` · `co_mentions[].id` |
+| `GET /categories/{key}/questions` | `questions[].slug` `.text` `.status` `.region_id` |
 | `GET /runs` | `runs[].week_start` `.scope` `.status` `.completed_at` |
 
 ### 뺀 변수
@@ -207,7 +276,7 @@
 ### 호출과 캐시
 
 - 화면은 GenRank를 부르지 않고 DB에 저장한 한 주치 자료만 읽습니다.
-- 서버가 3시간마다 `/runs`를 확인하고, 새 주 측정이 끝났을 때만 받습니다. 카테고리마다 3건, 게임에 나오는 브랜드마다 1건으로 모두 약 220건입니다. 선수마다 부르지 않습니다.
+- 서버가 3시간마다 `/runs`를 확인하고, 새 주 측정이 끝났을 때만 받습니다. 카테고리마다 4건, 게임에 나오는 브랜드마다 1건으로 모두 약 270건입니다. 선수마다 부르지 않습니다.
 - 한도는 응답 헤더로 확인합니다. 일요일(분당 10 · 하루 100)에 다 못 받으면 다음 날 이어서 받고, 그동안은 지난주 자료로 플레이합니다.
 - API가 멈추면 마지막 자료로 계속하고, 서버 자료도 없으면 브라우저에 남은 마지막 자료를 씁니다. 둘 다 없으면 오류 화면을 보여 줍니다. 가짜 브랜드는 만들지 않습니다.
 - API 키는 서버 환경변수 `GENRANK_API_KEY`로만 읽습니다.
@@ -253,22 +322,14 @@
 
 `src/game/config.ts`의 `GAME_NAME` 하나만 바꾸면 화면 · 메타 태그 · 공유 카드 · 앱 이름 · 대표 이미지가 함께 바뀝니다.
 
-## 실행
-
-Node.js 20 이상, PostgreSQL이 필요합니다.
-
-```bash
-npm install
-cp .env.example .env   # DATABASE_URL, GENRANK_API_KEY 를 채웁니다
-npx prisma migrate deploy
-npm run refresh        # 이번 주 팀 자료 받기(약 8분)
-npm run dev
-```
+## 명령
 
 | 명령 | 하는 일 |
 | --- | --- |
 | `npm test` | 공식 · 변수 반영 · 교체 · 더비 · 뽑기 · 임대 · 리그 · 저장 · 장면 테스트 |
 | `npm run e2e` | 390px 브라우저로 팀 선택부터 첫 경기 완주, 임대, 저장 유지까지(약 2분, `BASE` `OUT`) |
+| `npm run e2e:pages` | 자바스크립트 없는 첫 HTML · 화면별 메타 · GenRank 링크와 측정 주 · 맞대결에서 친선경기까지 |
+| `npm run e2e:keep` | 첫 경기 버튼 · 포메이션 유지(약 1분) |
 | `npm run e2e:motion` | 연출 순간 캡처 · 체력별 속도 · 프레임(약 1분) |
 | `npm run e2e:sync` | 탭 숨김 · 2배속 · 바로보기 · 예약 · 중복 저장 · 중단된 경기(약 1분) |
 | `npm run e2e:account` | 가입 · 중복 · 병합 · 다른 브라우저 · 순위 · 탈퇴 · 도전 사다리(약 1분) |

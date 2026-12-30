@@ -1,0 +1,59 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { findTeam, brandPath, genrankBrand, genrankCategory, versusPath } from "@/game/links";
+import { eun, ga } from "@/game/ko";
+import { collectable, teamPower } from "@/game/save";
+import type { Snapshot } from "@/game/stats";
+import { rivalsOf, versus, VERSUS_GAMES } from "@/game/versus";
+import { artOf } from "@/game/ui/text";
+import { weekly } from "@/site/data";
+import { From, meta, Picker, Site } from "@/site/parts";
+
+const load = (s: Snapshot, p: { a: string; b: string }) => {
+  const a = findTeam(s, p.a), b = findTeam(s, p.b), ok = (id: string) => collectable(s).some((t) => t.id === id);
+  if (!a || !b || a.id === b.id || !ok(a.id) || !ok(b.id)) notFound();
+  return { a, b, v: versus(s, a, b) };
+};
+export async function generateMetadata({ params }: PageProps<"/versus/[a]/[b]">) {
+  const s = await weekly();
+  if (!s) return meta("브랜드 맞대결", "두 브랜드를 AI 추천 순위로 만든 팀으로 붙여 봐요.", "/versus");
+  const { a, b, v } = load(s, await params), [x, y] = a.id < b.id ? [a, b] : [b, a];
+  return meta(`${a.name} 대 ${b.name}, ${VERSUS_GAMES}판 붙이면 ${v.win}승 ${v.draw}무 ${v.loss}패`, `AI가 추천한 순위로 만든 팀끼리 붙였어요. 함께 오른 부문 ${v.shared.length}개의 순위와 승부가 갈린 이유까지. 출처: GenRank.com`, versusPath(x, y));
+}
+export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
+  const s = await weekly();
+  if (!s) return <Site snap={null}>{null}</Site>;
+  const { a, b, v } = load(s, await params), // 비슷한 팀끼리는 100판으로도 몇 판씩 흔들리므로, 15판 넘게 벌어졌을 때만 우세하다고 말한다.
+    lead = Math.abs(v.win - v.loss) < 15 ? null : v.win > v.loss ? a : b;
+  const best = [...v.gauges].sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b))[0], up = best && best.a !== best.b ? (best.a > best.b ? a : b) : null;
+  const ahead = v.shared.filter((c) => c.a.rank < c.b.rank).length;
+  return (
+    <Site snap={s}>
+      <section className="duel" data-versus>
+        <div className="duel-art" aria-hidden>{[a.cards[0].cat, (b.cards.find((c) => artOf(c.cat) !== artOf(a.cards[0].cat)) ?? b.cards[0]).cat].map((cat, i) => (
+          // eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림
+          <img key={i} src={artOf(cat)} alt="" />))}</div>
+        <h1 className="title-s">{a.name} 대 {b.name}</h1>
+        <p className="duel-score"><b>{v.win}</b><span>승</span><b>{v.draw}</b><span>무</span><b>{v.loss}</b><span>패</span></p>
+        <p>{lead ? `감독 없이 ${VERSUS_GAMES}판을 붙이면 ${ga(lead.name)} 더 많이 이겨요.` : `감독 없이 ${VERSUS_GAMES}판을 붙이면 팽팽해요. 지휘하기에 따라 뒤집히는 사이예요.`} 한 판 평균 {v.goals[0].toFixed(1)} 대 {v.goals[1].toFixed(1)}이에요.</p>
+        <a className="btn btn-xl" href={`/?a=${a.id}&b=${b.id}`} data-friendly>{a.name} 감독으로 직접 붙기</a>
+        <p className="muted">1분이면 끝나요. 교체와 승부처 선택으로 결과를 바꿔 보세요. <Link href={versusPath(b, a)}>{b.name} 편에서 보기</Link></p>
+      </section>
+      <section><h2>어디서 갈렸을까</h2>
+        <p>{up ? `${ga(up.name)} ${best.name}에서 가장 크게 앞서요. ${eun(best.name)} ${best.why}에서 나온 값이에요.` : "다섯 능력치가 거의 같아요."}</p>
+        <table className="gauges"><thead><tr><th scope="col">능력치</th><th scope="col">{a.name}</th><th scope="col">{b.name}</th></tr></thead><tbody>
+          {v.gauges.map((g) => <tr key={g.name}><th scope="row">{g.name}<small>{g.why}</small></th><td data-up={g.a > g.b || undefined}>{g.a}</td><td data-up={g.b > g.a || undefined}>{g.b}</td></tr>)}
+        </tbody></table>
+        <From week={s.week} links={[a, b].flatMap((t) => { const href = genrankBrand(t.slug); return href ? [{ label: t.name, href }] : []; })} />
+      </section>
+      <section><h2>함께 오른 부문 {v.shared.length}개</h2>
+        {v.shared.length === 0 ? <p>두 브랜드가 함께 순위에 오른 부문은 없어요. 서로 다른 분야의 팀이 맞붙는 경기예요.</p> : <>
+          <p>{a.name} {ahead}개, {b.name} {v.shared.length - ahead}개 부문에서 앞서요.</p>
+          <ul className="sames">{v.shared.map((c) => <li key={c.a.cat}><b>{c.a.catName}</b><span data-up={c.a.rank < c.b.rank || undefined}>{a.name} {c.a.rank}위</span><span data-up={c.b.rank < c.a.rank || undefined}>{b.name} {c.b.rank}위</span><From week={s.week} links={[{ label: `${c.a.label} 부문 순위`, href: genrankCategory(c.a.cat) }]} /></li>)}</ul></>}
+      </section>
+      <section><h2>다른 상대와 붙여 보기</h2><Picker teams={collectable(s)} a={a.id} b={rivalsOf(s, a, 4).find((t) => t.id !== b.id)?.id} />
+        <ul className="pairs">{[a, b].map((t) => <li key={t.id}><Link href={brandPath(t)}>{t.name} 선수단 보기 (전력 {teamPower(t)})</Link></li>)}</ul>
+        <p className="muted">경기 결과는 AI 추천 순위로 만든 게임 속 승부예요. 어느 브랜드의 제품이 더 좋은지를 뜻하지 않아요.</p></section>
+    </Site>
+  );
+}

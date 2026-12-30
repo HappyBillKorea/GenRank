@@ -1,7 +1,6 @@
 "use client";
 
 import { Archive, Armchair, Backpack, Banknote, Briefcase, Clapperboard, Coffee, CookingPot, CreditCard, Crown, Dumbbell, FileText, Gem, Glasses, GraduationCap, HandCoins, HousePlug, Image as ImageIcon, KeyRound, Landmark, Layers, Languages, LineChart, MessageSquareText, Mic, Music, NotebookPen, Package, PhoneOff, PiggyBank, Radio, Refrigerator, Search, Server, ShieldCheck, Shirt, ShoppingBag, ShoppingCart, Signal, Sparkles, Sprout, Tag, TicketsPlane, ToyBrick, Trophy, Utensils, UtensilsCrossed, Wind, BedSingle, type LucideIcon } from "lucide-react";
-import { CATEGORIES, positionOf } from "../config";
 
 // 카테고리 상징 아이콘
 const ICONS: Record<string, LucideIcon> = {
@@ -20,7 +19,3 @@ export function CatIcon({ cat, size = 24 }: { cat: string; size?: number }) {
   const I = ICONS[cat] ?? Trophy;
   return <I size={size} strokeWidth={2.2} aria-hidden />;
 }
-
-const ART = new Map(CATEGORIES.map((c) => [c.key, c.art]));
-/** 카테고리 → public/art 의 그림 이름. 유소년은 무늬 없는 회색 선수(골키퍼는 장갑 낀 그림) */
-export const artKey = (cat: string, keeper = false) => ART.get(cat) ?? (keeper && positionOf(cat) !== "GK" ? "youthgk" : "youth");

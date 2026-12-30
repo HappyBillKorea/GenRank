@@ -2,10 +2,10 @@
 export const GAME_NAME = "랭크몬 감독";
 export const TAGLINE = "브랜드 팀의 감독이 되는 게임";
 /** 첫 화면에서 게임을 소개하는 한 줄 */
-export const PITCH_LINE = "AI 순위가 만든 선수단으로, 브랜드 팀을 이끌어 보세요";
+export const PITCH_LINE = "유니클로냐 무신사냐, 말로 다투지 말고 AI 순위로 만든 팀끼리 붙여 보세요";
 /** 검색 결과와 공유 카드의 제목과 설명 */
 export const PAGE_TITLE = `${GAME_NAME} — AI 브랜드 순위가 선수 능력치가 되는 감독 게임`;
-export const DESCRIPTION = "ChatGPT·Gemini 등 AI가 추천하는 브랜드 순위를 선수 능력치로 바꿨습니다. 내 브랜드 팀의 감독이 되어 위 팀을 이기고 리그 1위에 도전하세요. 데이터 출처: GenRank.com";
+export const DESCRIPTION = "점심시간에 유니클로냐 무신사냐로 말이 갈렸다면 1분 만에 붙여 보세요. ChatGPT·Gemini 등 AI가 추천하는 브랜드 순위를 축구 선수 능력치로 바꾼 감독 게임입니다. 데이터 출처: GenRank.com";
 export const SOURCE = "출처: GenRank.com";
 export const DISCLAIMER = "브랜드와 무관한 비공식 게임";
 

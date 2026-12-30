@@ -51,6 +51,9 @@ export const OverviewResponse = z.object({
   partial: z.array(z.string()).nullish(),
 });
 
+// GET /categories/{key}/questions  → questions[](slug, text, status, region_id)
+export const QuestionsResponse = z.object({ questions: z.array(z.object({ slug: z.string(), text: z.string(), status: str, region_id: str })) });
+
 // GET /runs
 export const RunsResponse = z.object({
   runs: z.array(z.object({ week_start: z.string(), scope: str, status: z.string(), completed_at: str })),

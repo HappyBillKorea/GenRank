@@ -10,7 +10,7 @@ import { leagueName } from "../leagues";
 import { ladder } from "../season";
 import type { Rival, Settled } from "../save";
 import type { Snapshot } from "../stats";
-import { artOf, Source, weekText } from "./bits";
+import { artOf, Scorers, Source, weekText } from "./bits";
 
 const TITLE = { win: "승리", draw: "무승부", loss: "패배" };
 
@@ -86,6 +86,7 @@ export function Result({ match, rival, settled, rating, snap, onAgain, onRivals,
         <button className="btn btn-sub" onClick={() => onHome("gacha")}>뽑으러 가기</button>
         <button className="btn btn-sub" onClick={() => onHome("home")} data-home>홈으로</button>
       </div>
+      <Scorers match={match} snap={snap} />
       <Source snap={snap} />
     </main>
   );

@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, ChevronRight, Swords, Telescope } from "lucide-react";
 import { RANK_MIN_GAMES } from "../../config/account";
-import { DAILY_COINS, DEPTH_NAME, MAX_LOANS } from "../config";
+import { DAILY_COINS, DEPTH_NAME, MAX_LOANS, SOURCE } from "../config";
 import { dailyDone } from "../daily";
+import { factsOf } from "../facts";
 import { eun } from "../ko";
 import { autoDeck, cardMap, depthOf, groupOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, squadOf, switchTeam, weeklyForm, type Save } from "../save";
 import { leagueName } from "../leagues";
+import { brandPath, genrankCategory } from "../links";
 import { ladder } from "../season";
 import { linked, teamsOf, type CardData, type Snapshot } from "../stats";
 import type { Account } from "./account";
@@ -48,6 +51,8 @@ export function Home({ save, snap, commit, onPlay, onRivals, onDaily, onLeagues,
         <div className="row"><h2 data-league-name>{leagueName(groupOf(save))}</h2><button className="linkbtn" onClick={onLeagues} data-leagues-open>리그 고르기</button></div>
         <RankLine save={save} onOpen={onRivals} />
         <button className="rankline daily" onClick={onDaily} data-daily><CalendarDays size={22} aria-hidden /><span className="grow"><b>오늘의 경기</b><small>{done ? `${done.mine} ${done.us}:${done.them} ${done.rival}${done.streak > 1 ? ` · ${done.streak}일 연속` : ""}` : `모두가 같은 팀으로 겨루는 하루 한 판 · ${DAILY_COINS}코인`}</small></span><ChevronRight size={20} aria-hidden /></button>
+        <Link className="rankline" href="/versus" data-versus-open><Swords size={22} aria-hidden /><span className="grow"><b>브랜드 맞대결</b><small>두 브랜드를 골라 100판 붙여 보기</small></span><ChevronRight size={20} aria-hidden /></Link>
+        <Link className="rankline" href="/finds"><Telescope size={22} aria-hidden /><span className="grow"><b>이번 주 발견</b><small>{factsOf(snap)[0]?.title}</small></span><ChevronRight size={20} aria-hidden /></Link>
         {link ? <button className="rankline small" onClick={onRanking} data-total-rank><span className="grow">{!rank ? "전체 감독 순위 보기" : rank.rank ? <b>전체 감독 중 {rank.rank}위</b> : `전체 감독 순위: ${needMore(rank)}`}</span></button>
           : <p className="muted" data-invite>계정을 만들면 다른 기기에서 이어 하고, {RANK_MIN_GAMES}경기부터 전체 감독 순위에 올라요. <button className="linkbtn" onClick={() => onJoin("signup")} data-signup>계정 만들기</button> <button className="linkbtn" onClick={() => onJoin("login")}>로그인</button></p>}
       </section>
@@ -74,13 +79,14 @@ export function Home({ save, snap, commit, onPlay, onRivals, onDaily, onLeagues,
         <section className="box formbox" aria-labelledby="up-h" data-risers>
           <div className="row"><h2 id="up-h">이번 주 급상승 선수</h2><button className="linkbtn" onClick={() => setSheet("loan")}>반값에 임대</button></div>
           <ul>{risers.map((c) => <li key={c.id}><Face cat={c.cat} /><span className="grow">{c.label}<em>{c.team}</em></span><span className="nums up">{c.prev}위 → <b>{c.rank}위</b></span></li>)}</ul>
+          <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{risers.map((c) => <a key={c.id} className="out" href={genrankCategory(c.cat)} target="_blank" rel="noopener">{c.label} 부문 순위</a>)}</p>
         </section>
       )}
 
       <section aria-labelledby="team-h">
         <div className="row"><h2 id="team-h">선발</h2><button className="linkbtn" onClick={() => commit(autoDeck(save))}>자동 편성</button></div>
         <Lineup save={save} commit={commit} />
-        <p className="muted hint">선수를 누르면 능력치의 이유를 보고 바꿀 수 있어요. 벤치: {save.bench.map((id) => map.get(id)!.label).join(", ")}</p>
+        <p className="muted hint">선수를 누르면 능력치의 이유를 보고 바꿀 수 있어요. <a className="linkbtn" href={brandPath(teamsOf(snap).get(save.team.id) ?? save.team)}>{save.team.name} 기록 모두 보기</a> 벤치: {save.bench.map((id) => map.get(id)!.label).join(", ")}</p>
         <p className="muted hint" data-list>경기 명단 {list.length}명은 실제 선수 {list.length - young}명과 유소년 {young}명이에요.{out.length > 0 && ` 포지션 자리가 차서 빠진 실제 선수: ${out.map((c) => c.label).join(", ")}`}</p>
         <div className="two">
           <button className="btn btn-sub" onClick={() => setSheet("loan")} data-loan>임대 영입 {save.loans.length}/{MAX_LOANS}</button>

@@ -1,16 +1,21 @@
 "use client";
 
 import { DISCLAIMER, DEPTH_NAME, POS_NAME, POS_SHORT, RARITY_NAME, SOURCE } from "../config";
-import { depthOf, headcount, teamPower } from "../save";
-import { statsOf, type BrandTeam, type CardData, type Snapshot } from "../stats";
-import { artKey, CatIcon } from "./icons";
+import { createContext, useContext } from "react";
+import { genrankCategory } from "../links";
+import { depthOf, teamPower } from "../save";
+import { summary } from "../evidence";
+import type { Match } from "../engine";
+import { statsOf, teamsOf, type BrandTeam, type CardData, type Snapshot } from "../stats";
+import { CatIcon } from "./icons";
+import { artOf, teamCount, weekText } from "./text";
+
+export { artOf, countText, teamCount, weekText } from "./text";
 
 export function FormMark({ v }: { v: number }) {
   return <span className={`form ${v > 0 ? "up" : v < 0 ? "down" : ""}`} aria-label={`컨디션 ${v > 0 ? "+" : ""}${v}`}>{v > 0 ? `▲${v}` : v < 0 ? `▼${-v}` : "–"}</span>;
 }
 
-/** 카테고리를 상징하는 선수 그림. 유소년은 무늬 없는 회색 선수다. */
-export const artOf = (cat: string, small?: boolean) => `/art/${artKey(cat)}${small ? "-s" : ""}.webp`;
 export function Face({ cat }: { cat: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림
   return <img src={artOf(cat, true)} alt="" width={96} height={96} draggable={false} className="face" />;
@@ -47,9 +52,6 @@ export function Card({ card, small, loan }: { card: CardData; small?: boolean; l
   );
 }
 
-/** "실제 선수 8명 · 유소년 4명". 선수층이 나오는 모든 화면이 이 글을 쓴다. */
-export const countText = (real: number, youth: number, loan = 0) => [`실제 선수 ${real}명`, loan > 0 && `임대 ${loan}명`, `유소년 ${youth}명`].filter(Boolean).join(" · ");
-export const teamCount = (t: BrandTeam) => { const n = headcount(t.cards, t.id, t.name); return countText(n.real, n.youth); };
 
 /** 선수층: 실제 카테고리 카드 한 장이 점 하나. 색은 그 카드의 희귀도 */
 export function Depth({ cards }: { cards: CardData[] }) {
@@ -79,7 +81,6 @@ export function TeamCard({ team, small, tag }: { team: BrandTeam; small?: boolea
   );
 }
 
-export const weekText = (w: string) => `${Number(w.slice(5, 7))}월 ${Number(w.slice(8, 10))}일 주 측정`;
 export function Source({ snap }: { snap: Snapshot }) {
   return (
     <footer className="source">
@@ -87,4 +88,19 @@ export function Source({ snap }: { snap: Snapshot }) {
       <p>{DISCLAIMER}. 능력치는 게임 규칙으로 계산한 값이에요.</p>
     </footer>
   );
+}
+
+/** 지금 쓰는 자료의 측정 주. 선수 상세처럼 자료를 따로 받지 않는 화면이 읽는다. */
+export const Week = createContext("");
+/** 자료 옆의 출처: GenRank 의 그 부문 순위와 측정 주 */
+export function CatFrom({ card, week }: { card: Pick<CardData, "cat" | "label">; week?: string }) {
+  const w = useContext(Week), at = week ?? w;
+  return <p className="from"><span>{SOURCE}{at && ` · ${weekText(at)}`}</span><a className="out" href={genrankCategory(card.cat)} target="_blank" rel="noopener">{card.label} 부문 순위</a></p>;
+}
+/** 골을 넣은 선수가 왜 강했는지. 유소년만 넣었으면 아무것도 그리지 않는다. */
+export function Scorers({ match, snap }: { match: Match; snap: Snapshot }) {
+  const by = new Map([...teamsOf(snap).values()].flatMap((t) => t.cards.map((c) => [c.id, c] as const)));
+  const cards = [...new Set(match.goals.map((g) => g.id))].flatMap((id) => by.get(id) ?? []).slice(0, 3);
+  if (!cards.length) return null;
+  return <section className="box scorers" data-scorers><h2>골을 만든 기록</h2><ul>{cards.map((c) => <li key={c.id}><Face cat={c.cat} /><div><b>{c.team} {c.label} {c.rank}위</b><p>{summary(c)}</p><CatFrom card={c} week={snap.week} /></div></li>)}</ul></section>;
 }

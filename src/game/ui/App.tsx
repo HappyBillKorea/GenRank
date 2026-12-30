@@ -10,16 +10,20 @@ import { detailsOf, PROFILE_KEY, readProfile, uuid, type Profile } from "../reco
 import { collectable, groupOf, myTeam, newSave, OLD_SAVE_KEY, openLeague, parseSave, rivalOf, SAVE_KEY, settle, SNAP_KEY, startable, syncWeek, type Loaded, squadOf, type Rival, type Save, type Settled } from "../save";
 import { leagueName, type LeagueKey } from "../leagues";
 import { bossOf, ladder } from "../season";
-import type { BrandTeam, Snapshot } from "../stats";
+import { teamsOf, type BrandTeam, type Snapshot } from "../stats";
+import { friendly, rivalsOf } from "../versus";
+import { eun } from "../ko";
 import { LINK_KEY, useAccount } from "./account";
-import { Source } from "./bits";
+import { Source, Week } from "./bits";
 import { Dex } from "./Dex";
 import { Gacha } from "./Gacha";
 import { Brief, lastMatch } from "./Brief";
 import { Broken } from "./Broken";
 import { DailyView } from "./DailyView";
+import { FriendlyEnd } from "./FriendlyEnd";
 import { Home } from "./Home";
 import { Join } from "./Join";
+import type { First } from "./Landing";
 import { Leagues, Opponents } from "./League";
 import { MatchView } from "./MatchView";
 import { PickTeam } from "./PickTeam";
@@ -45,12 +49,14 @@ function localSnapshot(): Snapshot | null {
   }
 }
 
-export default function App({ snapshot }: { snapshot: Snapshot | null }) {
+export default function App({ snapshot, first }: { snapshot: Snapshot | null; first: First }) {
   // 서버 자료가 없으면 이 기기에 남은 마지막 자료로 계속한다. 그것도 없으면 오류 화면.
   const [snap] = useState<Snapshot | null>(() => snapshot ?? localSnapshot());
+  // 저장본이 있는 기기에서 첫 화면을 가려 둔 표시를 걷는다(app/page.tsx).
+  useEffect(() => { delete document.documentElement.dataset.played; }, []);
   if (!snap || collectable(snap).length < 8 || startable(snap).length < 1)
     return <NotReady />;
-  return <Load snap={snap} fromServer={!!snapshot} />;
+  return <Week.Provider value={snap.week}><Load snap={snap} first={first} fromServer={!!snapshot} /></Week.Provider>;
 }
 
 /** 자료가 없을 때. 서버가 처음 자료를 받는 데 10분쯤 걸리므로, 준비되면 저절로 열리게 다시 불러온다. */
@@ -69,7 +75,7 @@ function NotReady() {
   );
 }
 
-type Screen = { at: "pick" } | { at: "tabs" } | { at: "rivals" } | { at: "leagues" } | { at: "brief"; rival: Rival } | { at: "daily"; daily: Daily; coins: number } | { at: "dailymatch"; daily: Daily } | { at: "ranking" } | { at: "account"; mode: "signup" | "login" } | { at: "match"; id: string; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
+type Screen = { at: "pick" } | { at: "tabs" } | { at: "rivals" } | { at: "leagues" } | { at: "brief"; rival: Rival } | { at: "daily"; daily: Daily; coins: number } | { at: "dailymatch"; daily: Daily } | { at: "friendly"; id: string; a: BrandTeam; b: BrandTeam; match: Match } | { at: "friendlyend"; a: BrandTeam; b: BrandTeam; start: Match; match: Match } | { at: "ranking" } | { at: "account"; mode: "signup" | "login" } | { at: "match"; id: string; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
 
 // 진행 중인 경기 표시. 이 탭에서만 보여서 다른 탭의 경기를 중단으로 잘못 알리지 않는다.
 const LIVE_KEY = "rankmon.live";
@@ -78,11 +84,19 @@ const live = {
   set: (id: string) => { try { sessionStorage.setItem(LIVE_KEY, id); } catch { /* 저장이 막힌 브라우저 */ } },
   clear: () => { try { sessionStorage.removeItem(LIVE_KEY); } catch { /* 저장이 막힌 브라우저 */ } },
 };
+type Asked = { kind: "duel"; a: BrandTeam; b: BrandTeam } | { kind: "team"; team: BrandTeam; daily: boolean };
+/** 맞대결 · 브랜드 화면에서 넘어온 부탁: ?a=&b= 친선경기, ?team= 이 팀 맡기, ?go=daily 오늘의 경기 */
+function asked(s: Snapshot): Asked | null {
+  const q = new URLSearchParams(window.location.search), of = (k: string) => collectable(s).find((t) => t.id === q.get(k)), a = of("a"), b = of("b"), t = teamsOf(s).get(q.get("team") ?? "");
+  if (a && b && a !== b) return { kind: "duel", a, b };
+  if (q.get("go") === "daily") return { kind: "team", team: dailyOf(s, Date.now()).mine, daily: true };
+  return t && startable(s).includes(t) ? { kind: "team", team: t, daily: false } : null;
+}
 /** 새 저장본이 있으면 그것을, 없으면 예전 스키마의 저장본을 읽는다. */
 const loadSave = (): Loaded => parseSave(read(SAVE_KEY) ?? read(OLD_SAVE_KEY));
 
 /** 저장본을 읽어 게임을 연다. 깨졌으면 아무것도 덮어쓰지 않고 먼저 알린다. */
-function Load({ snap, fromServer }: { snap: Snapshot; fromServer: boolean }) {
+function Load({ snap, first, fromServer }: { snap: Snapshot; first: First; fromServer: boolean }) {
   const [loaded, setLoaded] = useState<Loaded>(loadSave);
   const [round, setRound] = useState(0);
   const wipe = () => {
@@ -97,17 +111,25 @@ function Load({ snap, fromServer }: { snap: Snapshot; fromServer: boolean }) {
     if (logout) erase(LINK_KEY);
     wipe();
   };
-  return <Play key={round} snap={snap} fromServer={fromServer} loaded={loaded} onWipe={all} />;
+  return <Play key={round} snap={snap} first={first} fromServer={fromServer} loaded={loaded} onWipe={all} />;
 }
 
-function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer: boolean; loaded: Loaded; onWipe: (logout: boolean) => void }) {
-  const [save, setSave] = useState<Save | null>(() => (loaded.kind === "ok" ? syncWeek(loaded.save, snap) : null));
+function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; first: First; fromServer: boolean; loaded: Loaded; onWipe: (logout: boolean) => void }) {
+  const [ask] = useState(() => asked(snap));
+  const [save, setSave] = useState<Save | null>(() => (loaded.kind === "ok" ? syncWeek(loaded.save, snap) : ask?.kind === "team" ? newSave(snap, ask.team, Date.now()) : null));
+  // 이미 팀이 있는 사람이 다른 화면에서 "이 팀 맡기"를 눌렀을 때
+  const [denied, setDenied] = useState<BrandTeam | null>(() => (loaded.kind === "ok" && ask?.kind === "team" && !ask.daily && ask.team.id !== loaded.save.team.id ? ask.team : null));
+  const [start] = useState(() => (loaded.kind !== "ok" && ask?.kind === "team" && !ask.daily ? save : null));
   const [profile, setProfile] = useState<Profile>(() => {
     // 예전 저장본에서 옮겨 왔으면 처음 팀을 맡은 날이 시작일이다.
     const first = loaded.kind === "ok" ? Math.min(...Object.values(loaded.save.unlocked)) : Date.now();
     return readProfile(read(PROFILE_KEY), first);
   });
-  const [screen, setScreen] = useState<Screen>(() => ({ at: save ? "tabs" : "pick" }));
+  const [screen, setScreen] = useState<Screen>(() => {
+    if (ask?.kind === "duel") return { at: "friendly", id: uuid(), a: ask.a, b: ask.b, match: friendly(ask.a, ask.b, Math.floor(Math.random() * 2 ** 31)) };
+    if (ask?.kind === "team" && ask.daily) return { at: "daily", daily: dailyOf(snap, Date.now()), coins: 0 };
+    return { at: save && !start ? "tabs" : "pick" };
+  });
   const [tab, setTab] = useState<Tab>("home");
   const [saved, setSaved] = useState(true);
   // 경기 중에 새로고침하면 표시가 남아 있다. 그 경기는 전적에 넣지 않는다.
@@ -127,6 +149,7 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
   useEffect(() => {
     if (fromServer) write(SNAP_KEY, JSON.stringify(snap));
     live.clear();
+    if (ask) window.history.replaceState(null, "", "/"); // 새로고침해도 같은 일을 되풀이하지 않게 주소를 비운다
     write(PROFILE_KEY, JSON.stringify(profile));
     if (save) write(SAVE_KEY, JSON.stringify(save));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 열었을 때 한 번: 새 주 자료를 저장본에 반영
@@ -167,7 +190,15 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
       back();
     }} />;
   if (screen.at === "ranking") return <Ranking link={account.link} onBack={back} onJoin={() => join("signup")} />;
-  if (screen.at === "pick" || !save) return <PickTeam snap={snap} onChoose={choose} onPlay={(v) => { const r = rivalOf(snap, v, ladder(v.league.season, v.team.name).target.id, Math.random); if (r) kickoff(v, r); }} onLogin={account.link ? null : () => join("login")} />;
+  if (screen.at === "friendly") {
+    const { a, b, match } = screen;
+    return <MatchView key={screen.id} initial={match} derby={null} tag="친선경기" snap={snap} onWhistle={(m) => m} onResult={(m) => go({ at: "friendlyend", a, b, start: match, match: m })} />;
+  }
+  if (screen.at === "friendlyend") {
+    const { a, b } = screen;
+    return <FriendlyEnd {...screen} snap={snap} played={!!save} onAgain={() => go({ at: "friendly", id: uuid(), a, b, match: friendly(a, b, Math.floor(Math.random() * 2 ** 31)) })} onHome={back} />;
+  }
+  if (screen.at === "pick" || !save) return <PickTeam snap={snap} first={first} start={start} onChoose={choose} onPlay={(v) => { const r = rivalOf(snap, v, ladder(v.league.season, v.team.name).target.id, Math.random); if (r) kickoff(v, r); }} onLogin={account.link ? null : () => join("login")} />;
   if (screen.at === "rivals") return <Opponents save={save} snap={snap} onPlay={(id) => scout(save, id)} onBack={back} onLeagues={() => go({ at: "leagues" })} />;
   if (screen.at === "leagues") return <Leagues save={save} onBack={back} onPick={(k: LeagueKey) => { commit(openLeague(save, snap, k)); go({ at: "rivals" }); }} />;
   if (screen.at === "brief") return <Brief save={save} rival={screen.rival} commit={commit} onStart={() => kickoff(save, screen.rival)} onBack={() => go({ at: "rivals" })} />;
@@ -203,6 +234,7 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
       </header>
       {!saved && <p className="warn" role="alert">이 브라우저가 저장을 막아서 창을 닫으면 기록이 사라져요. 시크릿 모드라면 일반 창에서 열어 주세요.</p>}
       {stopped && <p className="warn" role="status" data-stopped>중단된 경기는 전적에 반영되지 않았어요. <button className="linkbtn" onClick={() => setStopped(false)}>확인</button></p>}
+      {denied && <p className="warn" role="status" data-denied>지금은 {save.team.name} 감독이에요. {save.unlocked[denied.id] ? `${eun(denied.name)} 홈의 "팀 바꾸기"에서 갈아탈 수 있어요.` : `${eun(denied.name)} 뽑기에서 데려오면 맡을 수 있어요.`} <button className="linkbtn" onClick={() => { setDenied(null); go({ at: "friendly", id: uuid(), a: denied, b: rivalsOf(snap, denied, 1)[0], match: friendly(denied, rivalsOf(snap, denied, 1)[0], Math.floor(Math.random() * 2 ** 31)) }); }}>친선경기로 지휘해 보기</button></p>}
       {account.state === "expired" && <p className="warn" role="status" data-expired>로그인이 끝났어요. 다시 로그인하면 이어서 저장돼요. <button className="linkbtn" onClick={() => join("login")}>로그인</button></p>}
       <main className="page">
         {tab === "home" && <Home save={save} snap={snap} commit={commit} onPlay={() => scout(save)} onRivals={() => go({ at: "rivals" })} onLeagues={() => go({ at: "leagues" })} onDaily={() => go({ at: "daily", daily: dailyOf(snap, Date.now()), coins: 0 })} account={account} onRanking={() => go({ at: "ranking" })} onJoin={join} />}

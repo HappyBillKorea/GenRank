@@ -1,10 +1,11 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { cachedGet, readLatestRun, type Cached, type LatestRun } from "@/lib/genrank/cache";
 import { waitForMinuteWindow } from "@/lib/genrank/budget";
 import { blockedUntil } from "@/lib/genrank/client";
-import { CategoriesResponse, CategoryGraphResponse, CategoryHistoryResponse, MatrixResponse, OverviewResponse, RankingsResponse } from "@/lib/genrank/schemas";
+import { CategoriesResponse, CategoryGraphResponse, CategoryHistoryResponse, MatrixResponse, OverviewResponse, QuestionsResponse, RankingsResponse } from "@/lib/genrank/schemas";
 import { CATEGORIES, GROWTH_WEEKS, MIN_TEAM_CARDS, positionOf, TRACK_PER_CATEGORY, type Pos } from "./config";
 import type { Snapshot, SnapRow } from "./stats";
 
@@ -15,7 +16,7 @@ type Matrix = z.infer<typeof MatrixResponse>;
 type Graph = z.infer<typeof CategoryGraphResponse>;
 type History = z.infer<typeof CategoryHistoryResponse>;
 type Overview = z.infer<typeof OverviewResponse>;
-export type RawCat = { key: string; name: string; aiTotal: number; trials: number; questions: number; rows: { id: string; name: string; rank: number; prev: number | null; ai: number; mentions: number; sources: number | null; old: number | null }[] };
+export type RawCat = { key: string; name: string; aiTotal: number; trials: number; questions: number; rows: { id: string; slug?: string | null; name: string; rank: number; prev: number | null; ai: number; mentions: number; sources: number | null; old: number | null }[] };
 
 /** 카테고리 하나의 순위 · 언급 · 출처 · 4주 전 순위를 합친다. 못 받은 변수는 null 로 두고 지어내지 않는다. */
 export function buildCategory(key: string, r: Rankings, m: Matrix, g: Graph | null, h: History | null, questions: number): RawCat | null {
@@ -32,7 +33,7 @@ export function buildCategory(key: string, r: Rankings, m: Matrix, g: Graph | nu
   // 언급 수를 받지 못한 브랜드는 체력을 지어낼 수 없으므로 선수로 쓰지 않는다.
   const rows = r.rankings.filter((x) => talk.has(x.id)).map((x) => {
     const t = talk.get(x.id)!;
-    return { id: x.id, name: x.name, rank: x.rank, prev: x.previous_rank ?? null, ai: t.ai, mentions: t.mentions, sources: sites.get(x.id)?.size ?? null, old: old?.get(x.id) ?? null };
+    return { id: x.id, slug: x.slug ?? null, name: x.name, rank: x.rank, prev: x.previous_rank ?? null, ai: t.ai, mentions: t.mentions, sources: sites.get(x.id)?.size ?? null, old: old?.get(x.id) ?? null };
   });
   return rows.length ? { key, name: r.category.name_ko, aiTotal: scored.size, trials: Math.max(...[...talk.values()].map((t) => t.trials)), questions, rows: rows.sort((a, b) => a.rank - b.rank) } : null;
 }
@@ -54,17 +55,22 @@ const countBrands = (raw: RawCat[]) => {
 };
 /** 카테고리별 순위를 브랜드별로 집계한다. 한 카테고리에만 나오는 브랜드는 팀이 될 수 없어 뺀다. */
 export function buildSnapshot(raw: RawCat[], over: Map<string, Overview>, week: string, fetchedAt: string): Snapshot {
-  const n = countBrands(raw), name = new Map(raw.flatMap((c) => c.rows.map((x) => [x.id, x.name] as const)));
+  const n = countBrands(raw), name = new Map(raw.flatMap((c) => c.rows.map((x) => [x.id, x.name] as const))), slug = new Map(raw.flatMap((c) => c.rows.map((x) => [x.id, x.slug ?? null] as const)));
   const ids = [...n].filter(([, k]) => k >= 2).map(([id]) => id), no = new Map(ids.map((id, i) => [id, i]));
   return {
     week, fetchedAt, stale: false,
-    brands: ids.map((id) => [id, name.get(id)!, (over.get(id)?.co_mentions ?? []).flatMap((c) => no.get(c.id) ?? [])]),
+    brands: ids.map((id) => [id, name.get(id)!, (over.get(id)?.co_mentions ?? []).flatMap((c) => no.get(c.id) ?? []), slug.get(id) ?? null]),
     cats: raw.map((c) => ({
       key: c.key, name: c.name, aiTotal: c.aiTotal, trials: c.trials, questions: c.questions,
       rows: c.rows.flatMap((x): SnapRow[] => (no.has(x.id) ? [[no.get(x.id)!, x.rank, x.prev, x.ai, x.mentions, x.sources, x.old, over.get(x.id)?.categories.find((k) => k.key === c.key)?.questions ?? null]] : [])),
     })),
   };
 }
+
+/** 부문 키 → [질문 slug, 질문] */
+export type Asks = Record<string, [slug: string, text: string][]>;
+const ASKS = "category_questions_v1";
+export const readAsks = async (key: string) => ((await prisma.appState.findUnique({ where: { key: ASKS } }))?.value as Asks | null | undefined)?.[key] ?? [];
 
 type Stored = Snapshot & { missing: number };
 async function load(): Promise<Stored | null> {
@@ -131,6 +137,16 @@ export async function refreshGame(run: LatestRun | null): Promise<string> {
     cats.push(cat);
     weeks.push(r.week_start);
   }
+  // 부문마다 AI에게 실제로 물은 질문. 게임 계산에는 쓰지 않고 부문 화면에서 근거로 보여 준다. 못 받아도 게임 자료는 그대로 쓴다.
+  const asks: Asks = {};
+  const keep = missing;
+  for (const c of cats) {
+    const q = await get(QuestionsResponse, `/categories/${c.key}/questions`, { limit: "20" }, "questions");
+    const list = q?.questions.filter((x) => (x.status ?? "active") === "active" && !x.region_id).slice(0, 8).map((x): [string, string] => [x.slug, x.text]);
+    if (list?.length) asks[c.key] = list;
+  }
+  missing = keep;
+  if (Object.keys(asks).length) await prisma.appState.upsert({ where: { key: ASKS }, create: { key: ASKS, value: asks }, update: { value: asks } });
   const over = new Map<string, Overview>();
   for (const [id, n] of countBrands(cats)) {
     if (n < MIN_TEAM_CARDS) continue;
@@ -147,7 +163,8 @@ export async function refreshGame(run: LatestRun | null): Promise<string> {
   const better = !!week && all && (missing === 0 || (complete && (!old || (old.week === week && missing < old.missing))));
   if (better) {
     const value: Stored = { ...buildSnapshot(cats, over, week, new Date().toISOString()), missing };
-    await prisma.appState.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
+    const json = value as unknown as Prisma.InputJsonValue; // slug 가 빈 자리일 수 있어 타입만 맞춘다
+    await prisma.appState.upsert({ where: { key: KEY }, create: { key: KEY, value: json }, update: { value: json } });
   }
   return `카테고리 ${cats.length}/${CATEGORIES.length} · 브랜드 ${over.size} · ${week ?? "?"} 주 · 4주 전 비교 ${trend ? "가능" : "불가"}${missing ? ` · 못 받음 ${missing}` : ""}${better ? " · 저장" : ""}`;
 }

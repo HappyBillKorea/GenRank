@@ -9,7 +9,8 @@ import { statsOf, type BrandTeam, type Snapshot } from "./stats";
 export type DailyResult = { day: string; us: number; them: number; rating: number; /** 감독이 아무것도 하지 않았을 때의 점수 */ auto: [number, number]; mine: string; rival: string; streak: number };
 export type Daily = { day: string; mine: BrandTeam; rival: BrandTeam; derby: string | null; match: Match; auto: [number, number] };
 
-function lineup(t: BrandTeam) {
+/** 감독이 손대지 않은 기본 출전 명단 */
+export function lineup(t: BrandTeam) {
   const squad = buildSquad(t.cards, t.id, t.name), { formation, xi } = bestXI(squad);
   const bench = squad.filter((c) => !xi.includes(c)).sort((a, b) => statsOf(b).base - statsOf(a).base).slice(0, 5);
   return makeTeam(t.name, formation, xi, bench);

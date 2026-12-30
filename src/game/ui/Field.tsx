@@ -6,7 +6,7 @@ import type { Side } from "../engine";
 import { BENCH, BUDGET, FX, type Scene } from "../motion";
 import type { MatchRunner } from "../runner";
 import { statsOf, type CardData } from "../stats";
-import { artKey } from "./icons";
+import { artKey } from "./art";
 import { place, type Box, type Tag } from "./labels";
 import { animate, CELL, drawDive, drawRig, newAnim, pages, PARTS, repeated, type Pose, type Anim } from "./rig";
 
