@@ -6,7 +6,7 @@ import { COME_BACK, GAME_NAME, PITCH_LINE, SOURCE } from "../config";
 import type { Board } from "../board";
 import { dailyOf } from "../daily";
 import type { Fact } from "../facts";
-import { brandPath, categoryPath, genrankCategory } from "../links";
+import { brandPath, categoryPath, genrankBrand, genrankCategory } from "../links";
 import { collectable, offerTeams, startable, teamPower } from "../save";
 import { seeded } from "../season";
 import type { BrandTeam, Snapshot } from "../stats";
@@ -41,6 +41,11 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
       </section>
 
       <div className="site-main">
+        <section data-moment>
+          <h2>12시 40분, 커피 사러 가는 길</h2>
+          <p>점심시간에 동료와 유니클로냐 무신사냐로 말이 갈린 30대 직장인이, 커피를 사러 가는 길에 폰을 꺼내 두 브랜드를 고르고 100판 결과로 바로 판가름해요. 진 쪽이 커피를 사고, 억울하면 진 팀을 1분 동안 직접 지휘해 뒤집어요.</p>
+        </section>
+
         <section>
           <h2>1분 동안 직접 지휘하는 경기</h2>
           <div className="shots">{SCREENS.map((s) => (
@@ -63,7 +68,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
                   <span className="grow"><b>{t.name}</b><small>{teamCount(t)}</small><Depth cards={t.cards} /></span>
                   <span className="rec-power"><b>{teamPower(t)}</b>전력</span>
                 </a>
-                <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{t.cards.slice(0, 2).map((c) => <a key={c.id} className="out" href={genrankCategory(c.cat)} target="_blank" rel="noopener">{c.label} {c.rank}위</a>)}</p>
+                <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{t.slug && <a className="out" href={genrankBrand(t.slug)!} target="_blank" rel="noopener">{t.name} GenRank 페이지</a>}{t.cards.slice(0, 2).map((c) => <a key={c.id} className="out" href={genrankCategory(c.cat)} target="_blank" rel="noopener">{c.label} {c.rank}위, 부문 GenRank 순위</a>)}</p>
               </li>
             ))}
           </ul>
@@ -74,6 +79,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
           <h2>매일 자정에 바뀌는 오늘의 경기</h2>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- 같은 주소라 새로 열어야 게임이 부탁을 읽는다 */}
           <a className="rankline" href="/?go=daily" data-today><CalendarDays size={22} aria-hidden /><span className="grow"><b>{daily.mine.name} 대 {daily.rival.name}</b><small>누구나 같은 팀으로 하루 한 판, 계정 없이 전국 순위에 올라요</small></span><ChevronRight size={20} aria-hidden /></a>
+          <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{[daily.mine, daily.rival].map((x) => <a key={x.id} className="out" href={genrankCategory(x.cards[0].cat)} target="_blank" rel="noopener">{x.name} {x.cards[0].label} {x.cards[0].rank}위, 부문 GenRank 순위</a>)}</p>
           {first.board && <><h3>오늘 전국 순위</h3><BoardList board={first.board} top={3} /></>}
           <Link className="btn btn-sub" href="/today">오늘의 순위와 두 팀 선발 보기</Link>
         </section>
@@ -87,7 +93,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
 
         <section>
           <h2>순위가 선수가 되는 방법</h2>
-          <p>부문 순위는 기본 능력치, AI가 이름을 꺼낸 횟수는 체력, 참고한 사이트 수는 패스가 돼요. 점심시간에 동료와 어느 브랜드가 위인지 말이 갈렸을 때 붙여 보고, 억울하면 직접 지휘해 뒤집어 보세요.</p>
+          <p>부문 순위는 기본 능력치, AI가 이름을 꺼낸 횟수는 체력, 참고한 사이트 수는 패스가 돼요.</p>
         </section>
         <div className="index">
           <details><summary>브랜드 {all.length}팀 모두 보기</summary><p>{all.map((t) => <a key={t.id} href={brandPath(t)}>{t.name}</a>)}</p></details>

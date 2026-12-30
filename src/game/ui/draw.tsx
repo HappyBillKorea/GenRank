@@ -7,6 +7,7 @@ import { statsOf } from "../stats";
 export type Draw =
   | { k: "table"; n: number; at: number; name: string }
   | { k: "lanes"; hi: { name: string; rate: number; text: string }; lo: { name: string; rate: number; text: string } }
+  | { k: "words"; name: string; hi: { ask: string; rate: number; text: string }; lo: { ask: string; rate: number; text: string } }
   | { k: "upset"; a: { name: string; power: number }; b: { name: string; power: number }; win: number }
   | { k: "ladders"; left: { label: string; rank: number }; right: { label: string; rank: number } }
   | { k: "marks"; n: number; on: number }
@@ -33,6 +34,7 @@ export function tellDraw(d: Draw): string {
   switch (d.k) {
     case "table": return `작전판: ${d.n}개의 말이 순위대로 놓여 있고 ${d.at}위 자리의 ${d.name}만 금색`;
     case "lanes": return `작전판: 두 갈래 길. ${d.hi.name}는 골문 쪽 ${Math.round(d.hi.rate * 100)}% 지점(${d.hi.text}), ${d.lo.name}는 ${Math.round(d.lo.rate * 100)}% 지점(${d.lo.text})`;
+    case "words": return `작전판: 두 갈래 길. ${d.name}는 “${d.hi.ask}”라고 물으면 골문 앞(${d.hi.text}), “${d.lo.ask}”라고 물으면 ${d.lo.rate ? "뒤처진 자리" : "출발점"}(${d.lo.text})`;
     case "upset": return `작전판: 전력 ${d.a.power}의 작은 금색 말 ${d.a.name}가 전력 ${d.b.power}의 큰 흰 말 ${d.b.name}를 100번 중 ${d.win}번 밀어낸다`;
     case "ladders": return `작전판: 위가 1위, 아래가 50위인 경기장에서 ${d.left.label} ${d.left.rank}위는 맨 위, ${d.right.label} ${d.right.rank}위는 ${d.right.rank > 35 ? "맨 아래쪽" : "아래쪽"}`;
     case "marks": return `작전판: 질문 ${d.n}개 자리 중 ${d.on}개만 금색으로 차 있고 나머지는 비어 있다`;
@@ -41,6 +43,8 @@ export function tellDraw(d: Draw): string {
   }
 }
 export function FactArt({ draw: d }: { draw: Draw }) {
+  // 묻는 말 그림은 두 갈래 길과 같은 모양이고, 이름 자리에 질문이 온다.
+  const lanes = d.k === "lanes" ? d : d.k === "words" ? { hi: { ...d.hi, name: cut(d.hi.ask, 17) }, lo: { ...d.lo, name: cut(d.lo.ask, 17) } } : null;
   return (
     <svg className="tactic" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tellDraw(d)} data-draw={d.k}>
       <title>{tellDraw(d)}</title>
@@ -49,7 +53,7 @@ export function FactArt({ draw: d }: { draw: Draw }) {
       <g fill="none" stroke="#ffffff" strokeOpacity=".22" strokeWidth="1.5"><rect x="8" y="8" width={W - 16} height={H - 16} /><path d={`M${W / 2} 8V${H - 8}`} /><circle cx={W / 2} cy={H / 2} r="26" /><path d={`M8 ${H / 2 - 34}h30v68h-30M${W - 8} ${H / 2 - 34}h-30v68h30`} /></g>
       {d.k === "table" && Array.from({ length: d.n }, (_, i) => { const col = i % 12, row = Math.floor(i / 12), me = i + 1 === d.at; return <Disc key={i} x={29 + col * 27.5} y={row ? 128 : me ? 74 : 82} r={me ? 17 : 10} text={i + 1} tone={me ? "gold" : "white"} />; })}
       {d.k === "table" && <T x={29 + ((d.at - 1) % 12) * 27.5 < 80 ? 20 : 29 + ((d.at - 1) % 12) * 27.5} y={44} size={17} fill={GOLD} anchor={29 + ((d.at - 1) % 12) * 27.5 < 80 ? "start" : "middle"}>{d.name}</T>}
-      {d.k === "lanes" && ([[d.hi, 58, "gold"], [d.lo, 126, "white"]] as const).map(([v, y, tone]) => { const x = 34 + v.rate * 282; return <g key={v.name}><path d={`M34 ${y}H316`} stroke={WHITE} strokeOpacity=".35" strokeWidth="2" /><path d={`M34 ${y}H${x}`} stroke={tone === "gold" ? GOLD : WHITE} strokeWidth="5" /><Disc x={x} y={y} r={15} tone={tone} /><T x={24} y={y - 21} anchor="start" size={14}>{cut(v.name, 22)}</T><T x={338} y={y - 21} anchor="end" size={14} fill={tone === "gold" ? GOLD : WHITE}>{v.text}</T></g>; })}
+      {lanes && ([[lanes.hi, 58, "gold"], [lanes.lo, 126, "white"]] as const).map(([v, y, tone]) => { const x = 34 + v.rate * 282; return <g key={v.name}><path d={`M34 ${y}H316`} stroke={WHITE} strokeOpacity=".35" strokeWidth="2" /><path d={`M34 ${y}H${x}`} stroke={tone === "gold" ? GOLD : WHITE} strokeWidth="5" /><Disc x={x} y={y} r={15} tone={tone} /><T x={24} y={y - 21} anchor="start" size={14}>{cut(v.name, 22)}</T><T x={338} y={y - 21} anchor="end" size={14} fill={tone === "gold" ? GOLD : WHITE}>{v.text}</T></g>; })}
       {d.k === "upset" && <><Dash d="M124 84H214" tip /><Disc x={88} y={84} r={25} text={d.a.power} /><Disc x={262} y={84} r={36} text={d.b.power} tone="white" /><T x={88} y={134} size={14} fill={GOLD}>{cut(d.a.name, 12)}</T><T x={262} y={142} size={14}>{cut(d.b.name, 12)}</T><T x={170} y={66} size={17} fill={GOLD}>{d.win}승</T></>}
       {d.k === "ladders" && (() => { const y = (r: number) => 30 + ((r - 1) / 49) * 108; return <><T x={20} y={34} anchor="start" size={12}>1위</T><T x={20} y={144} anchor="start" size={12}>50위</T><Dash d={`M124 ${y(d.left.rank)}L236 ${y(d.right.rank)}`} tip /><Disc x={106} y={y(d.left.rank)} r={16} text={d.left.rank} /><Disc x={254} y={y(d.right.rank)} r={16} text={d.right.rank} tone="white" /><T x={106} y={y(d.left.rank) + 34} size={14} fill={GOLD}>{cut(d.left.label, 9)}</T><T x={278} y={y(d.right.rank) + 5} size={14} anchor="start">{cut(d.right.label, 6)}</T></>; })()}
       {d.k === "marks" && Array.from({ length: d.n }, (_, i) => { const per = d.n > 6 ? Math.ceil(d.n / 2) : d.n, row = Math.floor(i / per), gap = 288 / per; return <Disc key={i} x={36 + gap / 2 + (i % per) * gap} y={d.n > 6 ? 54 + row * 60 : 84} r={19} text={i < d.on ? i + 1 : "?"} tone={i < d.on ? "gold" : "empty"} />; })}

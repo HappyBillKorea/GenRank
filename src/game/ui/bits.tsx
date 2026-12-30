@@ -95,7 +95,7 @@ export const Week = createContext("");
 /** 자료 옆의 출처: GenRank 의 그 부문 순위와 측정 주 */
 export function CatFrom({ card, week }: { card: Pick<CardData, "cat" | "label">; week?: string }) {
   const w = useContext(Week), at = week ?? w;
-  return <p className="from"><span>{SOURCE}{at && ` · ${weekText(at)}`}</span><a className="out" href={genrankCategory(card.cat)} target="_blank" rel="noopener">{card.label} 부문 순위</a></p>;
+  return <p className="from"><span>{SOURCE}{at && ` · ${weekText(at)}`}</span><a className="out" href={genrankCategory(card.cat)} target="_blank" rel="noopener">{card.label} 부문 GenRank 순위</a></p>;
 }
 /** 골을 넣은 선수가 왜 강했는지. 유소년만 넣었으면 아무것도 그리지 않는다. */
 export function Scorers({ match, snap }: { match: Match; snap: Snapshot }) {

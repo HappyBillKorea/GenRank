@@ -152,8 +152,8 @@ test("가입 입력: 어느 칸이 문제인지 알려 준다", () => {
   assert.equal(nicknameKey("Ab c"), nicknameKey("aＢＣ"));
 });
 
-test("순위 산정 방법: 화면 문구가 README 와 작품 설명에 같은 글자로 있다", () => {
-  for (const f of ["README.md", "docs/about.md"]) {
+test("순위 산정 방법: 화면 문구가 자세한 설명과 작품 설명에 같은 글자로 있다", () => {
+  for (const f of ["docs/DETAILS.md", "docs/about.md"]) {
     const text = readFileSync(f, "utf8");
     for (const { title, lines } of RULES) for (const x of [title, ...lines]) assert.ok(text.includes(x), `${f}: ${x}`);
   }

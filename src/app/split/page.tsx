@@ -21,11 +21,11 @@ export default async function Page() {
         {!!list.length && <h2>가장 갈린 브랜드</h2>}
         <ol className="facts">{top.map(({ team: t, d }) => { const href = genrankBrand(t.slug), foe = rivalsOf(s, t, 1)[0]; return (
           <li key={t.id} data-divide={d.index}><h3 className="split-title"><b>{d.index}</b><span>{t.name}<small>AI 의견 갈림 지수</small></span></h3><p>{d.card.catName} {d.card.rank}위. AI마다 이름을 꺼낸 비율이에요.</p><Bars votes={d.votes} label={`${d.card.catName} 부문에서 AI마다 ${t.name}를 꺼낸 비율`} />
-            <From week={s.week} links={[{ label: `${d.card.label} 부문 순위`, href: genrankCategory(d.card.cat) }, ...(href ? [{ label: t.name, href }] : [])]} />
+            <From week={s.week} links={[{ label: `${d.card.label} 부문 GenRank 순위`, href: genrankCategory(d.card.cat) }, ...(href ? [{ label: `${t.name} GenRank 페이지`, href }] : [])]} />
             <p className="acts-line"><a className="go" href={`/?a=${t.id}&b=${foe.id}`}>{t.name} 감독으로 {foe.name}전 시작</a><Link href={`${brandPath(t)}#votes`}>{t.name} 자세히</Link></p></li>); })}</ol>
         {list.length > 5 && <section><h2>나머지 브랜드</h2><table className="gauges divides"><thead><tr><th scope="col">브랜드</th><th scope="col">지수</th></tr></thead><tbody>
-          {list.slice(5).map(({ team: t, d }) => <tr key={t.id}><th scope="row"><Link href={`${brandPath(t)}#votes`}>{t.name}</Link><small>{d.card.label}: {d.votes[0].name} {countOf(d.votes[0])}, {d.votes[d.votes.length - 1].name} {countOf(d.votes[d.votes.length - 1])}</small></th><td>{d.index}</td></tr>)}
-        </tbody></table></section>}
+          {list.slice(5).map(({ team: t, d }) => <tr key={t.id}><th scope="row"><Link href={`${brandPath(t)}#votes`}>{t.name}</Link><small>{d.card.label}: {d.votes[0].name} {countOf(d.votes[0])}, {d.votes[d.votes.length - 1].name} {countOf(d.votes[d.votes.length - 1])} <a className="out" href={genrankCategory(d.card.cat)} target="_blank" rel="noopener">{d.card.label} 부문 GenRank 순위</a></small></th><td>{d.index}</td></tr>)}
+        </tbody></table><From week={s.week} links={[]} /></section>}
         <Index snap={s} />
       </>}
     </Site>

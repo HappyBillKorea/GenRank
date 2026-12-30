@@ -63,7 +63,7 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
   };
   const meta = async () => {
     const p = await (await browser.newContext()).newPage(), html = await (await p.request.get(BASE)).text(), get = (k, n) => html.match(new RegExp(`<meta ${k}="${n}" content="([^"]*)"`))?.[1];
-    const title = "랭크몬 감독 — AI 브랜드 순위가 선수 능력치가 되는 감독 게임", desc = "점심시간에 유니클로냐 무신사냐로 말이 갈렸다면 1분 만에 붙여 보세요. ChatGPT·Gemini 등 AI가 추천하는 브랜드 순위를 축구 선수 능력치로 바꾼 감독 게임입니다. 데이터 출처: GenRank.com";
+    const title = "랭크몬 감독 — AI 브랜드 순위가 선수 능력치가 되는 감독 게임", desc = "점심시간에 동료와 유니클로냐 무신사냐로 말이 갈린 30대 직장인을 위한 1분 판가름. ChatGPT·Gemini 등 AI가 추천하는 브랜드 순위를 축구 선수 능력치로 바꾼 감독 게임입니다. 데이터 출처: GenRank.com";
     check(html.includes(`<title>${title}</title>`) && get("name", "description") === desc, "제목과 설명"); check([get("property", "og:title"), get("name", "twitter:title")].every((x) => x === title) && [get("property", "og:description"), get("name", "twitter:description")].every((x) => x === desc) && get("name", "twitter:card") === "summary_large_image", "Open Graph · Twitter 카드");
     const img = get("property", "og:image"); check(/\/og\.png$/.test(img) && get("name", "twitter:image") === img && get("name", "robots") === "index, follow" && /<link rel="canonical" href="https?:/.test(html), `대표 이미지 ${img}, canonical ${html.match(/rel="canonical" href="([^"]+)"/)?.[1]}, robots ${get("name", "robots")}`);
     const r = await p.request.get(`${BASE}/og.png`), b = await r.body(); check(r.status() === 200 && r.headers()["content-type"] === "image/png" && b.readUInt32BE(16) === 1200 && b.readUInt32BE(20) === 630, `/og.png 1200×630, ${Math.round(b.length / 1024)}KB`);

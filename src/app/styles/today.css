@@ -206,4 +206,33 @@
   background: var(--gold);
 }
 
-.acts-line.center { justify-content: center; }
+.acts-line.center {
+  justify-content: center;
+}
+
+.nums-line dd a {
+  padding-block: 4px;
+  text-decoration: underline;
+  text-decoration-color: rgb(226 177 60 / 0.5);
+  text-underline-offset: 4px;
+}
+.said li {
+  padding-block: 10px;
+}
+[data-words] > div {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.only {
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.only b {
+  display: block;
+  color: var(--gold);
+  font-size: 14px;
+}

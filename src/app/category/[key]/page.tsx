@@ -27,10 +27,10 @@ export default async function Page({ params }: PageProps<"/category/[key]">) {
     <Site snap={s}>
       <section data-category><h1 className="title-s">{c.name}</h1>
         <p>게임에서는 {POS_NAME[positionOf(c.key)]} 자리예요. AI {c.aiTotal}곳에서 최근 4주 동안 받은 답 {c.trials}번을 셌어요.{loud && ` 가장 자주 불린 이름은 ${loud.team}, ${loud.mentions}번이에요.${loud.rank > 1 ? ` 그런데 순위는 ${loud.rank}위예요.` : ""}`}</p>
-        <From week={s.week} links={[{ label: `${c.name} 전체 순위`, href: genrankCategory(c.key) }]} />
+        <From week={s.week} links={[{ label: `${c.name} 부문 GenRank 순위`, href: genrankCategory(c.key) }]} />
       </section>
       {fit.length >= 2 && <section><h2>이 부문 맞수 붙여 보기</h2><Picker teams={fit.map((x) => ({ id: x.teamId, name: x.team }))} a={fit[0].teamId} b={fit[1].teamId} /></section>}
-      {asks.length > 0 && <section><h2>AI에게 이렇게 물었어요</h2><ul className="asks">{asks.map(([slug, text]) => <li key={slug}><Link href={questionPath(slug)}>{text}</Link> <Out href={genrankQuestion(slug)}>GenRank.com 원문</Out></li>)}</ul><From week={s.week} links={[]} /></section>}
+      {asks.length > 0 && <section><h2>AI에게 이렇게 물었어요</h2><ul className="asks">{asks.map(([slug, text]) => <li key={slug}><Link href={questionPath(slug)}>{text}</Link> <Out href={genrankQuestion(slug)}>이 질문의 GenRank 페이지</Out></li>)}</ul><From week={s.week} links={[{ label: `${c.name} 부문 GenRank 순위`, href: genrankCategory(c.key) }]} /></section>}
       <section><h2>팀으로 나오는 브랜드 {cards.length}곳</h2><p className="muted">여러 부문에 오른 브랜드만 게임의 팀이 돼요. 빠진 순위까지 모두 보려면 GenRank.com의 전체 순위를 보세요.</p><Records snap={s} cards={cards} by="brand" /></section>
       <Index snap={s} />
     </Site>

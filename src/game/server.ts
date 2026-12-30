@@ -11,7 +11,7 @@ import type { Snapshot, SnapRow } from "./stats";
 import { buildTable, type Extra, type Table } from "./table";
 import { collectable } from "./save";
 import { rivalsOf, warm } from "./versus";
-import { answerOf, type Answers } from "./asks";
+import { answerOf, type Answers, type Asks } from "./asks";
 import { addWeek, powerWeek, rankCats, type PowerWeek, type RankCat } from "./power";
 import type { Votes } from "./votes";
 
@@ -73,8 +73,6 @@ export function buildSnapshot(raw: RawCat[], over: Map<string, Overview>, week: 
   };
 }
 
-/** 부문 키 → [질문 slug, 질문] */
-export type Asks = Record<string, [slug: string, text: string][]>;
 const ASKS = "category_questions_v1";
 export const readAsks = async (): Promise<Asks> => (await saved<Asks>(ASKS)) ?? {};
 
@@ -95,14 +93,14 @@ export function squareVotes(v: Votes): Votes {
   return { ...v, cats: Object.fromEntries(Object.entries(v.cats).map(([k, c]) => [k, { trials: pad(c.trials), rows: Object.fromEntries(Object.entries(c.rows).map(([id, r]) => [id, pad(r)])) }])) };
 }
 
-const EXTRA = "week_extra_v2", VOTES = "ai_votes_v1", POWER = "power_weeks_v1", ANSWERS = "question_answers_v1";
+const EXTRA = "week_extra_v2", VOTES = "ai_votes_v1", POWER = "power_weeks_v1", ANSWERS = "question_answers_v2";
 const saved = async <T,>(key: string) => ((await prisma.appState.findUnique({ where: { key } }))?.value ?? null) as unknown as T | null;
 export const readVotes = () => saved<Votes>(VOTES);
 export const readPower = async () => (await saved<PowerWeek[]>(POWER)) ?? [];
 export const readAnswers = () => saved<Answers>(ANSWERS);
 export async function readExtra(): Promise<Extra> {
-  const [old, votes] = await Promise.all([saved<{ table: Table | null }>(EXTRA), readVotes()]);
-  return { table: old?.table ?? null, votes };
+  const [old, votes, asks, answers] = await Promise.all([saved<{ table: Table | null }>(EXTRA), readVotes(), readAsks(), readAnswers()]);
+  return { table: old?.table ?? null, votes, asks, answers };
 }
 const store = (key: string, v: object) => { const value = v as Prisma.InputJsonValue; return prisma.appState.upsert({ where: { key }, create: { key, value }, update: { value } }); };
 /** 발견에 쓰는 셈. 모두 붙여 보는 표는 오래 걸려서 주가 바뀐 때만 만든다. */

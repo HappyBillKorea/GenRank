@@ -19,9 +19,9 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
       const r = await p.goto(BASE + u, { waitUntil: "domcontentloaded" }).catch(() => null);
       if (r?.status() !== 200) { broken.push(`${u} ${r?.status() ?? "응답 없음"}`); continue; }
       const got = await p.evaluate(() => {
-        const has = (e) => /GenRank\.com · \d+월 \d+일 주 측정/.test(e.textContent) || /주 측정/.test(e.textContent), link = (e) => !!e.querySelector('a[href^="https://www.genrank.com/"]');
+        const has = (e) => /GenRank\.com · \d+월 \d+일 주 측정/.test(e.textContent) || /주 측정/.test(e.textContent), link = (e) => [...e.querySelectorAll('a[href^="https://www.genrank.com/"]')].some((a) => /GenRank/.test(a.textContent)) // 링크 글자에 무엇의 GenRank 페이지인지 적혀 있어야 한다;
         // 자료가 담긴 덩어리: 선수 기록, 발견, 갈림, 질문, 전력, 순위표, 부문
-        const list = [...document.querySelectorAll("[data-records] > li, [data-fact], li[data-divide], [data-question], [data-power], [data-category], .picks > li, .sames > li, #votes")];
+        const list = [...document.querySelectorAll("[data-versus], [data-brand] + section, .said > li, .asks > li, [data-records] > li, [data-fact], li[data-divide], [data-question], [data-power], [data-category], .picks > li, .sames > li, #votes")];
         return { waiting: !!document.querySelector("[data-waiting]"), foot: /주 측정/.test(document.querySelector(".source")?.textContent ?? ""), n: list.length, bad: list.filter((e) => !has(e) || !link(e)).map((e) => e.textContent.slice(0, 40)), links: [...document.querySelectorAll("a[href^='/']")].map((a) => new URL(a.href).pathname), canon: document.querySelector("link[rel=canonical]")?.href, title: document.title };
       });
       items += got.n; dup.set(got.title, [...(dup.get(got.title) ?? []), u]);

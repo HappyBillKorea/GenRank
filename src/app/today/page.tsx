@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { lineup, dailyOf } from "@/game/daily";
+import { genrankCategory } from "@/game/links";
 import { RULES } from "@/game/rules";
 import { kstDay, teamPower } from "@/game/save";
 import { BoardList } from "@/game/ui/board";
@@ -29,7 +30,7 @@ export default async function Page() {
         <p className="muted">계정이 없어도 순위에 올라요.</p></section>
       <section><h2>오늘 전국 순위</h2>{today ? <BoardList board={today} /> : <p role="status" className="notice">순위를 불러오지 못했어요. 경기는 할 수 있고, 잠시 뒤 새로고침하면 순위가 나와요.</p>}</section>
       {!!before?.total && <section><h2>{text(before.day)} 최종 순위</h2><BoardList board={before} top={3} /></section>}
-      </div><div className="col"><section><h2>두 팀의 선발</h2><Lineups us={lineup(d.mine)} them={lineup(d.rival)} names={[d.mine.name, d.rival.name]} /><From week={s.week} links={[]} /></section>
+      </div><div className="col"><section><h2>두 팀의 선발</h2><Lineups us={lineup(d.mine)} them={lineup(d.rival)} names={[d.mine.name, d.rival.name]} /><From week={s.week} links={[d.mine, d.rival].map((t) => ({ label: `${t.name} ${t.cards[0].label} ${t.cards[0].rank}위, 부문 GenRank 순위`, href: genrankCategory(t.cards[0].cat) }))} /></section>
       <section><h2>순위를 매기는 방법</h2><ol className="rule-lines">{rules.lines.map((l) => <li key={l}>{l}</li>)}</ol></section>
       <section><h2>오늘 맡을 {d.mine.name} 선수단</h2><Records snap={s} cards={d.mine.cards.slice(0, 5)} by="category" /><Link href="/finds">이번 주 발견 보기</Link></section></div>
     </Site>

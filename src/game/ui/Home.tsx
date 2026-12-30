@@ -99,7 +99,7 @@ export function Home({ fact, save, snap, commit, onPlay, onRivals, onDaily, onLe
         <section className="formbox" aria-labelledby="up-h" data-risers>
           <div className="row"><h2 id="up-h">이번 주 급상승 선수</h2><button className="linkbtn" onClick={() => setSheet("loan")}>반값에 임대</button></div>
           <ul>{risers.map((c) => <li key={c.id}><Face cat={c.cat} /><span className="grow">{c.label}<em>{c.team}</em></span><span className="nums up">{c.prev}위 → <b>{c.rank}위</b></span></li>)}</ul>
-          <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{risers.map((c) => <a key={c.id} className="out" href={genrankCategory(c.cat)} target="_blank" rel="noopener">{c.label} 부문 순위</a>)}</p>
+          <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{risers.map((c) => <a key={c.id} className="out" href={genrankCategory(c.cat)} target="_blank" rel="noopener">{c.label} 부문 GenRank 순위</a>)}</p>
         </section>
       )}
 

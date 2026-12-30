@@ -68,7 +68,7 @@ export function Records({ snap, cards, by }: { snap: Snapshot; cards: CardData[]
               <p><strong>{c.rank}위</strong> · {moved(c)} · AI {c.aiTotal}곳 중 {c.ai}곳이 언급</p>
               <RankScale rank={c.rank} prev={c.prev} />
               <p className="muted">{why.join(" · ")}</p>
-              <From week={snap.week} links={[{ label: own ? `${c.team} 페이지` : `${c.label} 부문 순위`, href: out }]} />
+              <From week={snap.week} links={[{ label: own ? `${c.team} GenRank 페이지` : `${c.label} 부문 GenRank 순위`, href: out }]} />
             </div>
             <span className="rec-power"><b>{statsOf(c).base}</b>능력치</span>
           </li>

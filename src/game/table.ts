@@ -1,4 +1,5 @@
 // 모두 붙여 보기: 선수층이 두꺼운 24팀이 서로 100판씩 치른 표. 부문 순위에는 없고 붙여 봐야 보이는 관계를 여기서 찾는다.
+import type { Answers, Asks } from "./asks";
 import { collectable, teamPower } from "./save";
 import type { Snapshot } from "./stats";
 import { versus, warm } from "./versus";
@@ -9,7 +10,7 @@ export type Line = { id: string; win: number; draw: number; loss: number };
 /** upsets: 전력이 낮은데도 크게 이기는 짝. 놀라운 순서 */
 export type Table = { v: 2; week: string; rows: Line[]; upsets: { a: string; b: string }[] };
 /** 스냅샷에 없어서 주간 갱신 때 따로 셈해 두는 것 */
-export type Extra = { table: Table | null; votes: Votes | null };
+export type Extra = { table: Table | null; votes: Votes | null; asks?: Asks; answers?: Answers | null };
 export const NO_EXTRA: Extra = { table: null, votes: null };
 
 export const points = (r: Line) => r.win * 3 + r.draw;
