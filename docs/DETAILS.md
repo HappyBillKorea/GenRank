@@ -2,7 +2,7 @@
 
 짧은 안내는 [README](../README.md)에 있습니다. 여기에는 디자인 결정, 규칙, 공식, API 필드, 계정과 저장 방식을 모두 적습니다.
 
-> 유니클로냐 무신사냐, 말로 다투지 말고 AI 순위로 만든 팀끼리 붙여 보세요
+> 점심시간에 동료와 유니클로냐 무신사냐로 갈린 30대 직장인이라면, AI 순위로 만든 두 팀을 100판 붙여 바로 판가름하세요
 
 **플레이:** https://wonkrw.com · **시연 영상:** https://www.youtube.com/watch?v=p3ntx3iWAiU · **데이터 출처:** [GenRank.com](https://www.genrank.com) API v2
 
@@ -108,6 +108,7 @@
 
 | 발견 | 작전판에 그린 것 |
 | --- | --- |
+| 묻는 말에 따라 갈리는 브랜드 둘 | 두 갈래 길. 자주 나온 질문은 골문 앞, 바꾼 질문은 뒤처진 자리. 두 질문 모두에서 15% 넘게 나온 이름만 견준다 |
 | 1위 부문이 없는데 상위권인 팀 | 24개의 말이 순위대로 서 있고 그 팀만 크고 금색 |
 | AI 의견이 가장 갈린 브랜드 | 두 갈래 길. 자주 꺼낸 AI는 골문 앞, 외면한 AI는 출발점 |
 | 전력이 낮은데 이기는 팀 | 작은 금색 말이 큰 흰 말을 화살표로 밀어낸다 |
@@ -221,7 +222,7 @@ npm run dev            # http://localhost:3000
 | `GET /api/v2/categories` | 부문마다 질문이 몇 개인지 |
 | `GET /api/v2/categories/{key}/rankings` | 순위 → 기본 능력치, 지난주 순위 → 컨디션, 브랜드 페이지 주소(`slug`) |
 | `GET /api/v2/categories/{key}/rankings?week=` | 지난 주들의 순위 → 주별 팀 전력(한 주에 한 번만 받아 저장) |
-| `GET /api/v2/questions/results` | 질문마다 AI가 꺼낸 브랜드와 횟수 → 질문 화면 |
+| `GET /api/v2/questions/results` | 질문마다 AI가 꺼낸 브랜드와 횟수 → 질문 화면, 브랜드 화면의 "이렇게 물으면 나와요", 묻는 말에 따라 갈리는 발견 |
 | `GET /api/v2/categories/{key}/matrix` | AI별 언급 수 → 체력, 특성, AI 의견 갈림 지수 |
 | `GET /api/v2/categories/{key}/graph` | 참고한 사이트 수 → 패스 |
 | `GET /api/v2/categories/{key}/history` | 4주 전 순위 → 성장성(비교할 수 있는 주만) |
