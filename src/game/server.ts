@@ -88,7 +88,7 @@ const EXTRA = "week_extra_v2";
 export const readExtra = async (): Promise<Extra> => ((await prisma.appState.findUnique({ where: { key: EXTRA } }))?.value as unknown as Extra | null | undefined) ?? NO_EXTRA;
 /** 발견에 쓰는 셈. 표는 오래 걸려서 주가 바뀐 때만 만든다. */
 async function refreshExtra(s: Snapshot, splits: Split[]) {
-  const old = await readExtra(), rest = () => new Promise<void>((ok) => setTimeout(ok, 20));
+  const old = await readExtra(), rest = () => new Promise<void>((ok) => setTimeout(ok, 30)); // 계산보다 쉬는 시간을 길게 두어 그동안에도 화면이 바로 열리게 한다
   const table = old.table?.v === 2 && old.table.week === s.week ? old.table : await buildTable(s, rest);
   const value = { table, splits: splits.sort((a, b) => rate(b) - rate(a)).slice(0, 8) } as unknown as Prisma.InputJsonValue;
   await prisma.appState.upsert({ where: { key: EXTRA }, create: { key: EXTRA, value }, update: { value } });

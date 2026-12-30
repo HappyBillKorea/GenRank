@@ -123,8 +123,9 @@ export function createMatch(home: Team, away: Team, seed: number): Match {
 }
 
 /** 공격 이벤트 하나. 중원과 패스가 좋은 팀이 공격권을 더 자주 얻는다. 끝나면 다음 공격 시각을 정한다. */
-export function attack(prev: Match, t: number): Match {
-  const m = structuredClone(prev);
+export const attack = (prev: Match, t: number): Match => attackOn(structuredClone(prev), t);
+/** attack 과 같은 계산을 받은 경기에 바로 적는다. 한 판을 끝까지 돌릴 때 공격마다 복사하지 않으려고 쓴다. */
+export function attackOn(m: Match, t: number): Match {
   const side: Side = rand(m) < attackShare(m.home, m.away) ? "home" : "away";
   const att = m[side], def = m[side === "home" ? "away" : "home"];
   const weights = att.field.map((x) => effective(x).atk * W[x.role].atk);

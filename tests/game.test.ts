@@ -4,8 +4,9 @@ import { CATEGORIES, MAX_LOANS, MIN_START_CARDS, MIN_TEAM_CARDS, positionOf, SQU
 import { reasons } from "../src/game/evidence";
 import { attack, attackGap, attackShare, changeFormation, createMatch, goalChance, makeTeam, oddsOf, rand, substitute, type Match } from "../src/game/engine";
 import { addMatch, cleanNickname, derbyTally, NO_CARRY, readProfile, rivalTallies, totalsOf, type MatchRecord } from "../src/game/records";
+import { playOut } from "../src/game/runner";
 import { ladder } from "../src/game/season";
-import { buildSquad, clearRecords, collectable, depthOf, derbyOf, loanCost, loanIn, loanMarket, loanOut, newSave, offerTeams, parseSave, powerOf, pullTeam, rivalOf, settle, squadOf, startable, startSeason, switchTeam, syncWeek, teamPower, weeklyForm, type Save } from "../src/game/save";
+import { buildSquad, clearRecords, collectable, depthOf, derbyOf, loanCost, loanIn, loanMarket, loanOut, myTeam, newSave, offerTeams, parseSave, powerOf, pullTeam, rivalOf, settle, squadOf, startable, startSeason, switchTeam, syncWeek, teamPower, weeklyForm, type Save } from "../src/game/save";
 import { buildCategory, buildSnapshot, comparable } from "../src/game/server";
 import { baseOf, chanceOf, formOf, growthOf, passOf, rarityOf, shortCat, staminaOf, statsOf, linked, teamsOf, type CardData } from "../src/game/stats";
 
@@ -269,5 +270,16 @@ test("감독이 고른 포메이션은 임대 · 반납 · 팀 교체 · 저장�
     assert.equal(switchTeam({ ...v, unlocked: { ...v.unlocked, [other.id]: 2 } }, snap, other.id).formation, formation);
     const broken = parseSave(JSON.stringify({ ...v, starters: v.starters.slice(1) }));
     assert.equal(broken.kind === "ok" && broken.save.formation, formation);
+  }
+});
+
+test("끝까지 계산하기는 공격을 하나씩 계산한 것과 결과가 똑같고, 받은 경기를 바꾸지 않는다", () => {
+  const [a, b] = collectable(snap), team = (t: typeof a) => myTeam(newSave(snap, t, 1));
+  for (let seed = 1; seed < 40; seed++) {
+    const m = createMatch(team(a), team(b), seed * 7919), before = structuredClone(m);
+    let x = m;
+    while (x.schedule.length) x = attack(x, x.schedule[0]);
+    assert.deepEqual(playOut(m), x);
+    assert.deepEqual(m, before);
   }
 });

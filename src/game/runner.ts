@@ -2,7 +2,7 @@
 // 화면은 step 을 프레임마다 부르고 상태를 그리기만 한다. 탭이 숨겨지면 step 이 불리지 않으므로 시계도 연출도 같은 곳에서 멈춘다.
 import { choose, clutchOf, type Choice, type Clutch } from "./clutch";
 import { CLUTCH_AT, CLUTCH_SECONDS, CLUTCH_SLOW, MATCH_SECONDS } from "./config";
-import { attack, changeFormation, FORMATIONS, substitute, type Formation, type Intervention, type Match, type MatchEvent, type Side } from "./engine";
+import { attack, attackOn, changeFormation, FORMATIONS, substitute, type Formation, type Intervention, type Match, type MatchEvent, type Side } from "./engine";
 import { advance, createScene, isShot, type Scene } from "./motion";
 
 export type Order = { kind: "sub"; out: string; inn: string; label: string } | { kind: "formation"; f: Formation };
@@ -15,8 +15,8 @@ const STEP = 1 / 60;
 
 /** 남은 경기를 같은 규칙으로 끝까지 계산한다. 난수 상태가 경기 안에 있어, 더 개입하지 않았을 때와 결과가 같다. */
 export function playOut(m: Match): Match {
-  let x = m;
-  while (x.schedule.length) x = attack(x, x.schedule[0]);
+  let x = structuredClone(m);
+  while (x.schedule.length) x = attackOn(x, x.schedule[0]);
   return x;
 }
 
