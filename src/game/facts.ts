@@ -86,7 +86,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       key: "split", title: `${eun(x.hi.name)} ${rate}% 추천, ${eun(x.lo.name)} 0번. ${c.label}의 ${c.team}`,
       body: `${c.label}을(를) 물으면 ${eun(x.hi.name)} ${x.hi.trials}번 중 ${x.hi.mentions}번 ${c.team} 이름을 꺼냈어요. ${eun(x.lo.name)} ${x.lo.trials}번 물어도 한 번도 꺼내지 않았어요.`.replace(`${c.label}을(를)`, eul(c.label)),
       nums: [[x.hi.name, `${x.hi.trials}번 중 ${x.hi.mentions}번`], [x.lo.name, `${x.lo.trials}번 중 0번`], ["순위", `${c.rank}위`]],
-      why: `${c.rank}위까지 오른 이름인데, 어떤 AI를 쓰는 사람은 존재조차 모를 수 있어서 의외예요.`,
+      why: `${c.rank}위까지 오른 이름인데, 어떤 AI를 쓰느냐에 따라 추천에서 통째로 빠져서 의외예요.`,
       proof: [...cats(c), ...brands(team(c))], play: play(team(c), foe(team(c))), more: about(team(c)), teams: [c.teamId],
     });
   }
