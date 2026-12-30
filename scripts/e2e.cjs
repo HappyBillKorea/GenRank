@@ -26,7 +26,7 @@ const check = (ok, m) => (ok ? log(m) : fail(m));
 
   await page.goto(BASE);
   await page.waitForSelector("[data-offer]"); await page.evaluate(() => document.fonts.ready);
-  check((await page.innerText("body")).includes("AI 순위로 만든 팀끼리 붙여 보세요"), "첫 화면 한 줄 소개");
+  check((await page.innerText("body")).includes("AI 순위로 만든 두 팀을 100판 붙여 바로 판가름하세요"), "첫 화면 한 줄 소개");
   const offers = await page.$$eval("[data-offer]", (els) => els.map((e) => ({ n: Number(e.dataset.offer), t: e.innerText.replace(/\s+/g, " ") })));
   check(offers.length === 3 && offers.every((o) => o.n >= 8), `고를 팀 셋: ${offers.map((o) => o.t).join(" / ")}`);
   await page.waitForTimeout(600); await source("첫 화면"); await shot("01-pick-team"); await wide("첫 화면");

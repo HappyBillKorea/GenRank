@@ -33,8 +33,9 @@ export function saidOf({ id, name: own }: { id: string; name: string }, cat: str
   return (asks[cat] ?? []).flatMap(([slug, text]) => {
     const a = answers?.q[slug], mine = a?.rows.find((r) => r[0] === id);
     if (!a || a.trials < MIN_ANSWERS || (!mine && a.rows.length >= ANSWER_ROWS)) return [];
-    // 같은 이름이 다른 항목으로도 나왔으면(예: "올리브영 앱") 0번이라고 말할 수 없으므로 견주지 않는다.
-    if (a.rows.some((r) => r[0] !== id && r[1].replace(/\s/g, "").includes(own.replace(/\s/g, "")))) return [];
+    // 그 브랜드의 제품이나 앱이 다른 이름으로 나왔을 수 있으면(예: LG전자와 "LG 퓨리케어", 올리브영과 "올리브영 앱") 0번이라고 말할 수 없으므로 견주지 않는다.
+    const start = own.replace(/\s/g, "").slice(0, 2).toLowerCase();
+    if (a.rows.some((r) => r[0] !== id && r[1].replace(/\s/g, "").toLowerCase().includes(start))) return [];
     const [tid, name, n] = a.rows[0];
     return [{ slug, text, n: mine?.[2] ?? 0, trials: a.trials, top: { id: tid, name, n } }];
   }).sort((x, y) => y.n / y.trials - x.n / x.trials || (x.slug < y.slug ? -1 : 1));

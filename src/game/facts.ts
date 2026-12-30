@@ -47,10 +47,10 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
   const answers = extra.answers?.week === s.week ? extra.answers : null;
   const word = teams.flatMap((t) => t.cards.filter((c) => c.rank === 1).flatMap((c) => {
     const q = saidOf(t, c.cat, extra.asks ?? {}, answers), hi = q[0], least = q.at(-1);
-    // 똑같이 안 나온 질문이 여럿이면, 첫 질문과 가장 비슷한 말로 물은 것을 고른다.
-    const lo = least && q.filter((x) => x.n / x.trials === least.n / least.trials).sort((x, y) => alike(y.text, hi.text) - alike(x.text, hi.text) || (x.slug < y.slug ? -1 : 1))[0];
-    return hi && lo && hi.n / hi.trials - lo.n / lo.trials >= 0.5 ? [{ t, c, hi, lo, gap: hi.n / hi.trials - lo.n / lo.trials }] : [];
-  })).sort((a, b) => b.gap - a.gap || b.lo.top.n / b.lo.trials - a.lo.top.n / a.lo.trials || b.t.cards.length - a.t.cards.length || (a.c.id < b.c.id ? -1 : 1))[0];
+    // 똑같이 안 나온 질문이 여럿이면, 첫 질문과 가장 비슷한 말로 물은 것을 고른다. 비슷한 말인데 답이 갈릴수록 의외다.
+    const near = (x: typeof hi) => alike(x.text, hi.text), lo = least && q.filter((x) => x.n / x.trials === least.n / least.trials).sort((x, y) => near(y) - near(x) || (x.slug < y.slug ? -1 : 1))[0];
+    return hi && lo && hi.n / hi.trials - lo.n / lo.trials >= 0.5 ? [{ t, c, hi, lo, gap: hi.n / hi.trials - lo.n / lo.trials, near: near(lo) }] : [];
+  })).sort((a, b) => b.gap - a.gap || b.near - a.near || (a.c.id < b.c.id ? -1 : 1))[0];
   if (word) {
     const { t, c, hi, lo } = word, of = (x: typeof hi) => `${x.trials}번 중 ${x.n}번`;
     out.push({

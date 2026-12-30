@@ -5,7 +5,7 @@ import { genrankCategory, genrankQuestion, questionPath } from "@/game/links";
 import { collectable } from "@/game/save";
 import { teamsOf, type Snapshot } from "@/game/stats";
 import { asks as readAsks, weekly } from "@/site/data";
-import { From, Index, meta, Out, Picker, Records, Site } from "@/site/parts";
+import { From, Index, meta, Picker, Records, Site } from "@/site/parts";
 
 const load = (s: Snapshot, key: string) => {
   const c = s.cats.find((x) => x.key === key);
@@ -30,7 +30,7 @@ export default async function Page({ params }: PageProps<"/category/[key]">) {
         <From week={s.week} links={[{ label: `${c.name} 부문 GenRank 순위`, href: genrankCategory(c.key) }]} />
       </section>
       {fit.length >= 2 && <section><h2>이 부문 맞수 붙여 보기</h2><Picker teams={fit.map((x) => ({ id: x.teamId, name: x.team }))} a={fit[0].teamId} b={fit[1].teamId} /></section>}
-      {asks.length > 0 && <section><h2>AI에게 이렇게 물었어요</h2><ul className="asks">{asks.map(([slug, text]) => <li key={slug}><Link href={questionPath(slug)}>{text}</Link> <Out href={genrankQuestion(slug)}>이 질문의 GenRank 페이지</Out></li>)}</ul><From week={s.week} links={[{ label: `${c.name} 부문 GenRank 순위`, href: genrankCategory(c.key) }]} /></section>}
+      {asks.length > 0 && <section><h2>AI에게 이렇게 물었어요</h2><ul className="asks">{asks.map(([slug, text]) => <li key={slug}><Link href={questionPath(slug)}>{text}</Link><From week={s.week} links={[{ label: "이 질문의 GenRank 페이지", href: genrankQuestion(slug) }]} /></li>)}</ul><From week={s.week} links={[{ label: `${c.name} 부문 GenRank 순위`, href: genrankCategory(c.key) }]} /></section>}
       <section><h2>팀으로 나오는 브랜드 {cards.length}곳</h2><p className="muted">여러 부문에 오른 브랜드만 게임의 팀이 돼요. 빠진 순위까지 모두 보려면 GenRank.com의 전체 순위를 보세요.</p><Records snap={s} cards={cards} by="brand" /></section>
       <Index snap={s} />
     </Site>
