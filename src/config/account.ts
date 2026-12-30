@@ -5,7 +5,7 @@ export const RETENTION_DAYS = 365;
 /** 개인정보처리방침에 적는 문의처. 운영자가 정하는 값이다. 비워 두면 그 항목을 보여 주지 않는다. */
 export const PRIVACY_CONTACT = "";
 /** 개인정보처리방침을 시행한 날 */
-export const POLICY_DATE = "2026-12-23";
+export const POLICY_DATE = "2026-12-30";
 /** 전체 감독 순위에 오르는 최소 경기 수 */
 export const RANK_MIN_GAMES = 5;
 /** 전체 감독 순위에 보여 주는 감독 수(내 순위는 밖이어도 따로 보여 준다) */
@@ -39,10 +39,15 @@ export const nicknameKey = (s: string) => s.normalize("NFKC").replace(/\s+/g, ""
 export const tidyEmail = (s: string) => s.trim().toLowerCase();
 const size = (s: string) => Array.from(s).length;
 
+/** 닉네임이 규칙에 맞지 않으면 그 이유 */
+export function nicknameError(nick: string): string | null {
+  if (size(nick) < NICKNAME_MIN || size(nick) > NICKNAME_MAX) return `닉네임은 ${NICKNAME_MIN}~${NICKNAME_MAX}자로 적어 주세요.`;
+  return /^[\p{L}\p{N} _.-]+$/u.test(nick) ? null : "닉네임에는 글자, 숫자, 띄어쓰기와 _ . - 만 쓸 수 있어요.";
+}
+
 export function checkSignup(f: SignupForm): FieldErrors {
-  const e: FieldErrors = {}, nick = tidyNickname(f.nickname), email = tidyEmail(f.email);
-  if (size(nick) < NICKNAME_MIN || size(nick) > NICKNAME_MAX) e.nickname = `닉네임은 ${NICKNAME_MIN}~${NICKNAME_MAX}자로 적어 주세요.`;
-  else if (!/^[\p{L}\p{N} _.-]+$/u.test(nick)) e.nickname = "닉네임에는 글자, 숫자, 띄어쓰기와 _ . - 만 쓸 수 있어요.";
+  const e: FieldErrors = {}, nick = nicknameError(tidyNickname(f.nickname)), email = tidyEmail(f.email);
+  if (nick) e.nickname = nick;
   if (email.length > 254 || !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>".]{2,}$/.test(email)) e.email = "이메일 주소를 확인해 주세요.";
   if (size(f.password) < PASSWORD_MIN) e.password = `비밀번호는 ${PASSWORD_MIN}자 이상이어야 해요.`;
   else if (size(f.password) > PASSWORD_MAX) e.password = `비밀번호는 ${PASSWORD_MAX}자까지 쓸 수 있어요.`;

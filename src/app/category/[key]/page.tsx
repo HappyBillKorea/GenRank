@@ -1,10 +1,10 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { POS_NAME, positionOf } from "@/game/config";
-import { genrankCategory, genrankQuestion } from "@/game/links";
-import { readAsks } from "@/game/server";
+import { genrankCategory, genrankQuestion, questionPath } from "@/game/links";
 import { collectable } from "@/game/save";
 import { teamsOf, type Snapshot } from "@/game/stats";
-import { weekly } from "@/site/data";
+import { asks as readAsks, weekly } from "@/site/data";
 import { From, Index, meta, Out, Picker, Records, Site } from "@/site/parts";
 
 const load = (s: Snapshot, key: string) => {
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: PageProps<"/category/[key]">)
 export default async function Page({ params }: PageProps<"/category/[key]">) {
   const s = await weekly();
   if (!s) return <Site snap={null}>{null}</Site>;
-  const { c, cards } = load(s, (await params).key), asks = await readAsks(c.key).catch(() => []);
+  const { c, cards } = load(s, (await params).key), asks = (await readAsks())[c.key] ?? [];
   const fit = cards.filter((x) => collectable(s).some((t) => t.id === x.teamId)), loud = [...cards].sort((a, b) => b.mentions - a.mentions)[0];
   return (
     <Site snap={s}>
@@ -30,7 +30,7 @@ export default async function Page({ params }: PageProps<"/category/[key]">) {
         <From week={s.week} links={[{ label: `${c.name} 전체 순위`, href: genrankCategory(c.key) }]} />
       </section>
       {fit.length >= 2 && <section><h2>이 부문 맞수 붙여 보기</h2><Picker teams={fit.map((x) => ({ id: x.teamId, name: x.team }))} a={fit[0].teamId} b={fit[1].teamId} /></section>}
-      {asks.length > 0 && <section><h2>AI에게 이렇게 물었어요</h2><ul className="asks">{asks.map(([slug, text]) => <li key={slug}><Out href={genrankQuestion(slug)}>{text}</Out></li>)}</ul></section>}
+      {asks.length > 0 && <section><h2>AI에게 이렇게 물었어요</h2><ul className="asks">{asks.map(([slug, text]) => <li key={slug}><Link href={questionPath(slug)}>{text}</Link> <Out href={genrankQuestion(slug)}>GenRank.com 원문</Out></li>)}</ul><From week={s.week} links={[]} /></section>}
       <section><h2>팀으로 나오는 브랜드 {cards.length}곳</h2><p className="muted">여러 부문에 오른 브랜드만 게임의 팀이 돼요. 빠진 순위까지 모두 보려면 GenRank.com의 전체 순위를 보세요.</p><Records snap={s} cards={cards} by="brand" /></section>
       <Index snap={s} />
     </Site>

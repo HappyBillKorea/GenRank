@@ -19,7 +19,7 @@ import { Dex } from "./Dex";
 import { Gacha } from "./Gacha";
 import { Brief, lastMatch } from "./Brief";
 import { Broken } from "./Broken";
-import { DailyView } from "./DailyView";
+import { DailyView, keepDaily } from "./DailyView";
 import { FriendlyEnd } from "./FriendlyEnd";
 import { Home } from "./Home";
 import { Join } from "./Join";
@@ -182,6 +182,12 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
     return v;
   };
 
+  /** 결과 화면에서 상대를 살피는 화면을 거치지 않고 바로 다음 경기를 시작한다. */
+  const straight = (v: Save, id: string) => {
+    const r = rivalOf(snap, v, id, Math.random);
+    if (r) kickoff(v, r);
+    else scout(v, id);
+  };
   const join = (mode: "signup" | "login") => go({ at: "account", mode });
   const back = () => go({ at: save ? "tabs" : "pick" });
   if (screen.at === "account")
@@ -202,10 +208,11 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
   if (screen.at === "rivals") return <Opponents save={save} snap={snap} onPlay={(id) => scout(save, id)} onBack={back} onLeagues={() => go({ at: "leagues" })} />;
   if (screen.at === "leagues") return <Leagues save={save} onBack={back} onPick={(k: LeagueKey) => { commit(openLeague(save, snap, k)); go({ at: "rivals" }); }} />;
   if (screen.at === "brief") return <Brief save={save} rival={screen.rival} commit={commit} onStart={() => kickoff(save, screen.rival)} onBack={() => go({ at: "rivals" })} />;
-  if (screen.at === "daily") return <DailyView daily={screen.daily} done={dailyDone(save, Date.parse(`${screen.daily.day}T00:00:00+09:00`))} fresh={screen.coins} onStart={() => go({ at: "dailymatch", daily: screen.daily })} onBack={back} />;
+  if (screen.at === "daily") return <DailyView daily={screen.daily} done={dailyDone(save, Date.parse(`${screen.daily.day}T00:00:00+09:00`))} fresh={screen.coins} snap={snap} nickname={profile.nickname} next={ladder(save.league.season, save.team.name)} onNext={(id) => straight(save, id)} onStart={() => go({ at: "dailymatch", daily: screen.daily })} onBack={back} />;
   if (screen.at === "dailymatch") {
     const { daily } = screen;
-    return <MatchView key={daily.day} initial={daily.match} derby={daily.derby} tag="오늘의 경기" snap={snap} onWhistle={(m) => {
+    return <MatchView key={daily.day} initial={daily.match} derby={daily.derby} tag="오늘의 경기" snap={snap} onWhistle={(m, log) => {
+      if (!dailyDone(save, Date.parse(`${daily.day}T00:00:00+09:00`))) keepDaily({ day: daily.day, week: snap.week, acts: log });
       const r = settleDaily(save, daily, m, managerRating(m));
       commit(r.save);
       return r.coins;
@@ -224,7 +231,7 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
     return <MatchView key={id} initial={screen.match} derby={rival.derby} tag={lastMatch(save)?.name ?? (bossOf(save.league.season) === rival.id ? "보스전" : leagueName(groupOf(save)))} snap={snap} onWhistle={record} onFormation={(formation) => commit({ ...save, formation })} onResult={(r) => go({ at: "result", ...r })} />;
   }
   if (screen.at === "result")
-    return <Result {...screen} snap={snap} onAgain={(id) => scout(save, id)} onRivals={() => go({ at: "rivals" })} onHome={(to) => { setTab(to); go({ at: "tabs" }); }} />;
+    return <Result {...screen} snap={snap} onNext={(id) => straight(save, id)} onAgain={(id) => scout(save, id)} onRivals={() => go({ at: "rivals" })} onHome={(to) => { setTab(to); go({ at: "tabs" }); }} />;
 
   return (
     <div className="shell">

@@ -1,0 +1,209 @@
+/* 오늘의 경기 전국 순위: 경기장 전광판의 명단. 1위만 크다 */
+.today-board {
+  border-block: 3px solid #e9efe9;
+}
+.today-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px 48px;
+  gap: 8px;
+  padding: 8px 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--sub);
+}
+.today-head span:nth-child(n + 2) {
+  text-align: right;
+}
+.today-board li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 62px 48px;
+  gap: 8px;
+  align-items: center;
+  min-height: 50px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--line);
+}
+.today-board .place {
+  font: 400 22px/1 var(--big);
+  color: #c9d6ce;
+}
+.today-board .grow {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.today-board .nums,
+.today-board strong {
+  text-align: right;
+  font-weight: 800;
+}
+.today-board strong {
+  color: var(--gold);
+}
+.today-board [data-first] .place {
+  font-size: 40px;
+  color: var(--gold);
+}
+.today-board [data-first] .grow {
+  font: 400 24px/1.2 var(--big);
+}
+.today-board [data-me] {
+  background: #26382e;
+}
+.today-board em {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--gold);
+  color: #191203;
+  font:
+    800 13px/1.4 "Pretendard Variable",
+    Pretendard,
+    sans-serif;
+}
+.today-empty {
+  padding: 18px 0;
+  border-block: 2px dashed #4b6055;
+  font-weight: 700;
+}
+.today-mine {
+  display: grid;
+  gap: 2px;
+}
+.today-mine b {
+  font: 400 42px/1.1 var(--big);
+  color: var(--gold);
+}
+.today-mine span {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #c9d6ce;
+}
+.page > .today-sec {
+  display: grid;
+  gap: var(--in);
+}
+.today-sec h2 {
+  font: 400 24px/1.2 var(--big);
+}
+.today-vs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.today-vs b {
+  font: 400 34px/1.15 var(--big);
+}
+.today-vs i {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--gold);
+}
+.naming {
+  display: grid;
+  gap: 8px;
+}
+.naming label {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.naming div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.naming .input {
+  min-height: 50px;
+}
+.naming .btn {
+  padding-inline: 16px;
+}
+.rule-lines {
+  display: grid;
+  gap: 10px;
+  counter-reset: r;
+}
+.rule-lines li {
+  position: relative;
+  padding-left: 30px;
+  line-height: 1.55;
+  counter-increment: r;
+}
+.rule-lines li::before {
+  content: counter(r);
+  position: absolute;
+  left: 2px;
+  font: 400 18px/1.4 var(--big);
+  color: var(--gold);
+}
+
+.revenge {
+  display: grid;
+  gap: 2px;
+  min-height: 76px;
+  padding-block: 12px;
+  font-size: 21px;
+  line-height: 1.25;
+}
+.revenge small {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+/* 지난주와 비교 */
+.was {
+  font-size: 15px;
+  line-height: 1.5;
+  color: #c9d6ce;
+}
+.was b {
+  margin-right: 4px;
+  color: var(--ink);
+}
+.shift {
+  padding: 0 0 4px;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.shift b {
+  display: block;
+  font: 400 22px/1.3 var(--big);
+}
+.shift a {
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* 질문 화면: 자주 나온 브랜드일수록 길게 */
+.answers {
+  display: grid;
+}
+.answers li {
+  display: grid;
+  gap: 6px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.answers b {
+  font: 400 20px/1.2 var(--big);
+}
+.answers span {
+  font-size: 14.5px;
+  color: #c9d6ce;
+}
+.answers li > i {
+  display: block;
+  height: 8px;
+  background: #22322a;
+}
+.answers li > i > i {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  background: var(--gold);
+}
+
+.acts-line.center { justify-content: center; }

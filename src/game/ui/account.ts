@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MyRank, SyncReply } from "@/lib/account/sync";
 import type { FieldErrors, SignupForm } from "../../config/account";
+import type { Board } from "../board";
 import type { LeagueKey } from "../leagues";
+import type { Act } from "../runner";
 import type { Merged } from "../merge";
 import { parseSave, type Save } from "../save";
 import { erase, read, write } from "./store";
@@ -20,12 +22,14 @@ export function readLink(): Link | null {
   }
 }
 
-type Reply<T> = { ok: true; data: T } | { ok: false; status: number; error: string; errors?: FieldErrors };
+type Reply<T> = { ok: true; data: T } | { ok: false; status: number; error: string; errors?: FieldErrors; text?: string };
+/** 읽기만 하는 요청이 이보다 늦으면 기다리지 않고 안내를 보여 준다 */
+const SLOW = 10_000;
 async function call<T>(url: string, body?: unknown, method = "POST"): Promise<Reply<T>> {
   try {
-    const r = await fetch(url, body === undefined ? { cache: "no-store" } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(url, body === undefined ? { cache: "no-store", signal: AbortSignal.timeout?.(SLOW) } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await r.json().catch(() => ({}));
-    return r.ok ? { ok: true, data } : { ok: false, status: r.status, error: data.error ?? "server", errors: data.errors };
+    return r.ok ? { ok: true, data } : { ok: false, status: r.status, error: data.error ?? "server", errors: data.errors, text: data.text };
   } catch {
     return { ok: false, status: 0, error: "offline" };
   }
@@ -41,6 +45,10 @@ export const api = {
   login: (email: string, password: string) => call<{ me: Me }>("/api/account/login", { email, password }),
   logout: () => call("/api/account/logout", {}),
   withdraw: (password: string) => call("/api/account", { password }, "DELETE"),
+  board: () => call<Board>("/api/daily"),
+  enter: (p: { day: string; week: string; acts: Act[] }) => call<{ board: Board; again: boolean }>("/api/daily", p),
+  nameEntry: (day: string, nickname: string) => call<{ board: Board }>("/api/daily", { day, nickname }, "PATCH"),
+  place: (rating: number) => call<{ rank: number; total: number }>(`/api/standing?rating=${rating}`),
   reset: (all: boolean) => call<{ rev: number }>("/api/account/reset", { scope: all ? "all" : "records" }),
   ranking: (league: LeagueKey | null) => call<{ rows: import("@/lib/account/sync").RankRow[]; mine: MyRank | null; total: number }>(`/api/ranking${league ? `?league=${league}` : ""}`),
 };

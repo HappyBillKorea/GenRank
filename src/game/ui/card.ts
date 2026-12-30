@@ -13,6 +13,8 @@ export type CardData = {
   score: [number, number] | [number, number, number];
   /** MVP 또는 갈린 이유 한 줄 */
   line: string;
+  /** 감독 평점과 비교 숫자. 실제 참여 자료로 낸 것만 넣는다 */
+  brag?: string;
   week: string;
 };
 
@@ -43,7 +45,7 @@ const load = (src: string) => new Promise<HTMLImageElement | null>((ok) => {
 const BIG = "'Black Han Sans', 'Pretendard Variable', sans-serif", BODY = "'Pretendard Variable', Pretendard, sans-serif";
 
 export async function drawCard(c: HTMLCanvasElement, d: CardData): Promise<void> {
-  const foot = `데이터 출처: GenRank.com · ${d.week} · ${DISCLAIMER}`, text = `${GAME_NAME}${d.label}${d.left.name}${d.right.name}${d.line}${foot}${SITE_NAME}0123456789:승무패`;
+  const foot = `데이터 출처: GenRank.com · ${d.week} · ${DISCLAIMER}`, text = `${GAME_NAME}${d.label}${d.left.name}${d.right.name}${d.line}${d.brag ?? ""}${foot}${SITE_NAME}0123456789:승무패`;
   // 캔버스는 글꼴이 다 온 뒤에 그려야 한다. 글꼴을 못 받아도 기본 글꼴로 그린다.
   const [left, right] = await Promise.all([load(d.left.art), load(d.right.art), document.fonts.load("80px 'Black Han Sans'", text).catch(() => []), document.fonts.load("700 40px 'Pretendard Variable'", text).catch(() => [])]);
   const g = c.getContext("2d");
@@ -99,7 +101,8 @@ export async function drawCard(c: HTMLCanvasElement, d: CardData): Promise<void>
       put(["승", "무", "패"][i], x, 1002, 46, `400 #px ${BIG}`, "#c3cfc8", "center", 100);
     });
   }
-  put(d.line, W / 2, 1092, 46, `700 #px ${BODY}`, "#eef3ef", "center", W - 110);
+  if (d.brag) put(d.brag, W / 2, 1112, 58, `400 #px ${BIG}`, "#e2b13c", "center", W - 110);
+  put(d.line, W / 2, d.brag ? 1040 : 1092, d.brag ? 40 : 46, `700 #px ${BODY}`, "#eef3ef", "center", W - 110);
   g.fillStyle = "#e2b13c";
   g.beginPath();
   if (g.roundRect) g.roundRect(W / 2 - 230, 1142, 460, 98, 16);

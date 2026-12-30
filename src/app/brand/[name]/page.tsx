@@ -8,10 +8,11 @@ import type { Snapshot } from "@/game/stats";
 import { rivalsOf, versus, VERSUS_GAMES } from "@/game/versus";
 import { Depth } from "@/game/ui/bits";
 import { lineup } from "@/game/daily";
-import { Lineups } from "@/game/ui/draw";
+import { lineOf } from "@/game/power";
+import { Lineups, PowerLine } from "@/game/ui/draw";
 import { artOf, teamCount } from "@/game/ui/text";
 import { countOf, divideOf } from "@/game/votes";
-import { finds, votes, weekly } from "@/site/data";
+import { finds, powers, votes, weekly } from "@/site/data";
 import { Bars, HOW } from "@/site/votes";
 import { FactList, From, Index, meta, Records, Site } from "@/site/parts";
 
@@ -29,8 +30,8 @@ export async function generateMetadata({ params }: PageProps<"/brand/[name]">) {
 export default async function Page({ params }: PageProps<"/brand/[name]">) {
   const s = await weekly();
   if (!s) return <Site snap={null}>{null}</Site>;
-  const heard = await votes();
-  const t = load(s, (await params).name), best = t.cards[0], all = t.cards.filter((c) => c.ai === c.aiTotal).length, can = startable(s).some((x) => x.id === t.id), rivals = rivalsOf(s, t), href = genrankBrand(t.slug);
+  const heard = await votes(), weeks = await powers();
+  const t = load(s, (await params).name), best = t.cards[0], all = t.cards.filter((c) => c.ai === c.aiTotal).length, can = startable(s).some((x) => x.id === t.id), rivals = rivalsOf(s, t), line = lineOf(weeks, t.id, s.week), gap = line.length > 1 ? line[line.length - 1].power - line[line.length - 2].power : 0, href = genrankBrand(t.slug);
   const most = [...t.cards].filter((c) => c.trials > 0).sort((x, y) => y.mentions / y.trials - x.mentions / x.trials)[0], d = divideOf(t, heard), facts = (await finds()).filter((f) => f.teams.includes(t.id));
   return (
     <Site snap={s} look="sheet">
@@ -45,6 +46,10 @@ export default async function Page({ params }: PageProps<"/brand/[name]">) {
         {href && <From week={s.week} links={[{ label: `${t.name} 페이지`, href }]} />}
         {can ? <a className="btn btn-xl" href={`/?team=${t.id}`} data-take>{t.name} 감독 맡기</a> : <a className="btn btn-xl" href={`/?a=${t.id}&b=${rivals[0].id}`} data-friendly>{t.name} 감독으로 {rivals[0].name}전 하기</a>}
       </section>
+      <section data-power={line.length}><h2>주마다 바뀐 팀 전력</h2>
+        {line.length > 1 ? <><PowerLine name={t.name} points={line} /><p>{gap ? `지난 측정보다 전력이 ${Math.abs(gap)} ${gap > 0 ? "올랐어요" : "내려갔어요"}.` : "지난 측정과 전력이 같아요."}</p></> : <p>견줄 지난주 기록이 아직 없어요. 다음 측정부터 그래프가 그려져요.</p>}
+        <p className="muted">GenRank.com의 주별 부문 순위를 저장해 두고, 모든 주를 순위만으로 똑같이 계산했어요. AI 언급 수까지 보고 선발을 고르는 위의 팀 전력 {teamPower(t)}와는 조금 다를 수 있어요.</p>
+        <From week={s.week} links={href ? [{ label: `${t.name} 페이지`, href }] : []} /></section>
       <section><h2>붙여 볼 만한 상대</h2><ul className="foes">{rivals.map((r) => { const v = versus(s, t, r); return <li key={r.id}><Link href={versusPath(t, r)}><b>{r.name}전</b><span>{v.win}승 {v.draw}무 {v.loss}패</span><span className="share3" aria-hidden>{([["win", v.win], ["draw", v.draw], ["loss", v.loss]] as const).map(([k, n]) => n > 0 && <i key={k} className={k} style={{ flexGrow: n }} />)}</span></Link></li>; })}</ul><p className="muted">감독 없이 {VERSUS_GAMES}판씩 붙인 결과예요.</p></section>
       </div><div className="col"><section><h2>선발 배치</h2><Lineups us={lineup(t)} names={[t.name]} /></section>
       {d && <section id="votes" data-divide={d.index}><h2>AI 의견 갈림 지수 {d.index}</h2>

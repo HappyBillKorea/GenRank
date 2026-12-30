@@ -205,6 +205,8 @@ export const PLAN_BONUS = 0.05;
 /** 시즌 보스(전력이 가장 센 상대)를 처음 이겼을 때의 코인 */
 export const BOSS_COINS = 100;
 /** 오늘의 경기를 처음 마쳤을 때의 코인 */
+/** 첫 화면에 적는 다시 올 이유 */
+export const COME_BACK = "오늘의 경기는 자정에 바뀌어요 · 팀 전력은 매주 바뀌어요";
 export const DAILY_COINS = 50;
 /** 이번 주 급상승 선수의 수와 임대 할인 배율 */
 export const RISERS = 3;

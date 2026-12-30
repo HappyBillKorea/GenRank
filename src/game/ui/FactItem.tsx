@@ -13,6 +13,7 @@ export function FactItem({ fact: f, week }: { fact: Fact; week: string }) {
       <p>{f.body}</p>
       <dl className="nums-line">{f.nums.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <p className="why">{f.why}</p>
+      <p className="was"><b>지난주와 비교</b> {f.was}</p>
       <p className="from"><span>{SOURCE} · {weekText(week)}</span>{f.proof.map((p) => <a key={p.href + p.label} className="out" href={p.href} target="_blank" rel="noopener">{p.label}</a>)}</p>
       <p className="acts-line"><a className="go" href={f.play.href}>{f.play.label}</a><Link href={f.more.href}>{f.more.label}</Link></p>
     </li>

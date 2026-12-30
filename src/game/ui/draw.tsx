@@ -90,3 +90,29 @@ export function RankScale({ rank, prev }: { rank: number; prev: number | null })
     </svg>
   );
 }
+
+const md = (week: string) => `${Number(week.slice(5, 7))}/${Number(week.slice(8, 10))}`;
+/** 주별 팀 전력. 점마다 숫자를 적고, 이번 주만 크고 금색이다. 두 주보다 적으면 그리지 않는다. */
+export function PowerLine({ name, points }: { name: string; points: { week: string; power: number }[] }) {
+  if (points.length < 2) return null;
+  const lo = Math.min(...points.map((p) => p.power)) - 3, hi = Math.max(...points.map((p) => p.power)) + 3, W = 360, x = (i: number) => 40 + (i * (W - 80)) / (points.length - 1), y = (v: number) => 132 - ((v - lo) / (hi - lo)) * 84;
+  const told = `${name} 주별 전력: ${points.map((p) => `${md(p.week)} 주 ${p.power}`).join(", ")}`, every = Math.ceil(points.length / 7), shown = (i: number) => (points.length - 1 - i) % every === 0;
+  return (
+    <svg className="tactic power-line" viewBox={`0 0 ${W} 176`} role="img" aria-label={told} data-power-line={points.map((p) => p.power).join(",")}>
+      <title>{told}</title>
+      <rect width={W} height={176} fill="#123a26" />
+      {[48, 90, 132].map((v) => <line key={v} x1={20} x2={W - 20} y1={v} y2={v} stroke="#fff" strokeOpacity={0.14} />)}
+      <polyline points={points.map((p, i) => `${x(i)},${y(p.power)}`).join(" ")} fill="none" stroke="#e2b13c" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
+      {points.map((p, i) => {
+        const last = i === points.length - 1;
+        return (
+          <g key={p.week}>
+            <circle cx={x(i)} cy={y(p.power)} r={last ? 9 : 6} fill={last ? "#e2b13c" : "#eef3ef"} stroke="#0c2b1c" strokeWidth={2} />
+            {shown(i) && <text x={x(i)} y={y(p.power) - 16} textAnchor="middle" className="d-big" fontSize={last ? 26 : 19} fill={last ? "#e2b13c" : "#fff"}>{p.power}</text>}
+            {shown(i) && <text x={x(i)} y={162} textAnchor="middle" className="d-text" fontSize={13} fill="#dfe8e2">{last ? "이번 주" : `${md(p.week)} 주`}</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

@@ -1,0 +1,41 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { brandPath, categoryPath, genrankCategory, genrankQuestion } from "@/game/links";
+import { collectable } from "@/game/save";
+import { shortCat, teamsOf, type Snapshot } from "@/game/stats";
+import { answers, asks, weekly } from "@/site/data";
+import { From, Index, meta, Site } from "@/site/parts";
+
+/** 질문 하나와 그 질문을 물은 부문들. 물은 적 없는 질문의 화면은 만들지 않는다. */
+async function load(s: Snapshot, raw: string) {
+  let slug = raw;
+  try { slug = decodeURIComponent(raw); } catch { /* 잘못 적힌 주소 */ }
+  const all = await asks(), cats = s.cats.filter((c) => all[c.key]?.some(([x]) => x === slug)), text = cats.length ? all[cats[0].key].find(([x]) => x === slug)![1] : null;
+  if (!text) notFound();
+  return { slug, text, cats, answer: (await answers())?.q[slug] ?? null };
+}
+export async function generateMetadata({ params }: PageProps<"/question/[slug]">) {
+  const s = await weekly();
+  if (!s) return meta("AI에게 물은 질문", "AI에게 실제로 물은 질문과 AI가 꺼낸 브랜드예요.", "/finds");
+  const { slug, text, answer } = await load(s, (await params).slug);
+  return meta(`"${text}" AI의 답에 나온 브랜드`, `${answer ? `${answer.rows.slice(0, 3).map(([, n, k]) => `${n} ${answer.trials}번 중 ${k}번`).join(", ")}. ` : ""}AI에게 실제로 물은 질문과 자주 나온 브랜드를 보고, 팀으로 붙여 보세요. 출처: GenRank.com`, `/question/${encodeURIComponent(slug)}`);
+}
+export default async function Page({ params }: PageProps<"/question/[slug]">) {
+  const s = await weekly();
+  if (!s) return <Site snap={null}>{null}</Site>;
+  const { slug, text, cats, answer } = await load(s, (await params).slug), all = teamsOf(s), ok = new Set(collectable(s).map((t) => t.id));
+  const fit = (answer ? answer.rows.map(([id]) => id) : [...all.values()].flatMap((t) => t.cards.filter((c) => c.cat === cats[0].key)).sort((a, b) => a.rank - b.rank).map((c) => c.teamId)).filter((id) => ok.has(id)).slice(0, 2).map((id) => all.get(id)!);
+  return (
+    <Site snap={s}>
+      <section data-question><h1 className="title-s">“{text}”</h1><p>AI에게 실제로 물은 질문이에요.{answer && ` 최근 4주 동안 AI ${answer.ai}곳에서 답을 ${answer.trials}번 받았어요.`}</p>
+        <From week={s.week} links={[{ label: "이 질문의 결과", href: genrankQuestion(slug) }]} /></section>
+      <section><h2>답에 자주 나온 브랜드</h2>
+        {answer ? <ol className="answers">{answer.rows.map(([id, name, n, ai]) => { const t = ok.has(id) ? all.get(id)! : null; return (
+          <li key={id}><b>{t ? <Link href={brandPath(t)}>{t.name}</Link> : name}</b><span>{answer.trials}번 중 {n}번, AI {answer.ai}곳 중 {ai}곳</span><i aria-hidden><i style={{ width: `${Math.min(100, (n / answer.trials) * 100)}%` }} /></i></li>); })}</ol>
+          : <p role="status" className="notice">이 질문의 이번 주 답을 아직 받지 못했어요. 위의 GenRank.com 링크에서 볼 수 있어요.</p>}</section>
+      {fit.length === 2 && <section><h2>{fit[0].name} 대 {fit[1].name}</h2><p>이 질문에서 함께 떠오르는 두 브랜드를 팀으로 붙여 보세요.</p><a className="btn btn-xl" href={`/versus?a=${fit[0].id}&b=${fit[1].id}`}>100판 붙여 보기</a></section>}
+      <section><h2>이 질문이 들어가는 부문</h2><ul className="asks">{cats.map((c) => <li key={c.key}><Link href={categoryPath(c.key)}>{c.name} 순위와 선수 보기</Link><From week={s.week} links={[{ label: `${shortCat(c.name)} 부문 순위`, href: genrankCategory(c.key) }]} /></li>)}</ul></section>
+      <Index snap={s} />
+    </Site>
+  );
+}

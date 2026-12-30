@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { CalendarDays, ChevronRight } from "lucide-react";
-import { GAME_NAME, PITCH_LINE, SOURCE } from "../config";
+import { COME_BACK, GAME_NAME, PITCH_LINE, SOURCE } from "../config";
+import type { Board } from "../board";
 import { dailyOf } from "../daily";
 import type { Fact } from "../facts";
 import { brandPath, categoryPath, genrankCategory } from "../links";
@@ -11,10 +12,11 @@ import { seeded } from "../season";
 import type { BrandTeam, Snapshot } from "../stats";
 import { rivalsOf } from "../versus";
 import { artOf, Depth, Source, teamCount, weekText } from "./bits";
+import { BoardList } from "./board";
 import { FactItem } from "./FactItem";
 
 /** 서버가 정해 주는 값. 서버가 그린 첫 화면과 브라우저가 이어 그리는 화면이 같아야 한다. */
-export type First = { seed: string; now: number; facts: Fact[] };
+export type First = { seed: string; now: number; facts: Fact[]; /** 오늘의 경기 전국 순위. 못 읽었으면 null */ board: Board | null };
 
 /** 실제 경기 화면. scripts/screens.cjs 가 390px 폭으로 찍는다. */
 const SCREENS = [
@@ -35,6 +37,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
         <h1 className="title">{GAME_NAME}</h1>
         <p className="lead">{PITCH_LINE}</p>
         <form className="picker" action="/versus" data-picker>{box("a", a.id, "첫 번째 브랜드")}<span aria-hidden>대</span>{box("b", b.id, "두 번째 브랜드")}<button className="btn btn-xl">붙여 보기</button></form>
+        <p className="comeback" data-comeback>{COME_BACK}</p>
       </section>
 
       <div className="site-main">
@@ -70,7 +73,9 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
         <section>
           <h2>매일 자정에 바뀌는 오늘의 경기</h2>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- 같은 주소라 새로 열어야 게임이 부탁을 읽는다 */}
-          <a className="rankline" href="/?go=daily" data-today><CalendarDays size={22} aria-hidden /><span className="grow"><b>{daily.mine.name} 대 {daily.rival.name}</b><small>누구나 같은 팀으로 하루 한 판</small></span><ChevronRight size={20} aria-hidden /></a>
+          <a className="rankline" href="/?go=daily" data-today><CalendarDays size={22} aria-hidden /><span className="grow"><b>{daily.mine.name} 대 {daily.rival.name}</b><small>누구나 같은 팀으로 하루 한 판, 계정 없이 전국 순위에 올라요</small></span><ChevronRight size={20} aria-hidden /></a>
+          {first.board && <><h3>오늘 전국 순위</h3><BoardList board={first.board} top={3} /></>}
+          <Link className="btn btn-sub" href="/today">오늘의 순위와 두 팀 선발 보기</Link>
         </section>
 
         <section>

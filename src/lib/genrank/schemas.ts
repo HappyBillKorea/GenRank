@@ -54,6 +54,15 @@ export const OverviewResponse = z.object({
 // GET /categories/{key}/questions  → questions[](slug, text, status, region_id)
 export const QuestionsResponse = z.object({ questions: z.array(z.object({ slug: z.string(), text: z.string(), status: str, region_id: str })) });
 
+// GET /questions/results  → results[].cells_4w.cells[] (AI마다 브랜드가 나온 횟수). 답 원문은 읽지 않는다.
+export const AnswersResponse = z.object({
+  results: z.array(z.object({
+    question: z.object({ slug: z.string() }),
+    cells_4w: z.object({ cells: z.array(z.object({ model_id: z.string(), entity_id: str, trials: num, mentions: num })) }).nullish(),
+    entities: z.array(z.object({ id: z.string(), name: z.string() })).nullish(),
+  })),
+});
+
 // GET /runs
 export const RunsResponse = z.object({
   runs: z.array(z.object({ week_start: z.string(), scope: str, status: z.string(), completed_at: str })),

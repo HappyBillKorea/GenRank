@@ -6,7 +6,7 @@ import type { Choice } from "../clutch";
 import { CLUTCH_SECONDS, COOLDOWN_SECONDS } from "../config";
 import { FORMATIONS, minuteOf, oddsOf, substitute, type Formation, type Match, type MatchEvent, type Player } from "../engine";
 import { eul, ga } from "../ko";
-import { MatchRunner } from "../runner";
+import { MatchRunner, type Act } from "../runner";
 import { statsOf, type Snapshot } from "../stats";
 import { artOf, Face, weekText } from "./bits";
 import { Field } from "./Field";
@@ -14,7 +14,7 @@ import { preload } from "./preload";
 import { Sheet } from "./Sheet";
 
 /** T 는 휘슬이 울릴 때 저장하고 돌려받는 결과다(리그 경기와 오늘의 경기가 다르다). */
-type Props<T> = { initial: Match; derby: string | null; tag: string; snap: Snapshot; onWhistle: (m: Match) => T; onResult: (r: T) => void; /** 포메이션을 고를 때마다 부른다(저장용) */ onFormation?: (f: Formation) => void };
+type Props<T> = { initial: Match; derby: string | null; tag: string; snap: Snapshot; onWhistle: (m: Match, log: Act[]) => T; onResult: (r: T) => void; /** 포메이션을 고를 때마다 부른다(저장용) */ onFormation?: (f: Formation) => void };
 
 const SPEED_KEY = "rankmon.speed";
 const readSpeed = (): 1 | 2 => { try { return localStorage.getItem(SPEED_KEY) === "2" ? 2 : 1; } catch { return 1; } };
@@ -90,7 +90,7 @@ function Play<T>({ initial, derby, tag, snap, onWhistle, onResult, onFormation, 
   };
 
   // 마지막 연출까지 끝나 휘슬이 울리면 곧바로 기록한다.
-  const whistle = () => (result.current ??= { r: onWhistle(run.m) }).r;
+  const whistle = () => (result.current ??= { r: onWhistle(run.m, run.log) }).r;
   const latest = useRef(whistle);
   useEffect(() => { latest.current = whistle; });
   useEffect(() => { if (over) latest.current(); }, [over]);

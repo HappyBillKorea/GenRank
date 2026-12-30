@@ -11,6 +11,7 @@ type Named = Pick<BrandTeam, "id" | "slug">;
 const part = (t: Named) => encodeURIComponent(t.slug || t.id);
 export const brandPath = (t: Named) => `/brand/${part(t)}`;
 export const versusPath = (a: Named, b: Named) => `/versus/${part(a)}/${part(b)}`;
+export const questionPath = (slug: string) => `/question/${encodeURIComponent(slug)}`;
 export const categoryPath = (key: string) => `/category/${key}`;
 
 /** 주소에 적힌 이름(slug 또는 id)으로 팀을 찾는다. */

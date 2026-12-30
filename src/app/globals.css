@@ -18,4 +18,5 @@
 @import "./styles/landing.css"; /* 처음 온 사람의 첫 화면과 읽는 화면 */
 @import "./styles/club.css"; /* 게임 홈의 대진 포스터와 기록의 전광판 */
 @import "./styles/tactic.css"; /* 작전판 그림, 발견의 신문 1면, 트랙, 시상대, PC 배치 */
+@import "./styles/today.css"; /* 오늘의 순위, 지난주와 비교, 질문 화면 */
 @import "./styles/motion.css"; /* 움직임 줄이기 설정 */

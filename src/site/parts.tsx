@@ -6,7 +6,7 @@ import type { Fact } from "@/game/facts";
 import { FactItem } from "@/game/ui/FactItem";
 import { brandPath, categoryPath, genrankBrand, genrankCategory } from "@/game/links";
 import { collectable } from "@/game/save";
-import { statsOf, type BrandTeam, type CardData, type Snapshot } from "@/game/stats";
+import { statsOf, teamsOf, type BrandTeam, type CardData, type Snapshot } from "@/game/stats";
 import { Face, Source } from "@/game/ui/bits";
 import { RankScale } from "@/game/ui/draw";
 import { weekText } from "@/game/ui/text";
@@ -22,7 +22,7 @@ export const meta = (title: string, description: string, path: string): Metadata
 export function Site({ snap, look, children }: { snap: Snapshot | null; look?: "paper" | "sheet"; children: React.ReactNode }) {
   return (
     <div className="site">
-      <header className="site-head"><Link href="/" className="logo">{GAME_NAME}</Link><nav aria-label="둘러보기"><Link href="/versus">맞대결</Link><Link href="/finds">발견</Link><Link href="/split">의견 갈림</Link></nav></header>
+      <header className="site-head"><Link href="/" className="logo">{GAME_NAME}</Link><nav aria-label="둘러보기"><Link href="/today">오늘</Link><Link href="/versus">맞대결</Link><Link href="/finds">발견</Link><Link href="/split">의견 갈림</Link></nav></header>
       <main className={`site-main ${look ? `look-${look}` : ""}`}>{snap ? children : <Waiting />}</main>
       {snap && <Source snap={snap} />}
     </div>
@@ -55,11 +55,11 @@ export function FactList({ facts, week }: { facts: Fact[]; week: string }) {
 const moved = (c: CardData) => (c.prev == null ? "지난주 기록 없음" : c.prev > c.rank ? `지난주 ${c.prev}위에서 ${c.prev - c.rank}계단 올라옴` : c.prev < c.rank ? `지난주 ${c.prev}위에서 ${c.rank - c.prev}계단 내려감` : "지난주와 같은 순위");
 /** 한 줄 = 한 기록. by 가 brand 면 이름이 브랜드, 아니면 부문이다. */
 export function Records({ snap, cards, by }: { snap: Snapshot; cards: CardData[]; by: "brand" | "category" }) {
-  const teams = new Map(collectable(snap).map((t) => [t.id, t]));
+  const teams = new Map(collectable(snap).map((t) => [t.id, t])), every = teamsOf(snap);
   return (
     <ul className="recs" data-records>
       {cards.map((c) => {
-        const t = teams.get(c.teamId), name = by === "brand" ? c.team : c.catName, href = by === "category" ? categoryPath(c.cat) : t ? brandPath(t) : null, out = by === "category" ? genrankCategory(c.cat) : genrankBrand(t?.slug);
+        const t = teams.get(c.teamId), name = by === "brand" ? c.team : c.catName, href = by === "category" ? categoryPath(c.cat) : t ? brandPath(t) : null, own = by === "brand" ? genrankBrand(every.get(c.teamId)?.slug) : null, out = own ?? genrankCategory(c.cat);
         const why = [c.trials > 0 && `100번 물으면 ${Math.max(1, Math.round((c.mentions / c.trials) * 100))}번 나옴`, c.asked != null && `질문 ${c.questions}개 중 ${Math.min(c.asked, c.questions)}개에 등장`, !!c.sources && `참고한 사이트 ${c.sources}곳`].filter(Boolean);
         return (
           <li key={c.id}>
@@ -68,7 +68,7 @@ export function Records({ snap, cards, by }: { snap: Snapshot; cards: CardData[]
               <p><strong>{c.rank}위</strong> · {moved(c)} · AI {c.aiTotal}곳 중 {c.ai}곳이 언급</p>
               <RankScale rank={c.rank} prev={c.prev} />
               <p className="muted">{why.join(" · ")}</p>
-              {out && <From week={snap.week} links={[{ label: by === "category" ? `${c.label} 부문 순위` : `${c.team} 페이지`, href: out }]} />}
+              <From week={snap.week} links={[{ label: own ? `${c.team} 페이지` : `${c.label} 부문 순위`, href: out }]} />
             </div>
             <span className="rec-power"><b>{statsOf(c).base}</b>능력치</span>
           </li>

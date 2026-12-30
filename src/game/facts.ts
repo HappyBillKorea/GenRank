@@ -15,6 +15,8 @@ export type Fact = {
   nums: [name: string, value: string][];
   /** 왜 의외인지 한 문장 */
   why: string;
+  /** 지난주와 달라진 점. 저장된 지난주 순위에서만 읽는다 */
+  was: string;
   /** 근거가 된 GenRank 페이지 */
   proof: { label: string; href: string }[];
   /** 발견한 팀으로 바로 하는 경기 */
@@ -27,6 +29,8 @@ export type Fact = {
 
 const cats = (...cs: CardData[]) => cs.map((c) => ({ label: `${c.label} 부문 순위`, href: genrankCategory(c.cat) }));
 const brands = (...ts: BrandTeam[]) => ts.flatMap((t) => { const href = genrankBrand(t.slug); return href ? [{ label: t.name, href }] : []; });
+/** 지난주 순위와 견준 한 줄 */
+const wasOf = (...cs: CardData[]) => cs.map((c) => (c.prev == null ? `${c.label} 지난주 기록 없음` : c.prev === c.rank ? `${c.label} ${c.rank}위 그대로` : `${c.label} ${c.prev}위에서 ${c.rank}위로`)).join(", ");
 const said = (c: CardData) => `${c.trials}번 중 ${c.mentions}번`;
 const play = (a: BrandTeam, b: BrandTeam) => ({ label: `${a.name} 감독으로 ${b.name}전 시작`, href: `/?a=${a.id}&b=${b.id}` });
 const about = (t: BrandTeam) => ({ label: `${t.name} 선수단 보기`, href: brandPath(t) });
@@ -45,7 +49,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       body: `${order.length}팀이 서로 ${VERSUS_GAMES}판씩 붙은 표에서 ${eun(quiet.name)} ${place}위예요. 그런데 부문 순위에서는 ${best.label} ${ga(`${best.rank}위`)} 가장 높아요.`,
       nums: [["전적", `${row.win}승 ${row.draw}무 ${row.loss}패`], ["1위 부문", "0개"], ["가장 높은 순위", `${best.label} ${best.rank}위`]],
       why: below.length ? `1위 부문이 ${ones(below[0])}개나 있는 ${below.map((t) => t.name).join(", ")}보다 위라서 의외예요.` : "순위표 맨 위에 한 번도 없는 이름이라 의외예요.",
-      proof: [...brands(quiet), ...cats(best)], play: play(quiet, below[0] ?? foe(quiet)), more: about(quiet), teams: [quiet.id], draw: { k: "table", n: order.length, at: place, name: quiet.name },
+      proof: [...brands(quiet), ...cats(best)], play: play(quiet, below[0] ?? foe(quiet)), more: about(quiet), teams: [quiet.id], was: wasOf(best), draw: { k: "table", n: order.length, at: place, name: quiet.name },
     });
   }
   // 2. AI 의견이 가장 갈린 브랜드
@@ -58,7 +62,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       nums: [["갈림 지수", `${d.index}`], [hi.name, countOf(hi)], [lo.name, countOf(lo)], ["부문 순위", `${d.card.label} ${d.card.rank}위`]],
       why: none.length ? `${d.card.rank}위까지 오른 이름인데, 어떤 AI를 쓰느냐에 따라 추천에서 통째로 빠져서 의외예요.` : `같은 질문인데 AI를 바꾸면 이 이름을 볼 가능성이 ${d.index}%p나 달라져서 의외예요.`,
       proof: [...cats(d.card), ...brands(t)], play: play(t, foe(t)), more: { label: `${t.name}의 의견 갈림 보기`, href: `${brandPath(t)}#votes` }, teams: [t.id],
-      draw: { k: "lanes", hi: { name: hi.name, rate: rateOf(hi), text: countOf(hi) }, lo: { name: lo.name, rate: rateOf(lo), text: countOf(lo) } },
+      was: wasOf(d.card), draw: { k: "lanes", hi: { name: hi.name, rate: rateOf(hi), text: countOf(hi) }, lo: { name: lo.name, rate: rateOf(lo), text: countOf(lo) } },
     });
   }
   // 3. 전력이 낮은 팀이 높은 팀을 크게 이기는 짝
@@ -71,7 +75,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       nums: [[`${VERSUS_GAMES}판`, `${v.win}승 ${v.draw}무 ${v.loss}패`], ["전력", `${teamPower(a)} 대 ${teamPower(b)}`], [g.name, `${g.a} 대 ${g.b}`]],
       why: `전력은 부문 순위로만 정해지는데, ${eun(g.name)} ${g.why}에서 나와서 순위표만 보면 승부를 거꾸로 짚게 돼요.`,
       proof: brands(a, b).length ? brands(a, b) : cats(a.cards[0], b.cards[0]), play: play(a, b), more: { label: `${VERSUS_GAMES}판 결과 모두 보기`, href: `/versus?a=${a.id}&b=${b.id}` }, teams: [a.id, b.id],
-      draw: { k: "upset", a: { name: a.name, power: teamPower(a) }, b: { name: b.name, power: teamPower(b) }, win: v.win },
+      was: [a, b].map((t) => `${t.name} ${wasOf(t.cards[0])}`).join(", "), draw: { k: "upset", a: { name: a.name, power: teamPower(a) }, b: { name: b.name, power: teamPower(b) }, win: v.win },
     });
   }
   // 4. 한 부문 1위가 다른 부문에서는 맨 아래쪽
@@ -83,7 +87,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       body: `같은 이름인데 ${top.label} 부문에서는 맨 위, ${low.label} 부문에서는 ${low.rank}위예요. AI 답에 나온 횟수도 ${top.mentions}번과 ${low.mentions}번으로 갈려요.`,
       nums: [[`${top.label} 언급`, said(top)], [`${low.label} 언급`, said(low)], ["순위", `${top.rank}위 / ${low.rank}위`]],
       why: `한 분야에서 가장 먼저 떠오르는 이름도 분야가 바뀌면 AI가 거의 떠올리지 않는다는 뜻이라 의외예요.`,
-      proof: [...cats(top, low), ...brands(far)], play: play(far, foe(far)), more: about(far), teams: [far.id], draw: { k: "ladders", left: { label: top.label, rank: top.rank }, right: { label: low.label, rank: low.rank } },
+      proof: [...cats(top, low), ...brands(far)], play: play(far, foe(far)), more: about(far), teams: [far.id], was: wasOf(top, low), draw: { k: "ladders", left: { label: top.label, rank: top.rank }, right: { label: low.label, rank: low.rank } },
     });
   }
   // 5. 순위는 높은데 대부분의 질문에서 사라지는 브랜드
@@ -94,7 +98,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       body: `${gone.label} 부문 순위는 ${gone.rank}위인데, 이름이 나온 질문은 ${gone.questions}개 중 ${gone.asked}개뿐이에요. 나머지 ${gone.questions - gone.asked!}개에서는 나오지 않았어요.`,
       nums: [["나온 질문", `${gone.questions}개 중 ${gone.asked}개`], ["언급", said(gone)], ["순위", `${gone.rank}위`]],
       why: "순위가 높으면 어떻게 물어도 나올 것 같지만, 몇몇 질문에서만 나오고도 이 순위라서 의외예요.",
-      proof: [...cats(gone), ...brands(team(gone))], play: play(team(gone), foe(team(gone))), more: about(team(gone)), teams: [gone.teamId], draw: { k: "marks", n: gone.questions, on: gone.asked! },
+      proof: [...cats(gone), ...brands(team(gone))], play: play(team(gone), foe(team(gone))), more: about(team(gone)), teams: [gone.teamId], was: wasOf(gone), draw: { k: "marks", n: gone.questions, on: gone.asked! },
     });
   // 6. 한 주 사이 가장 크게 움직인 선수
   const jump = cards.filter((c) => c.prev != null && Math.min(c.rank, c.prev) <= 15 && c.prev !== c.rank).sort((x, y) => Math.abs(y.prev! - y.rank) - Math.abs(x.prev! - x.rank) || x.rank - y.rank)[0];
@@ -105,7 +109,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       body: `지난주 ${jump.prev}위에서 이번 주 ${jump.rank}위로 ${up ? "올랐어요" : "내려갔어요"}. 게임에서는 컨디션이 ${up ? "올라" : "떨어져"} 경기력에 바로 반영돼요.`,
       nums: [["순위", `${jump.prev}위 → ${jump.rank}위`], ["언급", said(jump)], ["언급한 AI", `${jump.aiTotal}곳 중 ${jump.ai}곳`]],
       why: `15위 안에 든 적 있는 이름 가운데 이번 주 가장 크게 움직였어요.`,
-      proof: [...cats(jump), ...brands(team(jump))], play: play(team(jump), foe(team(jump))), more: about(team(jump)), teams: [jump.teamId], draw: { k: "jump", from: jump.prev!, to: jump.rank },
+      proof: [...cats(jump), ...brands(team(jump))], play: play(team(jump), foe(team(jump))), more: about(team(jump)), teams: [jump.teamId], was: wasOf(jump), draw: { k: "jump", from: jump.prev!, to: jump.rank },
     });
   }
   // 7. 본업과 다른 분야에서 뜻밖에 순위가 높은 브랜드
@@ -120,7 +124,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       body: `${eun(odd.t.name)} 순위에 오른 ${odd.t.cards.length}개 부문 중 ${odd.n}개가 ${odd.main} 분야예요. 나머지 하나가 ${ieyo(odd.c.label)}.`,
       nums: [[`${odd.c.label} 순위`, `${odd.c.rank}위`], ["언급", said(odd.c)], [`${odd.main} 부문`, `${odd.n}개`]],
       why: `주로 불리는 분야가 아닌 곳에서 오히려 ${odd.c.rank === odd.t.cards[0].rank ? "가장 높은 순위예요" : "10위 안에 들었어요"}.`,
-      proof: [...cats(odd.c), ...brands(odd.t)], play: play(odd.t, foe(odd.t)), more: about(odd.t), teams: [odd.t.id], draw: { k: "away", n: odd.n, main: odd.main, other: odd.c.label, rank: odd.c.rank },
+      proof: [...cats(odd.c), ...brands(odd.t)], play: play(odd.t, foe(odd.t)), more: about(odd.t), teams: [odd.t.id], was: wasOf(odd.c), draw: { k: "away", n: odd.n, main: odd.main, other: odd.c.label, rank: odd.c.rank },
     });
   return out;
 }

@@ -6,6 +6,8 @@ import { attack, attackOn, changeFormation, FORMATIONS, substitute, type Formati
 import { advance, createScene, isShot, type Scene } from "./motion";
 
 export type Order = { kind: "sub"; out: string; inn: string; label: string } | { kind: "formation"; f: Formation };
+/** 감독이 한 일의 기록. 이것만 있으면 replay.ts 가 같은 경기를 다시 계산한다. */
+export type Act = { t: number } & ({ k: "sub"; out: string; inn: string } | { k: "formation"; f: Formation } | { k: "offer" } | { k: "pick"; i: number });
 export type Note = { title: string; text: string; at: number };
 export type Line = { e: MatchEvent; at: number };
 
@@ -37,6 +39,8 @@ export class MatchRunner {
   note: Note | null = null;
   /** 지금 고르는 승부처와 남은 실제 시간(초) */
   clutch: (Clutch & { left: number }) | null = null;
+  /** 감독이 한 일을 한 순서대로 */
+  log: Act[] = [];
   private clutches: string[] = [];
   /** 교체 창 등을 보고 있으면 승부처를 띄우지 않는다 */
   private away = false;
@@ -122,12 +126,14 @@ export class MatchRunner {
     if (next - this.t > 0.9 || next - this.t < 0.7 || this.next() !== "home") return;
     this.clutch = { ...clutchOf(this.m, this.clutches.length, this.clutches), left: CLUTCH_SECONDS };
     this.clutches = [...this.clutches, this.clutch.title];
+    this.log.push({ t: this.t, k: "offer" });
     this.version += 1;
   }
   /** 승부처에서 고른다. null 이면 아무 효과 없이 이어 간다. */
   pick(c: Choice | null) {
     if (!this.clutch) return;
     if (c) {
+      this.log.push({ t: this.t, k: "pick", i: this.clutch.choices.indexOf(c) });
       this.m = choose(this.m, c);
       if (!this.scene.queue.length) this.lineup = this.m;
       this.note = { title: c.name, text: `이번 공격 득점 확률 ${pct(this.clutch.now)} → ${pct(c.p)} · ${c.cost}`, at: this.t };
@@ -146,6 +152,7 @@ export class MatchRunner {
   }
   private obey() {
     for (const o of this.orders.splice(0)) {
+      this.log.push(o.kind === "formation" ? { t: this.t, k: "formation", f: o.f } : { t: this.t, k: "sub", out: o.out, inn: o.inn });
       const r = o.kind === "formation" ? changeFormation(this.m, o.f, this.t) : substitute(this.m, o.out, o.inn, this.t);
       this.version += 1;
       if (!r) continue;

@@ -9,7 +9,7 @@ import { CARD, drawCard, type CardData } from "./card";
  * 결과 카드와 공유 버튼. 누르면 카드 그림을 휴대폰의 공유 창으로 보내고, 보낼 수 없는 브라우저면 그림을 저장한다.
  * path 는 같은 대진이 열리는 주소다. open 이면 처음부터 카드를 보여 준다.
  */
-export function ShareCard({ card, path, text, open: shown = false, alt }: { card: CardData; path: string; text: string; open?: boolean; alt: string }) {
+export function ShareCard({ card, path, text, open: shown = false, alt, copied = "주소를 복사했어요. 열면 같은 대진이 나와요." }: { card: CardData; path: string; text: string; open?: boolean; alt: string; copied?: string }) {
   const ref = useRef<HTMLCanvasElement>(null), job = useRef<Promise<File | null> | null>(null);
   const [open, setOpen] = useState(shown), [msg, setMsg] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const make = useCallback(() => (job.current ??= (async () => {
@@ -51,16 +51,16 @@ export function ShareCard({ card, path, text, open: shown = false, alt }: { card
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(window.location.origin + path);
-      setMsg("주소를 복사했어요. 열면 같은 대진이 나와요.");
+      setMsg(copied);
     } catch {
       setMsg(window.location.origin + path);
     }
   };
   return (
     <div className="share" data-sharebox>
-      <canvas ref={ref} width={CARD.w} height={CARD.h} className="sharecard" role="img" aria-label={alt} hidden={!open} data-sharecard />
+      <canvas ref={ref} width={CARD.w} height={CARD.h} className="sharecard" role="img" aria-label={alt} hidden={!open} data-sharecard data-brag={card.brag} />
       <button className="btn btn-sub" onClick={share} disabled={busy} data-share><Share2 size={20} aria-hidden /> {busy ? "카드 만드는 중" : "결과 카드 공유"}</button>
-      {open && <div className="two"><button className="btn btn-sub" onClick={save} data-download><Download size={20} aria-hidden /> 이미지 저장</button><button className="btn btn-sub" onClick={copy} data-copy>같은 대진 주소 복사</button></div>}
+      {open && <div className="two"><button className="btn btn-sub" onClick={save} data-download><Download size={20} aria-hidden /> 이미지 저장</button><button className="btn btn-sub" onClick={copy} data-copy>주소 복사</button></div>}
       {msg && <p role="status">{msg}</p>}
     </div>
   );

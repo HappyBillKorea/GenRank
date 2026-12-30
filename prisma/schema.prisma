@@ -69,6 +69,7 @@ model Account {
   unlocked   String[] @default([])
 
   matches  AccountMatch[]
+  dailies  DailyEntry[]
   sessions AccountSession[]
 
   @@index([points])
@@ -89,6 +90,27 @@ model AccountMatch {
   @@index([accountId, at])
   @@index([league, accountId])
   @@map("account_matches")
+}
+
+// 오늘의 경기 전국 순위. 점수는 서버가 감독의 지시로 경기를 다시 계산해 적는다. 30일 뒤에 지운다.
+model DailyEntry {
+  id        String   @id @default(uuid())
+  day       String // KST 날짜
+  week      String // 대진을 만든 측정 주. 같은 대진끼리만 견준다
+  device    String // 기기 쿠키의 SHA-256
+  accountId String?  @map("account_id")
+  nickname  String? // 게스트가 직접 정한 이름. 없으면 "익명 감독"
+  us        Int
+  them      Int
+  rating    Float
+  score     Int // 평점 → 골득실 → 넣은 골 순서로 견주는 수
+  createdAt DateTime @default(now()) @map("created_at")
+  account   Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([day, device])
+  @@unique([day, accountId])
+  @@index([day, week, score])
+  @@map("daily_entries")
 }
 
 // 쿠키에 든 토큰의 SHA-256 만 저장한다. DB 가 새어도 로그인에 쓸 수 없다.

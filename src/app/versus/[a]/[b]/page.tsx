@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/versus/[a]/[b]">)
 export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
   const s = await weekly();
   if (!s) return <Site snap={null}>{null}</Site>;
-  const { a, b, v } = load(s, await params), lead = Math.abs(v.win - v.loss) < CLOSE ? null : v.win > v.loss ? a : b;
+  const { a, b, v } = load(s, await params), lead = Math.abs(v.win - v.loss) < CLOSE ? null : v.win > v.loss ? a : b, mad = lead === a ? b : a, foe = mad === a ? b : a;
   const best = [...v.gauges].sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b))[0], up = best && best.a !== best.b ? (best.a > best.b ? a : b) : null;
   const faces = [a.cards[0].cat, (b.cards.find((c) => artOf(c.cat) !== artOf(a.cards[0].cat)) ?? b.cards[0]).cat];
   const ahead = v.shared.filter((c) => c.a.rank < c.b.rank).length;
@@ -39,10 +39,11 @@ export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
           <img key={i} src={artOf(cat)} alt="" />))}</div>
         <h1 className="title-s">{a.name} 대 {b.name}</h1>
         <p className="duel-score"><b>{v.win}</b><span>승</span><b>{v.draw}</b><span>무</span><b>{v.loss}</b><span>패</span></p>
+        <a className="btn btn-xl revenge" href={`/?a=${mad.id}&b=${foe.id}`} data-friendly>억울하면 직접 지휘해서 뒤집기<small>{mad.name} 감독으로 1분</small></a>
         <p>{lead ? `감독 없이 ${VERSUS_GAMES}판을 붙이면 ${ga(lead.name)} 더 많이 이겨요.` : `감독 없이 ${VERSUS_GAMES}판을 붙이면 팽팽해요. 지휘하기에 따라 뒤집히는 사이예요.`} 한 판 평균 {v.goals[0].toFixed(1)} 대 {v.goals[1].toFixed(1)}이에요.</p>
-        <a className="btn btn-xl" href={`/?a=${a.id}&b=${b.id}`} data-friendly>{a.name} 감독으로 직접 붙기</a>
         <ShareCard card={{ label: `${VERSUS_GAMES}판 붙인 결과`, left: { name: a.name, art: artOf(faces[0]) }, right: { name: b.name, art: artOf(faces[1]) }, score: [v.win, v.draw, v.loss], line: reasonOf(v, a.name, b.name), week: weekText(s.week) }} path={versusPath(a, b)} text={`${a.name} 대 ${b.name}, ${VERSUS_GAMES}판 붙이면 ${v.win}승 ${v.draw}무 ${v.loss}패`} alt={`${a.name} 대 ${b.name} ${v.win}승 ${v.draw}무 ${v.loss}패, ${reasonOf(v, a.name, b.name)}`} />
-        <p className="muted">1분이면 끝나요. 교체와 승부처 선택으로 결과를 바꿔 보세요. <Link href={versusPath(b, a)}>{b.name} 편에서 보기</Link></p>
+        <p className="muted">교체와 승부처 선택으로 결과를 바꿔 보세요.</p>
+        <p className="acts-line center"><a href={`/?a=${foe.id}&b=${mad.id}`}>{foe.name} 감독으로 붙기</a><Link href={versusPath(b, a)}>{b.name} 편에서 보기</Link></p>
       </section>
       </div><div className="col"><section><h2>두 팀의 선발</h2><Lineups us={lineup(a)} them={lineup(b)} names={[a.name, b.name]} /><p className="muted">말 하나가 순위에 오른 부문 하나, 숫자는 그 순위로 만든 기본 능력치예요. 유소년은 모자란 자리를 채운 선수라 GenRank 기록이 없어요.</p></section>
       <section><h2>어디서 갈렸을까</h2>
