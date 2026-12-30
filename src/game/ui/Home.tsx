@@ -2,18 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight, Swords, Telescope } from "lucide-react";
+import { CalendarDays, ChevronRight, Swords, Telescope, Trophy } from "lucide-react";
 import { RANK_MIN_GAMES } from "../../config/account";
 import { DAILY_COINS, DEPTH_NAME, MAX_LOANS, SOURCE } from "../config";
 import { dailyDone } from "../daily";
 import { eun } from "../ko";
-import { autoDeck, cardMap, depthOf, groupOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, squadOf, switchTeam, weeklyForm, type Save } from "../save";
+import { autoDeck, cardMap, depthOf, groupOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, squadOf, switchTeam, teamPower, weeklyForm, type Save } from "../save";
 import { leagueName } from "../leagues";
 import { brandPath, genrankCategory } from "../links";
 import { ladder } from "../season";
-import { linked, teamsOf, type CardData, type Snapshot } from "../stats";
+import { linked, statsOf, teamsOf, type CardData, type Snapshot } from "../stats";
 import type { Account } from "./account";
-import { Card, countText, Depth, Face, FormMark, TeamCard, weekText } from "./bits";
+import { artOf, Card, countText, Depth, Face, FormMark, TeamCard, weekText } from "./bits";
 import { Detail } from "./Detail";
 import { RankLine } from "./League";
 import { Lineup } from "./Lineup";
@@ -33,30 +33,51 @@ export function Home({ fact, save, snap, commit, onPlay, onRivals, onDaily, onLe
   // 포지션마다 자리가 정해져 있어 실제 선수가 많아도 경기 명단 10명에 다 들지 못할 수 있다. 두 숫자가 다른 이유를 함께 알린다.
   const squad = squadOf(save), list = [...save.starters, ...save.bench].map((id) => map.get(id)!), young = list.filter((c) => c.youth).length, out = squad.filter((c) => !c.youth && !list.includes(map.get(c.id)!));
   const { me, target } = ladder(save.league.season, save.team.name), { link, rank } = account;
+  // 포스터의 두 간판 선수. 그림이 같으면 상대는 다른 선수를 내세운다.
+  const foe = teamsOf(snap).get(target.id), ace1 = [...save.starters].map((id) => map.get(id)!).sort((a, b) => statsOf(b).base - statsOf(a).base)[0], faces = [ace1.cat, (foe?.cards.find((c) => artOf(c.cat) !== artOf(ace1.cat)) ?? foe?.cards[0])?.cat ?? "youth"];
   const bad = !!goneAce || (!!ace && ace.after < ace.before);
 
   return (
     <>
-      <section className="clubhead" aria-label="내 팀">
-        <div className="grow">
-          <h2 className="club" data-club>{save.team.name}</h2>
-          <p className="muted" data-count>{countText(save.cards.length, squad.filter((c) => c.youth).length, save.loans.length)} · {DEPTH_NAME[depthOf(save.cards.length)]}</p>
-          <Depth cards={save.cards} />
+      <section className="bout" aria-label="다음 경기">
+        <div className="bout-art" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
+          {faces.map((cat, i) => <img key={i} src={artOf(cat)} alt="" />)}
         </div>
-        <p className="power"><b data-power>{powerOf(save.starters.map((id) => map.get(id)!))}</b>팀 전력</p>
+        <div className="row bout-top"><h2 data-league-name>{leagueName(groupOf(save))}</h2><button className="linkbtn" onClick={onLeagues} data-leagues-open>리그 고르기</button></div>
+        <div className="bout-sides">
+          <div><b className="bout-power" data-power>{powerOf(save.starters.map((id) => map.get(id)!))}</b><small>{me.rank}위 · 팀 전력</small><h2 className="club" data-club>{save.team.name}</h2></div>
+          <i aria-hidden>VS</i>
+          <div>{foe && <b className="bout-power">{teamPower(foe)}</b>}<small>{target.rank}위{foe && " · 팀 전력"}</small><p className="club">{target.name}</p></div>
+        </div>
       </section>
 
-      <section className="ranks" aria-label="내 순위">
-        <div className="row"><h2 data-league-name>{leagueName(groupOf(save))}</h2><button className="linkbtn" onClick={onLeagues} data-leagues-open>리그 고르기</button></div>
+      <section className="climb">
+        <ol className="rungs" aria-hidden>{Array.from({ length: 8 }, (_, i) => 8 - i).map((n) => <li key={n} data-at={n === me.rank ? "me" : n === target.rank ? "next" : n > me.rank ? "done" : undefined}>{n}</li>)}</ol>
         <RankLine save={save} onOpen={onRivals} />
-        <button className="rankline daily" onClick={onDaily} data-daily><CalendarDays size={22} aria-hidden /><span className="grow"><b>오늘의 경기</b><small>{done ? `${done.mine} ${done.us}:${done.them} ${done.rival}${done.streak > 1 ? ` · ${done.streak}일 연속` : ""}` : `모두가 같은 팀으로 겨루는 하루 한 판 · ${DAILY_COINS}코인`}</small></span><ChevronRight size={20} aria-hidden /></button>
-        <Link className="rankline" href="/versus" data-versus-open><Swords size={22} aria-hidden /><span className="grow"><b>브랜드 맞대결</b><small>두 브랜드를 골라 100판 붙여 보기</small></span><ChevronRight size={20} aria-hidden /></Link>
-        <Link className="rankline" href="/finds"><Telescope size={22} aria-hidden /><span className="grow"><b>이번 주 발견</b><small>{fact}</small></span><ChevronRight size={20} aria-hidden /></Link>
-        {link ? <button className="rankline small" onClick={onRanking} data-total-rank><span className="grow">{!rank ? "전체 감독 순위 보기" : rank.rank ? <b>전체 감독 중 {rank.rank}위</b> : `전체 감독 순위: ${needMore(rank)}`}</span></button>
-          : <p className="muted" data-invite>계정을 만들면 다른 기기에서 이어 하고, {RANK_MIN_GAMES}경기부터 전체 감독 순위에 올라요. <button className="linkbtn" onClick={() => onJoin("signup")} data-signup>계정 만들기</button> <button className="linkbtn" onClick={() => onJoin("login")}>로그인</button></p>}
+        <div className="clubhead"><p className="muted" data-count>{countText(save.cards.length, squad.filter((c) => c.youth).length, save.loans.length)} · {DEPTH_NAME[depthOf(save.cards.length)]}</p><Depth cards={save.cards} /></div>
       </section>
 
-      <section className="box formbox" aria-labelledby="form-h">
+      <nav className="lines" aria-label="다른 경기와 자료">
+        <button className="line" onClick={onDaily} data-daily><CalendarDays size={20} aria-hidden /><b>오늘의 경기</b><small>{done ? `${done.mine} ${done.us}:${done.them} ${done.rival}${done.streak > 1 ? ` · ${done.streak}일 연속` : ""}` : `하루 한 판 · ${DAILY_COINS}코인`}</small><ChevronRight size={18} aria-hidden /></button>
+        <Link className="line" href="/versus" data-versus-open><Swords size={20} aria-hidden /><b>브랜드 맞대결</b><small>둘을 골라 100판</small><ChevronRight size={18} aria-hidden /></Link>
+        <Link className="line" href="/finds"><Telescope size={20} aria-hidden /><b>이번 주 발견</b><small>{fact}</small><ChevronRight size={18} aria-hidden /></Link>
+        {link && <button className="line" onClick={onRanking} data-total-rank><Trophy size={20} aria-hidden /><b>전체 감독 순위</b><small>{!rank ? "순위 보기" : rank.rank ? `전체 감독 중 ${rank.rank}위` : needMore(rank)}</small><ChevronRight size={18} aria-hidden /></button>}
+      </nav>
+      {!link && <p className="muted" data-invite>계정을 만들면 다른 기기에서 이어 하고, {RANK_MIN_GAMES}경기부터 전체 감독 순위에 올라요. <button className="linkbtn" onClick={() => onJoin("signup")} data-signup>계정 만들기</button> <button className="linkbtn" onClick={() => onJoin("login")}>로그인</button></p>}
+
+      <section aria-labelledby="team-h">
+        <div className="row"><h2 id="team-h">선발</h2><button className="linkbtn" onClick={() => commit(autoDeck(save))}>자동 편성</button></div>
+        <Lineup save={save} commit={commit} />
+        <p className="muted hint">선수를 누르면 능력치의 이유를 보고 바꿀 수 있어요. <a className="linkbtn" href={brandPath(teamsOf(snap).get(save.team.id) ?? save.team)}>{save.team.name} 기록 모두 보기</a> 벤치: {save.bench.map((id) => map.get(id)!.label).join(", ")}</p>
+        <p className="muted hint" data-list>경기 명단 {list.length}명은 실제 선수 {list.length - young}명과 유소년 {young}명이에요.{out.length > 0 && ` 포지션 자리가 차서 빠진 실제 선수: ${out.map((c) => c.label).join(", ")}`}</p>
+        <div className="two">
+          <button className="btn btn-sub" onClick={() => setSheet("loan")} data-loan>임대 영입 {save.loans.length}/{MAX_LOANS}</button>
+          <button className="btn btn-sub" onClick={() => setSheet("team")} data-switch>팀 바꾸기</button>
+        </div>
+      </section>
+
+      <section className="formbox" aria-labelledby="form-h">
         <div className="row"><h2 id="form-h">이번 주 폼 변화</h2><span className="muted">{weekText(snap.week)}</span></div>
         {aceLine && <p className={`ace ${bad ? "bad" : ""}`}>{aceLine}</p>}
         {rows.length === 0 && gone.length === 0 && <p className="muted">능력치가 바뀐 선수가 없어요.</p>}
@@ -75,23 +96,12 @@ export function Home({ fact, save, snap, commit, onPlay, onRivals, onDaily, onLe
       </section>
 
       {risers.length > 0 && (
-        <section className="box formbox" aria-labelledby="up-h" data-risers>
+        <section className="formbox" aria-labelledby="up-h" data-risers>
           <div className="row"><h2 id="up-h">이번 주 급상승 선수</h2><button className="linkbtn" onClick={() => setSheet("loan")}>반값에 임대</button></div>
           <ul>{risers.map((c) => <li key={c.id}><Face cat={c.cat} /><span className="grow">{c.label}<em>{c.team}</em></span><span className="nums up">{c.prev}위 → <b>{c.rank}위</b></span></li>)}</ul>
           <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{risers.map((c) => <a key={c.id} className="out" href={genrankCategory(c.cat)} target="_blank" rel="noopener">{c.label} 부문 순위</a>)}</p>
         </section>
       )}
-
-      <section aria-labelledby="team-h">
-        <div className="row"><h2 id="team-h">선발</h2><button className="linkbtn" onClick={() => commit(autoDeck(save))}>자동 편성</button></div>
-        <Lineup save={save} commit={commit} />
-        <p className="muted hint">선수를 누르면 능력치의 이유를 보고 바꿀 수 있어요. <a className="linkbtn" href={brandPath(teamsOf(snap).get(save.team.id) ?? save.team)}>{save.team.name} 기록 모두 보기</a> 벤치: {save.bench.map((id) => map.get(id)!.label).join(", ")}</p>
-        <p className="muted hint" data-list>경기 명단 {list.length}명은 실제 선수 {list.length - young}명과 유소년 {young}명이에요.{out.length > 0 && ` 포지션 자리가 차서 빠진 실제 선수: ${out.map((c) => c.label).join(", ")}`}</p>
-        <div className="two">
-          <button className="btn btn-sub" onClick={() => setSheet("loan")} data-loan>임대 영입 {save.loans.length}/{MAX_LOANS}</button>
-          <button className="btn btn-sub" onClick={() => setSheet("team")} data-switch>팀 바꾸기</button>
-        </div>
-      </section>
 
       <div className="dock"><button className="btn btn-xl" onClick={onPlay} data-play>{me.rank === 1 ? `방어전: ${target.name}` : `${target.rank}위 ${target.name}에 도전`}</button></div>
 

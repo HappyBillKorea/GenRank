@@ -64,30 +64,6 @@
   content: " ↗";
   font-size: 0.85em;
 }
-.picker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  font-weight: 700;
-}
-.picker select {
-  width: 100%;
-  min-height: 54px;
-  padding: 0 10px;
-  border-radius: 10px;
-  background: #0d1712;
-  border: 1.5px solid #4b6055;
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 700;
-}
-.picker .btn {
-  grid-column: 1 / -1;
-  min-height: 56px;
-  font-size: 18px;
-}
 .facts {
   display: grid;
   gap: 26px;
@@ -330,56 +306,6 @@
   width: 100%;
 }
 
-/* 첫 화면의 맨 위: 할 일은 두 브랜드를 고르고 누르는 것 하나. 어떤 휴대폰에서도 스크롤 없이 끝난다. */
-.hero {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-content: end;
-  justify-items: center;
-  gap: var(--between);
-  min-height: min(calc(100svh - 64px), 780px);
-  padding: var(--between) var(--edge) var(--between);
-  text-align: center;
-}
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    linear-gradient(rgb(10 18 14 / 0) 30%, rgb(10 18 14 / 0.8) 58%, var(--bg) 78%),
-    url(/art/cover.webp) 50% 0 / auto 88% no-repeat;
-}
-.hero .lead {
-  max-width: 19em;
-  line-height: 1.4;
-}
-.hero .picker .btn {
-  min-height: 64px;
-  margin-top: 4px;
-  font-size: 21px;
-}
-.shots {
-  display: grid;
-  gap: 28px;
-}
-/* 화면 그림은 휴대폰에서 한 줄에 하나씩, 자르지 않고 원래 비율로 보여 준다 */
-.shots img {
-  display: block;
-  width: 100%;
-  height: auto;
-  padding: 12px 8px;
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  background: #0d1712;
-}
-.shots figcaption {
-  margin-top: var(--near);
-  font-size: 15px;
-  line-height: 1.5;
-  color: #c9d6ce;
-}
 /* 팀 셋은 상자로 나누지 않고 명단처럼 줄로 세운다 */
 .picks li {
   padding: var(--in) 0;

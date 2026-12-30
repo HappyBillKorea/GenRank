@@ -45,7 +45,7 @@ export function Standings({ save }: { save: Save }) {
   const [view, setView] = useState<LeagueKey | null>(groupOf(save));
   const now = view && mine[view] ? view : null;
   return (
-    <section className="box" aria-labelledby="lg-h" data-standings={now ?? "all"}>
+    <section className="league-box" aria-labelledby="lg-h" data-standings={now ?? "all"}>
       <div className="row"><h2 id="lg-h">{now ? `${leagueName(now)} 순위` : "통합 순위"}</h2><RulesButton /></div>
       <LeagueTabs value={now} keys={keys} onChange={setView} />
       {now ? <LeagueTable save={{ ...save, group: now, league: mine[now]! }} /> : <TotalTable save={save} />}

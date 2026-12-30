@@ -1,0 +1,73 @@
+/* 첫 화면의 맨 위와 경기 그림. app/page.tsx 가 tokens.css 와 함께 첫 HTML 에 넣어, 꾸밈 파일이 오기 전에도 제 모습으로 보인다. */
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-weight: 700;
+}
+.picker select {
+  width: 100%;
+  min-height: 54px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #0d1712;
+  border: 1.5px solid #4b6055;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.picker .btn {
+  grid-column: 1 / -1;
+  min-height: 56px;
+  font-size: 18px;
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: var(--between);
+  min-height: min(calc(100svh - 64px), 780px);
+  padding: var(--between) var(--edge) var(--between);
+  text-align: center;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(rgb(10 18 14 / 0) 30%, rgb(10 18 14 / 0.8) 58%, var(--bg) 78%),
+    url(/art/cover.webp) 50% 0 / auto 88% no-repeat;
+}
+.hero .lead {
+  max-width: 19em;
+  line-height: 1.4;
+}
+.hero .picker .btn {
+  min-height: 64px;
+  margin-top: 4px;
+  font-size: 21px;
+}
+.shots {
+  display: grid;
+  gap: 28px;
+}
+.shots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: #0d1712;
+}
+.shots figcaption {
+  margin-top: var(--near);
+  font-size: 15px;
+  line-height: 1.5;
+  color: #c9d6ce;
+}

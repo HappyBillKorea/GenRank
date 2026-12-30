@@ -39,6 +39,13 @@ const SIZES = [[320, 568], [360, 640], [390, 844], [430, 932], [768, 1024]];
   const h = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "ko-KR" })).newPage(); await h.goto(BASE); await h.waitForSelector("[data-login]", { state: "attached" }); await h.locator("[data-offer]").first().click(); await h.waitForSelector("[data-first]"); await h.reload(); await h.waitForSelector(".dock");
   await h.evaluate(() => scrollTo(0, 1e6)); await h.waitForTimeout(300); const end = await h.evaluate(() => ({ last: document.querySelector(".source").getBoundingClientRect().bottom, card: document.querySelector("[data-switch]").getBoundingClientRect().bottom, dock: document.querySelector(".dock").getBoundingClientRect().top, tabs: document.querySelector(".tabs").getBoundingClientRect(), gap: document.querySelector(".tabs").getBoundingClientRect().top - document.querySelector(".dock").getBoundingClientRect().bottom }));
   check(end.last <= end.dock && end.card < end.dock && Math.abs(end.gap) < 1, `홈 끝까지 내리면 마지막 버튼 아래 끝 ${Math.round(end.card)}px, 출처 줄 ${Math.round(end.last)}px, 고정 영역은 ${Math.round(end.dock)}px부터(높이 ${Math.round(844 - end.dock)}px)`);
+  // 게임 홈의 대진 포스터와 기록의 전광판: 좁은 폭과 긴 이름에서도 넘치지 않는지, 글이 겹치지 않는지
+  for (const width of [320, 360, 430]) {
+    await h.setViewportSize({ width, height: 780 }); await h.evaluate(() => scrollTo(0, 0)); await h.waitForTimeout(250);
+    const v = await h.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), [l, m, q] = [...document.querySelectorAll(".bout-sides > *")].map((e) => e.getBoundingClientRect()), top = r(".bout-top"), box = r(".bout"); return { wide: document.documentElement.scrollWidth, gap: Math.min(m.left - l.right, q.left - m.right), clear: l.top - top.bottom, cut: box.bottom - Math.max(l.bottom, q.bottom), art: [...document.querySelectorAll(".bout-art img")].every((i) => i.complete && i.naturalWidth), rows: [...document.querySelectorAll(".line, .climb .rankline")].map((e) => e.getBoundingClientRect().height) }; });
+    check(v.wide <= width && v.gap >= 6 && v.clear >= 0 && v.cut >= 0 && v.art && Math.min(...v.rows) >= 44, `${width}px 대진 포스터: 넘침 없음, 이름과 VS 사이 ${Math.round(v.gap)}px, 메뉴 한 줄 ${Math.round(Math.min(...v.rows))}px 이상`);
+  }
+  const html = await (await fetch(BASE)).text(), css = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? ""; check(css.includes("--gold") && css.includes(".hero") && css.includes(".picker") && html.indexOf("<style>") < html.indexOf("data-hero"), `첫 HTML 에 첫 화면 꾸밈 ${Math.round(css.length / 1024)}KB`);
   await b.close();
   console.log(process.exitCode ? "디자인 E2E 실패" : "디자인 E2E 통과");
 })().catch((e) => { console.error(e); console.log("디자인 E2E 실패"); process.exit(1); });

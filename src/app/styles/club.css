@@ -1,0 +1,307 @@
+/* 게임 홈: 상자 대신 다음 경기의 대진 포스터 한 장으로 시작한다 */
+.page > .bout {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 312px;
+  margin: -8px -18px 0;
+  padding: 4px var(--edge) 14px;
+  overflow: hidden;
+}
+.bout-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.bout-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(10 18 14 / 0.78), rgb(10 18 14 / 0) 26%, rgb(10 18 14 / 0) 42%, rgb(10 18 14 / 0.86) 78%, var(--bg));
+}
+/* 두 팀을 가르는 금색 선. 경기 소개, 결과 카드와 같은 기울기다 */
+.bout-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--gold);
+  clip-path: polygon(56% 0, 56.8% 0, 47.4% 74%, 46.6% 74%);
+}
+.bout-art img {
+  position: absolute;
+  top: 0;
+  width: 62%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 4%;
+}
+.bout-art img:first-child {
+  left: 0;
+  clip-path: polygon(0 0, 90.8% 0, 70% 100%, 0 100%);
+}
+.bout-art img:last-child {
+  right: 0;
+  transform: scaleX(-1);
+  clip-path: polygon(0 0, 70.6% 0, 91.4% 100%, 0 100%);
+}
+.bout-top h2 {
+  color: var(--gold);
+}
+.bout-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-self: end;
+  align-items: start;
+  gap: 10px;
+}
+.bout-sides > div {
+  display: grid;
+  gap: 3px;
+}
+.bout-sides > div:last-child {
+  text-align: right;
+  justify-items: end;
+}
+.bout-sides > i {
+  align-self: end;
+  padding-bottom: 6px;
+  font: 400 22px/1 var(--big);
+  color: var(--gold);
+}
+.bout-sides small {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #d5e0d9;
+}
+.bout-power {
+  font: 400 54px/0.95 var(--big);
+  color: #fff;
+}
+.bout .club {
+  font: 400 24px/1.15 var(--big);
+  overflow-wrap: anywhere;
+}
+/* 도전 사다리: 8위에서 1위까지 한 줄. 지나온 칸은 채우고 다음 칸은 테두리만 둔다 */
+.page > .climb {
+  gap: 6px;
+}
+.rungs {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+.rungs li {
+  padding: 5px 0 4px;
+  border-radius: 3px;
+  background: #18241d;
+  text-align: center;
+  font: 400 15px/1 var(--big);
+  color: #7d8f85;
+}
+.rungs [data-at="done"] {
+  background: #5a4a1c;
+  color: #ecd9a0;
+}
+.rungs [data-at="me"] {
+  background: var(--gold);
+  color: #191203;
+}
+.rungs [data-at="next"] {
+  box-shadow: inset 0 0 0 2px #eef3ef;
+  color: #fff;
+}
+.climb .rankline {
+  padding: 10px 0 6px;
+  border-radius: 0;
+  background: none;
+}
+.climb .clubhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+/* 메뉴: 선으로만 나눈 한 줄씩 */
+.lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.line b {
+  flex: none;
+  font-size: 16px;
+}
+.line small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 13.5px;
+  color: var(--sub);
+}
+.line svg {
+  flex: none;
+  color: var(--sub);
+}
+.line svg:first-child {
+  color: var(--gold);
+}
+.page > .formbox {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.page > .formbox .ace {
+  font: 400 23px/1.3 var(--big);
+}
+
+/* 기록: 경기장 전광판. 점이 촘촘한 검은 판에 금색 숫자로 승무패를 띄운다 */
+.page > .board {
+  gap: 14px;
+  margin: 0 -18px;
+  padding: 18px var(--edge) 20px;
+  border-block: 3px solid #26332b;
+  background:
+    radial-gradient(circle, #15201a 1px, transparent 1.4px) 0 0 / 6px 6px,
+    #050a07;
+}
+.board .row span {
+  font-size: 14px;
+  color: var(--sub);
+}
+.board .wdl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  font: 400 22px/1 var(--big);
+  color: #c3cfc8;
+}
+.board .wdl b {
+  margin: 0 4px 0 0;
+  font: 400 76px/0.95 var(--big);
+  color: var(--gold);
+}
+.board .wdl span:nth-child(2) b {
+  color: #eef3ef;
+}
+.board .wdl span:nth-child(3) b {
+  color: #ff8a72;
+}
+.share3 {
+  display: flex;
+  gap: 3px;
+  height: 8px;
+}
+.share3 i {
+  flex-basis: 0;
+  background: var(--gold);
+}
+.share3 .draw {
+  background: #eef3ef;
+}
+.share3 .loss {
+  background: #ff8a72;
+}
+.streak {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.streak span {
+  margin-right: 6px;
+}
+.streak i {
+  flex: 0 1 34px;
+  padding: 6px 0 5px;
+  border-bottom: 3px solid #eef3ef;
+  font: 400 16px/1 var(--big);
+  text-align: center;
+  color: #eef3ef;
+}
+.streak .win {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.streak .loss {
+  border-color: #ff8a72;
+  color: #ff8a72;
+}
+.board .sums {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-top: 14px;
+  border-top: 1px dashed #33443a;
+}
+.board .sums div {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.board .sums dt {
+  font-size: 14px;
+}
+.board .sums dd {
+  font: 400 21px/1 var(--big);
+  color: #fff;
+}
+/* 간판 골잡이: 1위는 그림과 함께 크게, 나머지는 줄로 */
+.star {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+.star img {
+  width: 116px;
+  height: 138px;
+  object-fit: cover;
+  object-position: 50% 4%;
+  clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%);
+}
+.star p {
+  display: grid;
+  gap: 4px;
+}
+.star small {
+  font-size: 13.5px;
+  color: var(--sub);
+}
+.star .nick {
+  margin: 0;
+  font-size: 15px;
+}
+.star-goals {
+  grid-auto-flow: column;
+  align-items: baseline;
+  font: 400 20px/1 var(--big);
+  color: var(--gold);
+}
+.star-goals b {
+  font: 400 68px/0.9 var(--big);
+}
+.page > .league-box,
+.page > .invite,
+.page > .empty {
+  display: grid;
+  gap: 12px;
+}
+.page > .invite {
+  padding: 18px 0;
+  border-block: 1px solid var(--line);
+}

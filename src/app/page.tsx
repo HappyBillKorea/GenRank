@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { siteUrl } from "@/config/site";
 import { DESCRIPTION, GAME_NAME, PAGE_TITLE } from "@/game/config";
 import { OLD_SAVE_KEY, SAVE_KEY } from "@/game/save";
@@ -18,6 +20,15 @@ const jsonLd = () => {
   };
 };
 
+/** 첫 화면에 꼭 필요한 색 · 여백 · 배치. 파일을 못 읽으면 비우고, 꾸밈은 평소처럼 파일로 온다. */
+const FIRST_CSS = (() => {
+  try {
+    return ["tokens", "hero"].map((n) => readFileSync(join(process.cwd(), "src/app/styles", `${n}.css`), "utf8")).join("\n").replace(/<\//g, "<\\/");
+  } catch {
+    return "";
+  }
+})();
+
 /** 열 때마다 다른 세 팀을 보여 주되, 서버와 브라우저가 같은 팀을 그리게 서버가 정한다. */
 const pickFirst = (facts: Fact[]) => ({ facts, seed: crypto.randomUUID(), now: Date.now() });
 
@@ -27,6 +38,7 @@ export default async function Page() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, "\\u003c") }} />
+      {FIRST_CSS && <style dangerouslySetInnerHTML={{ __html: FIRST_CSS }} />}
       {/* 하던 기록이 있는 기기에서는 처음 온 사람용 첫 화면을 잠깐이라도 보이지 않게 가린다. */}
       <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("${SAVE_KEY}")||localStorage.getItem("${OLD_SAVE_KEY}")||/[?&](team|a|go)=/.test(location.search))document.documentElement.dataset.played=""}catch(e){}` }} />
       <Game snapshot={snapshot} first={first} />

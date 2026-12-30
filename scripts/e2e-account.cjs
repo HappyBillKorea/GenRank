@@ -112,7 +112,7 @@ const errors = [], bodies = [];
   check(true, "한쪽에서 한 경기가 다른 쪽에도 이어짐");
   // 게스트로 한 경기 한 세 번째 브라우저가 같은 계정에 로그인 → 합쳐짐
   const c = await fresh(); await begin(c); await c.click("[data-home]"); const gid = (await save(c)).matches[0].id;
-  await c.locator('.ranks button:has-text("로그인")').click(); await signin(c, me.email, PW); await c.waitForSelector("[data-joined]"); await shot(c, "login-merged");
+  await c.locator('[data-invite] button:has-text("로그인")').click(); await signin(c, me.email, PW); await c.waitForSelector("[data-joined]"); await shot(c, "login-merged");
   const v3 = await save(c); check(v3.matches.length === v2.matches.length + 2 && v3.matches.some((m) => m.id === gid) && new Set(v3.matches.map((m) => m.id)).size === v3.matches.length, `게스트 1경기 + 계정 ${v2.matches.length + 1}경기 = ${v3.matches.length}경기, 중복 없음`);
   await c.click("[data-joined-go]");
   for (let i = v3.matches.length; i < 5; i++) { await c.click("[data-play]"); await skip(c); await c.click("[data-home]"); }

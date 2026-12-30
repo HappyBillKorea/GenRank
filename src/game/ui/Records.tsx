@@ -11,6 +11,7 @@ import { cleanNickname, derbyTally, leagueTallies, rivalTallies, totalsOf, type 
 import { clearRecords, type Save } from "../save";
 import { api, failText, type Account } from "./account";
 import { loginFail } from "./Join";
+import { artOf } from "./bits";
 import { Standings } from "./League";
 import { needMore } from "./Ranking";
 import { Sheet } from "./Sheet";
@@ -28,21 +29,25 @@ export function Records({ save, profile, onRename, commit, onPlay, onWipe, accou
   const [allRivals, setAllRivals] = useState(false);
   const [reset, setReset] = useState(false);
   const [left, setLeft] = useState(false);
+  // 득점 기록에는 이름만 있다. 지금 선수단에서 같은 부문을 찾아 그림을 고르고, 없으면 유소년 그림을 쓴다.
+  const catOf = (name: string) => save.cards.concat(save.loans).find((c) => c.label === name)?.cat ?? "youth";
   const t = totalsOf(save.matches, save.carry), derby = derbyTally(save.matches), stars = careersOf(save.matches, save.team.id), rivals = rivalTallies(save.matches);
   return (
     <>
       {left && !account.link && <p className="notice" role="status" data-left>탈퇴했어요. 계정과 서버 기록을 모두 지웠어요. 이 기기의 기록은 게스트로 남아 있어요.</p>}
       {account.link ? <Mine account={account} onRanking={onRanking} /> : <Me profile={profile} onRename={onRename} />}
       {t.games === 0 ? (
-        <section className="box empty" data-empty>
+        <section className="empty" data-empty>
           <p className="title-s">아직 경기 기록이 없어요</p>
           <p className="muted">경기를 마치면 전적과 득점 선수가 여기에 쌓여요.</p>
           <button className="btn btn-xl" onClick={onPlay}>첫 경기 시작</button>
         </section>
       ) : (
-        <section className="box" aria-labelledby="sum-h" data-totals>
-          <div className="row"><h2 id="sum-h">누적 전적</h2><span className="muted">총 {t.games}경기</span></div>
-          <p className="wdl" data-record><b>{t.win}</b>승 <b>{t.draw}</b>무 <b>{t.loss}</b>패</p>
+        <section className="board" aria-labelledby="sum-h" data-totals>
+          <div className="row"><h2 id="sum-h">누적 전적</h2><span>총 {t.games}경기</span></div>
+          <p className="wdl" data-record><span><b>{t.win}</b>승</span> <span><b>{t.draw}</b>무</span> <span><b>{t.loss}</b>패</span></p>
+          <span className="share3" aria-hidden>{([["win", t.win], ["draw", t.draw], ["loss", t.loss]] as const).map(([k, n]) => n > 0 && <i key={k} className={k} style={{ flexGrow: n }} />)}</span>
+          {save.matches.length > 0 && <p className="streak" data-streak><span>최근</span>{save.matches.slice(0, 8).reverse().map((m) => <i key={m.id} className={m.outcome}>{NAME[m.outcome]}</i>)}</p>}
           <dl className="sums">
             <div><dt>승률</dt><dd>{pct(t.rate)}</dd></div>
             <div><dt>현재 연승</dt><dd>{t.streak}</dd></div>
@@ -56,7 +61,7 @@ export function Records({ save, profile, onRename, commit, onPlay, onWipe, accou
 
       <Standings save={save} />
       {!account.link && (
-        <section className="box invite" data-invite>
+        <section className="invite" data-invite>
           <p>계정을 만들면 이 기록을 다른 기기에서 이어 보고, 전체 감독 순위에 오를 수 있어요.</p>
           <div className="two"><button className="btn" onClick={() => onJoin("signup")} data-signup>계정 만들기</button><button className="btn btn-sub" onClick={() => onJoin("login")}>로그인</button></div>
           <button className="linkbtn" onClick={onRanking} data-open-ranking>전체 감독 순위 보기</button>
@@ -68,7 +73,15 @@ export function Records({ save, profile, onRename, commit, onPlay, onWipe, accou
           <section aria-labelledby="star-h" data-stars>
             <h2 id="star-h">{save.team.name} 득점 순위</h2>
             {stars.length === 0 ? <p className="muted">이 팀에서 골을 넣은 선수가 아직 없어요.</p> : (
-              <ul className="hist">{stars.slice(0, 5).map((c, i) => <li key={c.name}><b className="opp-rank">{i + 1}</b><span className="grow">{c.name}{c.title && <em className="nick">{c.title}</em>}<small>{c.games}경기에서 득점{c.run >= 2 ? ` · ${c.run}경기 연속` : ""}</small></span><b className="wdl-s">{c.goals}골</b></li>)}</ul>
+              <>
+              <div className="star">
+                {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
+                <img src={artOf(catOf(stars[0].name))} alt="" />
+                <p><small>1위 골잡이</small><b className="club">{stars[0].name}</b>{stars[0].title && <em className="nick">{stars[0].title}</em>}<small>{stars[0].games}경기에서 득점{stars[0].run >= 2 ? ` · ${stars[0].run}경기 연속` : ""}</small></p>
+                <p className="star-goals"><b>{stars[0].goals}</b>골</p>
+              </div>
+              <ul className="hist">{stars.slice(1, 5).map((c, i) => <li key={c.name}><b className="opp-rank">{i + 2}</b><span className="grow">{c.name}{c.title && <em className="nick">{c.title}</em>}<small>{c.games}경기에서 득점{c.run >= 2 ? ` · ${c.run}경기 연속` : ""}</small></span><b className="wdl-s">{c.goals}골</b></li>)}</ul>
+              </>
             )}
           </section>
           <section aria-labelledby="byl-h" data-by-league>
