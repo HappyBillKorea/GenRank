@@ -7,7 +7,7 @@ import { BENCH, BUDGET, FX, type Scene } from "../motion";
 import type { MatchRunner } from "../runner";
 import { statsOf, type CardData } from "../stats";
 import { artKey } from "./icons";
-import { place, type Tag } from "./labels";
+import { place, type Box, type Tag } from "./labels";
 import { animate, CELL, drawDive, drawRig, newAnim, pages, PARTS, repeated, type Pose, type Anim } from "./rig";
 
 const TRAIL = 5;
@@ -16,6 +16,8 @@ const W = 390, H = 460, L = 16, R = 36, T = 58, B = 36;
 const PW = W - L - R, PH = H - T - B, CX = L + PW / 2;
 /** 먼 골문이 가까운 골문보다 몇 배 멀리 있는지. 클수록 중계석에서 비스듬히 보는 느낌이 난다. */
 const FAR = 1.55;
+/** 다시보기 때 위아래 검은 띠의 두께(globals.css 의 .bars 와 같다) */
+const BAR = 26;
 /** 다시보기: 슛 몇 초 전부터 골 몇 초 뒤까지, 몇 배 느리게, 한 경기에 몇 번까지 */
 const REPLAY = { before: 0.4, after: 0.3, slow: 0.45, max: 2, start: 0.95 };
 
@@ -111,19 +113,29 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     };
     measure();
     void document.fonts.ready.then(measure);
+    // 배너가 떠 있는 자리. 움직임(transform)과 상관없는 제자리를 배너마다 한 번만 잰다.
+    const sizes = new WeakMap<HTMLElement, Box>();
+    const boxOf = (e: HTMLElement): Box => {
+      let b = sizes.get(e);
+      if (!b) sizes.set(e, (b = { x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight }));
+      return b;
+    };
+    const blocks = (): Box[] => (play ? [{ x: 0, y: 0, w, h: BAR }, { x: 0, y: h - BAR, w, h: BAR }, boxOf(q(".replaytag"))] : [...stage.querySelectorAll<HTMLElement>("[data-banner]")].map(boxOf));
     /** 이름표를 겹치지 않게 놓는다. 화면에 보이는 선수만 */
     const label = (s: Shot) => {
-      const seen: Tag[] = [], now = performance.now(), last = new Map<string, number>();
+      const seen: Tag[] = [], now = performance.now(), last = new Map<string, number>(), block = blocks(), wide = block.filter((b) => b.w >= w && b.h > BAR);
       for (const a of s.actors) {
         const g = tags.get(a.id);
         if (!g || a.leaving) continue;
         const p = at(a.x, a.y), x = (p.x - cam.x) * cam.s + w / 2, foot = (p.y - cam.y) * cam.s + h / 2 + 7 * p.s * cam.s, head = foot - 84 * p.s * cam.s;
         if (x < -14 || x > w + 14 || head > h - 24 || foot < 24) continue;
+        // 화면을 가로지르는 큰 배너(골 · 승부처) 뒤에 선 선수는 몸이 안 보이므로 이름표도 쉰다.
+        if (wide.some((b) => (foot + head) / 2 > b.y && (foot + head) / 2 < b.y + b.h)) continue;
         seen.push({ id: a.id, x, y: foot, head, full: g.full, short: g.short, first: a.id === s.holder || (s.play != null && a.id === s.play.e.id) });
         // 한 번 정한 자리는 0.7초 동안 지켜, 이름표가 위아래로 튀지 않게 한다.
         if (g.on && now - g.since < 700) last.set(a.id, g.slot);
       }
-      const spots = place(seen, w, h, last);
+      const spots = place(seen, w, h, last, block);
       for (const [id, g] of tags) {
         const q = spots.get(id);
         if (g.on !== !!q) g.e.style.display = (g.on = !!q) ? "" : "none";
@@ -316,8 +328,9 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         if (now) {
           aim(now, dt, false, 1.22);
           paint(now, still);
-        } else endReplay();
-        return;
+          return;
+        }
+        endReplay();
       }
       if (!runner.over) runner.step(real);
       if (runner.t < 1.3 && lag > 1.15) ahead(s);
@@ -336,6 +349,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
           past.length = 0;
           stage.dataset.replay = "";
           aim(shots[0], 0, true, 1.22);
+          paint(shots[0], still); // 검은 띠와 이름표 자리를 같은 프레임에 바꾼다
         }
       }
       if (version !== runner.version) {

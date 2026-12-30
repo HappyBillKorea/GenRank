@@ -46,3 +46,14 @@ test("선수층: 실제 카테고리 선수만 세고, 등급도 그 수로 정�
   }
   assert.deepEqual([3, 4, 5, 6, 7, 8].map(depthOf), ["thin", "mid", "mid", "thick", "thick", "elite"]);
 });
+
+test("배너와 다시보기 띠 자리에는 이름표를 놓지 않는다", () => {
+  const w = 390, h = 470, block = [{ x: 290, y: 8, w: 92, h: 42 }, { x: 0, y: h - 26, w, h: 26 }];
+  for (let i = 0; i < 300; i++) {
+    const r = (n: number) => ((Math.sin(i * 97 + n * 31) + 1) / 2);
+    const tags = Array.from({ length: 10 }, (_, k) => { const y = 60 + r(k) * 390; return { id: String(k), x: 20 + r(k + 50) * 350, y, head: y - 80, full: 84, short: 26, first: k === 0 }; });
+    const out = place(tags, w, h, new Map(), block);
+    assert.equal(out.size, 10);
+    for (const s of out.values()) for (const b of block) assert.ok(s.x >= b.x + b.w || b.x >= s.x + s.w || s.y >= b.y + b.h || b.y >= s.y + 21);
+  }
+});

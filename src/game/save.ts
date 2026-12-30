@@ -104,6 +104,7 @@ export function newSave(s: Snapshot, t: BrandTeam, at: number): Save {
     league: { tier: 0, season: NO_SEASON }, group: homeLeague(t.cards), matches: [], carry: NO_CARRY, form: { week: s.week, before: {} },
   }), s);
 }
+/** 선발을 다시 짠다. fixed 를 주면 그 포메이션을 지킨다(감독이 고른 포메이션은 "자동 편성"을 누를 때만 바뀐다). */
 export function autoDeck(v: Save, fixed?: Formation): Save {
   const { formation, xi } = bestXI(squadOf(v), fixed);
   const starters = xi.map((c) => c.id);
@@ -127,7 +128,7 @@ export function deckReady(v: Save): boolean {
   const m = cardMap(v), xi = v.starters.flatMap((id) => m.get(id) ?? []);
   return xi.length === 5 && new Set(v.starters).size === 5 && xi.filter((c) => statsOf(c).pos === "GK").length === 1 && v.bench.every((id) => m.has(id));
 }
-const fixDeck = (v: Save) => (deckReady(v) ? v : autoDeck(v));
+const fixDeck = (v: Save) => (deckReady(v) ? v : autoDeck(v, v.formation));
 export function myTeam(v: Save): Team {
   const m = cardMap(v);
   return makeTeam(v.team.name, v.formation, v.starters.map((id) => m.get(id)!), v.bench.map((id) => m.get(id)!));
@@ -137,7 +138,7 @@ export function switchTeam(v: Save, s: Snapshot, id: string): Save {
   const t = teamsOf(s).get(id);
   if (!t || !v.unlocked[id] || id === v.team.id) return v;
   const old = teamsOf(s).get(v.team.id), season = old && v.league.season.teams.some((x) => x.id === id) ? replaceTeam(v.league.season, id, entry(old)) : v.league.season;
-  const next = fixSeason(autoDeck({ ...v, team: { id: t.id, name: t.name }, cards: t.cards, loans: v.loans.filter((c) => c.teamId !== id), league: { ...v.league, season }, form: { ...v.form, before: {} } }), s);
+  const next = fixSeason(autoDeck({ ...v, team: { id: t.id, name: t.name }, cards: t.cards, loans: v.loans.filter((c) => c.teamId !== id), league: { ...v.league, season }, form: { ...v.form, before: {} } }, v.formation), s);
   // 새 팀이 지금 리그의 부문 선수를 갖고 있지 않으면 오픈 리그로 옮긴다. 하던 리그는 그대로 쉰다.
   return canJoin(t.cards, groupOf(next)) ? next : openLeague(next, s, "open");
 }
@@ -249,9 +250,9 @@ export function loanIn(v: Save, c: CardData, risers: CardData[] = []): Save | nu
   const cost = loanCost(c, risers);
   if (v.loans.length >= MAX_LOANS || v.coins < cost || c.youth || c.teamId === v.team.id || v.loans.some((x) => x.id === c.id)) return null;
   // 새 선수가 오면 유소년 구성이 달라지므로 다시 편성한다.
-  return autoDeck({ ...v, coins: v.coins - cost, loans: [...v.loans, c] });
+  return autoDeck({ ...v, coins: v.coins - cost, loans: [...v.loans, c] }, v.formation);
 }
-export const loanOut = (v: Save, id: string): Save => autoDeck({ ...v, loans: v.loans.filter((c) => c.id !== id) });
+export const loanOut = (v: Save, id: string): Save => autoDeck({ ...v, loans: v.loans.filter((c) => c.id !== id) }, v.formation);
 
 export type Settled = { save: Save; outcome: Outcome; coins: number; /** 이번 시즌 처음으로 보스를 이겼는지 */ boss: boolean; league: { pts: number; rank: number; opened: Row | null; finish: (Finish & { from: number; to: number }) | null } | null };
 /** 경기 결과 반영: 코인 · 경기 기록 · 리그 라운드. 시즌의 마지막 경기면 승격 · 강등을 정하고 새 시즌을 연다. */

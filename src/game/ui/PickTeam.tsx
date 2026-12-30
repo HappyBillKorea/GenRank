@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { GAME_NAME, PITCH_LINE } from "../config";
 import { FORMATIONS } from "../engine";
 import { cardMap, offerTeams, powerOf, teamPower, type Save } from "../save";
@@ -8,16 +8,10 @@ import type { BrandTeam, Snapshot } from "../stats";
 import { artOf, Depth, Source, teamCount } from "./bits";
 import { Pitch } from "./Pitch";
 
-/** 첫 접속: 설명 없이 브랜드 팀 셋 → 하나를 고르면 자동 포메이션 → 첫 경기 */
+/** 첫 접속: 설명 없이 브랜드 팀 셋 → 하나를 고르면 자동 포메이션 → 버튼을 누르면 첫 경기 */
 export function PickTeam({ snap, onChoose, onPlay, onLogin }: { snap: Snapshot; onChoose: (t: BrandTeam) => Save; onPlay: (v: Save) => void; onLogin: (() => void) | null }) {
   const [teams] = useState(() => offerTeams(snap, Math.random));
   const [save, setSave] = useState<Save | null>(null);
-  const [left, setLeft] = useState(5);
-  useEffect(() => {
-    if (!save) return;
-    const id = setTimeout(() => (left === 0 ? onPlay(save) : setLeft(left - 1)), 1000);
-    return () => clearTimeout(id);
-  }, [left, save, onPlay]);
 
   if (save) {
     const m = cardMap(save);
@@ -26,7 +20,8 @@ export function PickTeam({ snap, onChoose, onPlay, onLogin }: { snap: Snapshot; 
         <h2 className="title-s">{save.team.name}, {FORMATIONS[save.formation].name}으로 나갑니다</h2>
         <p className="lead">팀 전력 {powerOf(save.starters.map((id) => m.get(id)!))}</p>
         <Pitch save={save} />
-        <button className="btn btn-xl" onClick={() => onPlay(save)} data-first>첫 경기 시작 {left}</button>
+        <p className="muted" data-howto>경기 중 교체·포메이션·배속 버튼으로 직접 지휘해요</p>
+        <button className="btn btn-xl" onClick={() => onPlay(save)} data-first>첫 경기 시작</button>
         <Source snap={snap} />
       </main>
     );

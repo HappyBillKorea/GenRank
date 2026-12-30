@@ -13,7 +13,7 @@ import { Field } from "./Field";
 import { Sheet } from "./Sheet";
 
 /** T 는 휘슬이 울릴 때 저장하고 돌려받는 결과다(리그 경기와 오늘의 경기가 다르다). */
-type Props<T> = { initial: Match; derby: string | null; tag: string; snap: Snapshot; onWhistle: (m: Match) => T; onResult: (r: T) => void };
+type Props<T> = { initial: Match; derby: string | null; tag: string; snap: Snapshot; onWhistle: (m: Match) => T; onResult: (r: T) => void; /** 포메이션을 고를 때마다 부른다(저장용) */ onFormation?: (f: Formation) => void };
 
 const SPEED_KEY = "rankmon.speed";
 const readSpeed = (): 1 | 2 => { try { return localStorage.getItem(SPEED_KEY) === "2" ? 2 : 1; } catch { return 1; } };
@@ -32,7 +32,7 @@ function say(e: MatchEvent): string {
   return [`${e.who}의 슛, 골대를 벗어납니다`, `${ga(e.who)} 돌파했지만 높았습니다`, `${e.who}, 골대를 맞힙니다`][k];
 }
 
-export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult }: Props<T>) {
+export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult, onFormation }: Props<T>) {
   // 경기 상태는 진행기가 갖고 있고, 바뀔 때만 다시 그린다.
   const [run] = useState(() => { const r = new MatchRunner(initial); r.setSpeed(readSpeed()); return r; });
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -89,13 +89,13 @@ export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult }:
       <div className="pitch-match">
         <Field runner={run} onChange={redraw} />
         {live?.kind === "goal" && (
-          <div className={`goaltext ${live.side}`} key={live.t}>
+          <div className={`goaltext ${live.side}`} key={live.t} data-banner>
             {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
             <img src={artOf(live.id.split(":")[0])} alt="" /><div><b>골!</b><span>{run.score.home} : {run.score.away}</span><small>{live.who}</small></div>
           </div>
         )}
         {!live && cut && t - cut.at < 0.8 && (
-          <div className="cutin" key={cut.at} data-cutin>
+          <div className="cutin" key={cut.at} data-cutin data-banner>
             {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
             <img src={artOf(cut.cat)} alt="" /><b>{cut.name}</b>
           </div>
@@ -111,8 +111,8 @@ export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult }:
             <i>VS</i>
           </div>
         )}
-        {(live?.kind === "save" || live?.kind === "miss") && <div className={`callout ${live.side}`} key={live.t}>{live.kind === "save" ? "선방!" : "빗나감"}</div>}
-        {over && <div className="callout final">경기 종료</div>}
+        {(live?.kind === "save" || live?.kind === "miss") && <div className={`callout ${live.side}`} key={live.t} data-banner>{live.kind === "save" ? "선방!" : "빗나감"}</div>}
+        {over && <div className="callout final" data-banner>경기 종료</div>}
       </div>
 
       <button className="say" onClick={() => setSheet("feed")} aria-label="지난 중계 보기" data-say>
@@ -145,7 +145,7 @@ export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult }:
           {(Object.keys(FORMATIONS) as Formation[]).map((f) => {
             const on = m.home.formation === f, soon = wanted?.kind === "formation" && wanted.f === f;
             return (
-              <button key={f} aria-pressed={on} disabled={closed || (cool > 0 && !on)} onClick={() => !on && run.order({ kind: "formation", f })} data-f={f} data-soon={soon || undefined}>
+              <button key={f} aria-pressed={on} disabled={closed || (cool > 0 && !on)} onClick={() => { if (on) return; run.order({ kind: "formation", f }); onFormation?.(f); }} data-f={f} data-soon={soon || undefined}>
                 {FORMATIONS[f].name}<small>{soon ? "예약됨" : cool > 0 && !on && !closed ? `${cool}초 뒤` : FORMATIONS[f].shape}</small>
               </button>
             );

@@ -259,3 +259,15 @@ test("프로필: 익명 UUID 를 한 번 발급하고, 깨진 칸만 새로 채�
   assert.equal(readProfile("{깨짐", 5).since, 5);
   assert.equal(Array.from(cleanNickname("<b>가나다라마바사아자차카타파하")).length, 12);
 });
+
+test("감독이 고른 포메이션은 임대 · 반납 · 팀 교체 · 저장본 읽기 뒤에도 남는다", () => {
+  for (const formation of ["attack", "balanced", "defense"] as const) {
+    const v = { ...start(), coins: 9999, formation }, c = loanMarket(snap, v, 0)[0], lent = loanIn(v, c)!;
+    assert.equal(lent.formation, formation);
+    assert.equal(loanOut(lent, c.id).formation, formation);
+    const other = startable(snap).find((t) => t.id !== v.team.id)!;
+    assert.equal(switchTeam({ ...v, unlocked: { ...v.unlocked, [other.id]: 2 } }, snap, other.id).formation, formation);
+    const broken = parseSave(JSON.stringify({ ...v, starters: v.starters.slice(1) }));
+    assert.equal(broken.kind === "ok" && broken.save.formation, formation);
+  }
+});

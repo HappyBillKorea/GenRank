@@ -190,7 +190,7 @@ function Play({ snap, fromServer, loaded, onWipe }: { snap: Snapshot; fromServer
       live.clear();
       return { match, rival, settled, rating };
     };
-    return <MatchView key={id} initial={screen.match} derby={rival.derby} tag={lastMatch(save)?.name ?? (bossOf(save.league.season) === rival.id ? "보스전" : leagueName(groupOf(save)))} snap={snap} onWhistle={record} onResult={(r) => go({ at: "result", ...r })} />;
+    return <MatchView key={id} initial={screen.match} derby={rival.derby} tag={lastMatch(save)?.name ?? (bossOf(save.league.season) === rival.id ? "보스전" : leagueName(groupOf(save)))} snap={snap} onWhistle={record} onFormation={(formation) => commit({ ...save, formation })} onResult={(r) => go({ at: "result", ...r })} />;
   }
   if (screen.at === "result")
     return <Result {...screen} snap={snap} onAgain={(id) => scout(save, id)} onRivals={() => go({ at: "rivals" })} onHome={(to) => { setTab(to); go({ at: "tabs" }); }} />;
