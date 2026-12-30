@@ -6,6 +6,7 @@ import { collectable, teamPower } from "./save";
 import { teamsOf, type BrandTeam, type CardData, type Snapshot } from "./stats";
 import { NO_EXTRA, type Extra } from "./table";
 import { rivalsOf, versus, VERSUS_GAMES } from "./versus";
+import { countOf, dividesOf } from "./votes";
 
 export type Fact = {
   key: string; title: string; body: string;
@@ -44,7 +45,19 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       proof: [...brands(quiet), ...cats(best)], play: play(quiet, below[0] ?? foe(quiet)), more: about(quiet), teams: [quiet.id],
     });
   }
-  // 2. 전력이 낮은 팀이 높은 팀을 크게 이기는 짝
+  // 2. AI 의견이 가장 갈린 브랜드
+  const split = dividesOf(s, extra.votes)[0];
+  if (split && split.d.index >= 20) {
+    const { team: t, d } = split, hi = d.votes[0], lo = d.votes[d.votes.length - 1], none = d.votes.filter((x) => x.mentions === 0);
+    out.push({
+      key: "split", title: `AI 의견이 가장 갈린 브랜드는 ${t.name}, 갈림 지수 ${d.index}`,
+      body: `${eul(d.card.label)} 물으면 ${eun(hi.name)} ${countOf(hi)}, ${eun(lo.name)} ${countOf(lo)} ${t.name} 이름을 꺼냈어요.${none.length > 1 ? ` 한 번도 꺼내지 않은 AI가 ${none.length}곳이에요.` : ""}`,
+      nums: [["갈림 지수", `${d.index}`], [hi.name, countOf(hi)], [lo.name, countOf(lo)], ["부문 순위", `${d.card.label} ${d.card.rank}위`]],
+      why: none.length ? `${d.card.rank}위까지 오른 이름인데, 어떤 AI를 쓰느냐에 따라 추천에서 통째로 빠져서 의외예요.` : `같은 질문인데 AI를 바꾸면 이 이름을 볼 가능성이 ${d.index}%p나 달라져서 의외예요.`,
+      proof: [...cats(d.card), ...brands(t)], play: play(t, foe(t)), more: { label: `${t.name}의 의견 갈림 보기`, href: `${brandPath(t)}#votes` }, teams: [t.id],
+    });
+  }
+  // 3. 전력이 낮은 팀이 높은 팀을 크게 이기는 짝
   const turn = table?.upsets.find((u) => by.has(u.a) && by.has(u.b) && u.a !== quiet?.id);
   if (turn) {
     const a = by.get(turn.a)!, b = by.get(turn.b)!, v = versus(s, a, b), g = [...v.gauges].sort((p, q) => q.a - q.b - (p.a - p.b))[0];
@@ -56,7 +69,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       proof: brands(a, b).length ? brands(a, b) : cats(a.cards[0], b.cards[0]), play: play(a, b), more: { label: `${VERSUS_GAMES}판 결과 모두 보기`, href: `/versus?a=${a.id}&b=${b.id}` }, teams: [a.id, b.id],
     });
   }
-  // 3. 한 부문 1위가 다른 부문에서는 맨 아래쪽
+  // 4. 한 부문 1위가 다른 부문에서는 맨 아래쪽
   const far = teams.filter((t) => t.cards[0].rank === 1 && t.cards.at(-1)!.trials > 0).sort((x, y) => y.cards.at(-1)!.rank - x.cards.at(-1)!.rank || y.cards.length - x.cards.length || (x.id < y.id ? -1 : 1))[0];
   if (far && far.cards.at(-1)!.rank >= 20) {
     const top = far.cards[0], low = far.cards.at(-1)!;
@@ -68,7 +81,7 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       proof: [...cats(top, low), ...brands(far)], play: play(far, foe(far)), more: about(far), teams: [far.id],
     });
   }
-  // 4. 순위는 높은데 대부분의 질문에서 사라지는 브랜드
+  // 5. 순위는 높은데 대부분의 질문에서 사라지는 브랜드
   const gone = cards.filter((c) => c.rank <= 7 && c.asked != null && c.questions >= 5 && c.asked < c.questions / 2).sort((x, y) => x.asked! / x.questions - y.asked! / y.questions || x.rank - y.rank)[0];
   if (gone)
     out.push({
@@ -78,18 +91,6 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
       why: "순위가 높으면 어떻게 물어도 나올 것 같지만, 몇몇 질문에서만 나오고도 이 순위라서 의외예요.",
       proof: [...cats(gone), ...brands(team(gone))], play: play(team(gone), foe(team(gone))), more: about(team(gone)), teams: [gone.teamId],
     });
-  // 5. AI마다 추천이 정반대인 브랜드
-  const split = extra.splits.flatMap((x) => { const c = by.get(x.id)?.cards.find((k) => k.cat === x.cat); return c && teams.includes(team(c)) ? [{ x, c }] : []; })[0];
-  if (split) {
-    const { x, c } = split, rate = Math.round((x.hi.mentions / x.hi.trials) * 100);
-    out.push({
-      key: "split", title: `${eun(x.hi.name)} ${rate}% 추천, ${eun(x.lo.name)} 0번. ${c.label}의 ${c.team}`,
-      body: `${c.label}을(를) 물으면 ${eun(x.hi.name)} ${x.hi.trials}번 중 ${x.hi.mentions}번 ${c.team} 이름을 꺼냈어요. ${eun(x.lo.name)} ${x.lo.trials}번 물어도 한 번도 꺼내지 않았어요.`.replace(`${c.label}을(를)`, eul(c.label)),
-      nums: [[x.hi.name, `${x.hi.trials}번 중 ${x.hi.mentions}번`], [x.lo.name, `${x.lo.trials}번 중 0번`], ["순위", `${c.rank}위`]],
-      why: `${c.rank}위까지 오른 이름인데, 어떤 AI를 쓰느냐에 따라 추천에서 통째로 빠져서 의외예요.`,
-      proof: [...cats(c), ...brands(team(c))], play: play(team(c), foe(team(c))), more: about(team(c)), teams: [c.teamId],
-    });
-  }
   // 6. 한 주 사이 가장 크게 움직인 선수
   const jump = cards.filter((c) => c.prev != null && Math.min(c.rank, c.prev) <= 15 && c.prev !== c.rank).sort((x, y) => Math.abs(y.prev! - y.rank) - Math.abs(x.prev! - x.rank) || x.rank - y.rank)[0];
   if (jump && Math.abs(jump.prev! - jump.rank) >= 3) {

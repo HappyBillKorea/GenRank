@@ -8,7 +8,8 @@ import { blockedUntil } from "@/lib/genrank/client";
 import { CategoriesResponse, CategoryGraphResponse, CategoryHistoryResponse, MatrixResponse, OverviewResponse, QuestionsResponse, RankingsResponse } from "@/lib/genrank/schemas";
 import { CATEGORIES, GROWTH_WEEKS, MIN_TEAM_CARDS, positionOf, TRACK_PER_CATEGORY, type Pos } from "./config";
 import type { Snapshot, SnapRow } from "./stats";
-import { buildTable, NO_EXTRA, type Extra, type Split } from "./table";
+import { buildTable, type Extra, type Table } from "./table";
+import type { Votes } from "./votes";
 
 // 게임 화면은 app_state 의 team_snapshot 한 줄만 읽는다. GenRank 를 부르는 것은 refreshGame(주간 갱신)뿐이다.
 const KEY = "team_snapshot_v3";
@@ -73,25 +74,36 @@ export type Asks = Record<string, [slug: string, text: string][]>;
 const ASKS = "category_questions_v1";
 export const readAsks = async (key: string) => ((await prisma.appState.findUnique({ where: { key: ASKS } }))?.value as Asks | null | undefined)?.[key] ?? [];
 
-/** 같은 부문에서 한 AI는 절반 넘게 꺼내고 다른 AI는 한 번도 꺼내지 않은 브랜드. 차이가 큰 순서 */
-export function splitsOf(key: string, r: Rankings, m: Matrix): Split[] {
-  const names = new Map(m.surfaces.filter((s) => (s.role ?? "scored") === "scored" && s.name).map((s) => [s.model_id, s.name!])), top = new Set(r.rankings.filter((x) => x.rank <= 10).map((x) => x.id));
-  return m.rows.filter((x) => top.has(x.id)).flatMap((x): Split[] => {
-    const cells = x.cells.filter((c) => names.has(c.model_id) && (c.trials ?? 0) >= 10).map((c) => ({ name: names.get(c.model_id)!, mentions: c.mentions ?? 0, trials: c.trials! }));
-    const hi = [...cells].sort((a, b) => b.mentions / b.trials - a.mentions / a.trials)[0], lo = cells.filter((c) => c.mentions === 0).sort((a, b) => b.trials - a.trials)[0];
-    return hi && lo && hi.mentions / hi.trials >= 0.5 ? [{ cat: key, id: x.id, hi, lo: { name: lo.name, trials: lo.trials } }] : [];
-  });
+/** 매트릭스 한 부문을 AI별 언급 수로 옮긴다. 순위에 쓰는 AI(scored)만 센다. 선수의 체력을 만든 것과 같은 칸이다. */
+export function addVotes(v: Votes, ids: string[], key: string, m: Matrix, keep: Set<string>) {
+  const scored = m.surfaces.filter((s) => (s.role ?? "scored") === "scored");
+  for (const s of scored) if (!ids.includes(s.model_id)) {
+    ids.push(s.model_id);
+    v.models.push(s.name || s.model_id);
+  }
+  const has = new Set(scored.map((s) => s.model_id)), pick = (row: Matrix["rows"][number], k: "mentions" | "trials") => ids.map((id) => (has.has(id) ? (row.cells.find((c) => c.model_id === id)?.[k] ?? 0) : 0));
+  const rows = m.rows.filter((x) => keep.has(x.id));
+  if (rows.length) v.cats[key] = { trials: pick(rows[0], "trials"), rows: Object.fromEntries(rows.map((x) => [x.id, pick(x, "mentions")])) };
 }
-const rate = (x: Split) => x.hi.mentions / x.hi.trials;
+/** 뒤 부문에서 새 AI가 나오면 앞 부문의 빈자리를 0(자료 없음)으로 채운다. */
+export function squareVotes(v: Votes): Votes {
+  const pad = (xs: number[]) => v.models.map((_, i) => xs[i] ?? 0);
+  return { ...v, cats: Object.fromEntries(Object.entries(v.cats).map(([k, c]) => [k, { trials: pad(c.trials), rows: Object.fromEntries(Object.entries(c.rows).map(([id, r]) => [id, pad(r)])) }])) };
+}
 
-const EXTRA = "week_extra_v2";
-export const readExtra = async (): Promise<Extra> => ((await prisma.appState.findUnique({ where: { key: EXTRA } }))?.value as unknown as Extra | null | undefined) ?? NO_EXTRA;
-/** 발견에 쓰는 셈. 표는 오래 걸려서 주가 바뀐 때만 만든다. */
-async function refreshExtra(s: Snapshot, splits: Split[]) {
+const EXTRA = "week_extra_v2", VOTES = "ai_votes_v1";
+const saved = async <T,>(key: string) => ((await prisma.appState.findUnique({ where: { key } }))?.value ?? null) as unknown as T | null;
+export const readVotes = () => saved<Votes>(VOTES);
+export async function readExtra(): Promise<Extra> {
+  const [old, votes] = await Promise.all([saved<{ table: Table | null }>(EXTRA), readVotes()]);
+  return { table: old?.table ?? null, votes };
+}
+const store = (key: string, v: object) => { const value = v as Prisma.InputJsonValue; return prisma.appState.upsert({ where: { key }, create: { key, value }, update: { value } }); };
+/** 발견에 쓰는 셈. 모두 붙여 보는 표는 오래 걸려서 주가 바뀐 때만 만든다. */
+async function refreshExtra(s: Snapshot, votes: Votes) {
+  await store(VOTES, votes);
   const old = await readExtra(), rest = () => new Promise<void>((ok) => setTimeout(ok, 30)); // 계산보다 쉬는 시간을 길게 두어 그동안에도 화면이 바로 열리게 한다
-  const table = old.table?.v === 2 && old.table.week === s.week ? old.table : await buildTable(s, rest);
-  const value = { table, splits: splits.sort((a, b) => rate(b) - rate(a)).slice(0, 8) } as unknown as Prisma.InputJsonValue;
-  await prisma.appState.upsert({ where: { key: EXTRA }, create: { key: EXTRA, value }, update: { value } });
+  if (old.table?.v !== 2 || old.table.week !== s.week) await store(EXTRA, { table: await buildTable(s, rest) });
 }
 
 type Stored = Snapshot & { missing: number };
@@ -146,7 +158,7 @@ export async function refreshGame(run: LatestRun | null): Promise<string> {
   const asked = new Map(list?.categories.map((c) => [c.key, c.questions ?? 0]));
   const cats: RawCat[] = [];
   const weeks: string[] = [];
-  const splits: Split[] = [];
+  const votes: Votes = { v: 1, week: "", models: [], cats: {} }, models: string[] = [];
   let trend: boolean | null = null; // 4주 전과 비교할 수 있는지. 첫 카테고리로 한 번만 확인한다.
   for (const { key } of CATEGORIES) {
     const r = await get(RankingsResponse, `/categories/${key}/rankings`, { limit }, "rankings");
@@ -158,7 +170,7 @@ export async function refreshGame(run: LatestRun | null): Promise<string> {
     const cat = buildCategory(key, r, m, g, h, asked.get(key) ?? 0);
     if (!cat) continue;
     cats.push(cat);
-    splits.push(...splitsOf(key, r, m));
+    addVotes(votes, models, key, m, new Set(cat.rows.map((x) => x.id)));
     weeks.push(r.week_start);
   }
   // 부문마다 AI에게 실제로 물은 질문. 게임 계산에는 쓰지 않고 부문 화면에서 근거로 보여 준다. 못 받아도 게임 자료는 그대로 쓴다.
@@ -189,7 +201,7 @@ export async function refreshGame(run: LatestRun | null): Promise<string> {
     const value: Stored = { ...buildSnapshot(cats, over, week, new Date().toISOString()), missing };
     const json = value as unknown as Prisma.InputJsonValue; // slug 가 빈 자리일 수 있어 타입만 맞춘다
     await prisma.appState.upsert({ where: { key: KEY }, create: { key: KEY, value: json }, update: { value: json } });
-    await refreshExtra(value, splits).catch((e: Error) => console.error(`[game] 발견 자료를 만들지 못함: ${e.message}`));
+    await refreshExtra(value, squareVotes({ ...votes, week })).catch((e: Error) => console.error(`[game] 발견 자료를 만들지 못함: ${e.message}`));
   }
   return `카테고리 ${cats.length}/${CATEGORIES.length} · 브랜드 ${over.size} · ${week ?? "?"} 주 · 4주 전 비교 ${trend ? "가능" : "불가"}${missing ? ` · 못 받음 ${missing}` : ""}${better ? " · 저장" : ""}`;
 }

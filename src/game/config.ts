@@ -7,6 +7,8 @@ export const PITCH_LINE = "유니클로냐 무신사냐, 말로 다투지 말고
 export const PAGE_TITLE = `${GAME_NAME} — AI 브랜드 순위가 선수 능력치가 되는 감독 게임`;
 export const DESCRIPTION = "점심시간에 유니클로냐 무신사냐로 말이 갈렸다면 1분 만에 붙여 보세요. ChatGPT·Gemini 등 AI가 추천하는 브랜드 순위를 축구 선수 능력치로 바꾼 감독 게임입니다. 데이터 출처: GenRank.com";
 export const SOURCE = "출처: GenRank.com";
+/** 결과 카드에 적는 주소 */
+export const SITE_NAME = "wonkrw.com";
 export const DISCLAIMER = "브랜드와 무관한 비공식 게임";
 
 // ── 조정하는 값 ──

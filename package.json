@@ -17,6 +17,7 @@
     "e2e:fun": "node scripts/e2e-fun.cjs",
     "e2e:leagues": "node scripts/e2e-leagues.cjs",
     "e2e:intro": "node scripts/e2e-intro.cjs",
+    "e2e:share": "node scripts/e2e-share.cjs",
     "e2e:design": "node scripts/e2e-design.cjs",
     "screens": "node scripts/screens.cjs",
     "e2e:pages": "node scripts/e2e-pages.cjs",

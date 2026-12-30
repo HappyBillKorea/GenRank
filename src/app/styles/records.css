@@ -280,3 +280,15 @@
 .btn-danger:active {
   background: #9b2c17;
 }
+.share {
+  display: grid;
+  justify-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+.share .sharecard[hidden] {
+  display: none;
+}
+.share [role="status"] {
+  text-align: center;
+}

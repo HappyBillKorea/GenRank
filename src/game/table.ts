@@ -2,16 +2,15 @@
 import { collectable, teamPower } from "./save";
 import type { Snapshot } from "./stats";
 import { versus, warm } from "./versus";
+import type { Votes } from "./votes";
 
 export const TABLE_TEAMS = 24;
 export type Line = { id: string; win: number; draw: number; loss: number };
 /** upsets: 전력이 낮은데도 크게 이기는 짝. 놀라운 순서 */
 export type Table = { v: 2; week: string; rows: Line[]; upsets: { a: string; b: string }[] };
-/** 한 부문에서 한 AI는 자주 꺼내고 다른 AI는 한 번도 꺼내지 않은 브랜드 */
-export type Split = { cat: string; id: string; hi: { name: string; mentions: number; trials: number }; lo: { name: string; trials: number } };
 /** 스냅샷에 없어서 주간 갱신 때 따로 셈해 두는 것 */
-export type Extra = { table: Table | null; splits: Split[] };
-export const NO_EXTRA: Extra = { table: null, splits: [] };
+export type Extra = { table: Table | null; votes: Votes | null };
+export const NO_EXTRA: Extra = { table: null, votes: null };
 
 export const points = (r: Line) => r.win * 3 + r.draw;
 /** 100판에서 30판 넘게 벌어지면 우연으로 보기 어렵다(표준편차의 3배). */

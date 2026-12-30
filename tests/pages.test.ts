@@ -4,10 +4,11 @@ import { CATEGORIES } from "../src/game/config";
 import { factsOf } from "../src/game/facts";
 import { brandPath, findTeam, genrankBrand, genrankCategory } from "../src/game/links";
 import { collectable } from "../src/game/save";
-import { buildSnapshot, splitsOf } from "../src/game/server";
+import { addVotes, buildSnapshot, squareVotes } from "../src/game/server";
 import { teamsOf } from "../src/game/stats";
 import { buildTable } from "../src/game/table";
 import { versus, VERSUS_GAMES } from "../src/game/versus";
+import { divideOf } from "../src/game/votes";
 
 const raw = CATEGORIES.map(({ key }, i) => ({
   key, name: `부문${i}`, aiTotal: 6, trials: 100, questions: 8,
@@ -41,11 +42,24 @@ test("모두 붙여 보기: 표의 승패가 맞물리고, 다른 주의 표는 
   const table = await buildTable(snap, undefined, 5), sum = (k: "win" | "loss") => table.rows.reduce((n, r) => n + r[k], 0);
   assert.equal(sum("win"), sum("loss"));
   assert.ok(table.rows.every((r) => r.win + r.draw + r.loss === 4 * VERSUS_GAMES));
-  assert.ok(!factsOf(snap, { table: { ...table, week: "2026-12-13" }, splits: [] }).some((f) => ["quiet", "upset"].includes(f.key)));
+  assert.ok(!factsOf(snap, { table: { ...table, week: "2026-12-13" }, votes: null }).some((f) => ["quiet", "upset"].includes(f.key)));
 });
-test("AI마다 정반대: 한 AI는 절반 넘게, 다른 AI는 한 번도 꺼내지 않은 10위 안 브랜드만", () => {
-  const cell = (model_id: string, mentions: number, trials = 32) => ({ model_id, mentions, trials });
-  const m = { surfaces: [{ model_id: "a", name: "가" }, { model_id: "b", name: "나" }, { model_id: "o", name: "관찰", role: "observed" }], rows: [{ id: "x", name: "x", cells: [cell("a", 20), cell("b", 0), cell("o", 0)] }, { id: "y", name: "y", cells: [cell("a", 10), cell("b", 0)] }, { id: "z", name: "z", cells: [cell("a", 30), cell("b", 0)] }] };
-  const r = { rankings: [{ id: "x", name: "x", rank: 3 }, { id: "y", name: "y", rank: 4 }, { id: "z", name: "z", rank: 11 }] };
-  assert.deepEqual(splitsOf("k", r, m), [{ cat: "k", id: "x", hi: { name: "가", mentions: 20, trials: 32 }, lo: { name: "나", trials: 32 } }]);
+test("의견 갈림: 매트릭스의 칸을 그대로 옮기고, 지수는 가장 갈린 부문의 언급률 차이다", () => {
+  const cell = (model_id: string, mentions: number, trials: number) => ({ model_id, mentions, trials }), ids: string[] = [], [t] = collectable(snap), [c1, c2] = t.cards;
+  const surfaces = [{ model_id: "a", name: "가" }, { model_id: "b", name: "나" }, { model_id: "o", name: "관찰", role: "observed" }];
+  const m1 = { surfaces, rows: [{ id: t.id, name: t.name, cells: [cell("a", 16, 28), cell("b", 0, 28), cell("o", 9, 9)] }] };
+  const m2 = { surfaces: [...surfaces, { model_id: "c", name: "다" }], rows: [{ id: t.id, name: t.name, cells: [cell("a", 10, 40), cell("b", 6, 40), cell("c", 5, 5)] }, { id: "없는 팀", name: "x", cells: [] }] };
+  const v = { v: 1 as const, week: snap.week, models: [] as string[], cats: {} };
+  addVotes(v, ids, c1.cat, m1, new Set([t.id]));
+  addVotes(v, ids, c2.cat, m2, new Set([t.id]));
+  const all = squareVotes(v), d = divideOf(t, all)!;
+  assert.deepEqual(all.models, ["가", "나", "다"], "순위에 쓰지 않는 관찰용 AI는 세지 않는다");
+  assert.deepEqual(all.cats[c1.cat as never], { trials: [28, 28, 0], rows: { [t.id]: [16, 0, 0] } });
+  assert.deepEqual([d.index, d.card.cat], [57, c1.cat]);
+  assert.deepEqual(d.votes, [{ name: "가", mentions: 16, trials: 28 }, { name: "나", mentions: 0, trials: 28 }]);
+  assert.deepEqual(d.total, [{ name: "가", mentions: 26, trials: 68 }, { name: "나", mentions: 6, trials: 68 }], "10번보다 적게 물은 AI는 뺀다");
+  const fact = factsOf(snap, { table: null, votes: all }).find((f) => f.key === "split")!;
+  assert.ok(fact.body.includes("28번 중 16번") && fact.body.includes("28번 중 0번") && fact.title.includes("57") && fact.play.href.startsWith(`/?a=${t.id}`));
+  assert.ok(!factsOf(snap, { table: null, votes: { ...all, week: "2026-12-13" } }).some((f) => f.key === "split"), "다른 주의 자료는 쓰지 않는다");
+  assert.equal(divideOf(t, null), null);
 });

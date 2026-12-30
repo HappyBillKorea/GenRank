@@ -20,7 +20,7 @@ export const meta = (title: string, description: string, path: string): Metadata
 export function Site({ snap, children }: { snap: Snapshot | null; children: React.ReactNode }) {
   return (
     <div className="site">
-      <header className="site-head"><Link href="/" className="logo">{GAME_NAME}</Link><nav aria-label="둘러보기"><Link href="/versus">맞대결</Link><Link href="/finds">이번 주 발견</Link></nav></header>
+      <header className="site-head"><Link href="/" className="logo">{GAME_NAME}</Link><nav aria-label="둘러보기"><Link href="/versus">맞대결</Link><Link href="/finds">발견</Link><Link href="/split">의견 갈림</Link></nav></header>
       <main className="site-main">{snap ? children : <Waiting />}</main>
       {snap && <Source snap={snap} />}
     </div>

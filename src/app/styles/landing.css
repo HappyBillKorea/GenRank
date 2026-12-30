@@ -469,3 +469,52 @@
     max-width: 430px;
   }
 }
+/* AI마다 꺼낸 비율. 막대 길이가 언급률이고, 한 번도 꺼내지 않은 AI는 빈 막대와 붉은 글자로 드러난다 */
+.votes {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+.votes li {
+  justify-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  align-items: baseline;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+}
+.votes li > b {
+  justify-self: end;
+  font: 400 20px/1 var(--big);
+  color: var(--gold);
+}
+.votes li > i {
+  grid-column: 1 / -1;
+  display: block;
+  height: 10px;
+  border-radius: 3px;
+  background: #24342b;
+  overflow: hidden;
+}
+.votes li > i > i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.votes small {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--sub);
+}
+.votes [data-none] b,
+.votes [data-none] small {
+  color: var(--down);
+}
+.divides td {
+  color: var(--gold);
+}
+[id="votes"] {
+  scroll-margin-top: 16px;
+}

@@ -4,8 +4,10 @@ import { findTeam, brandPath, genrankBrand, genrankCategory, versusPath } from "
 import { eun, ga } from "@/game/ko";
 import { collectable, teamPower } from "@/game/save";
 import type { Snapshot } from "@/game/stats";
-import { rivalsOf, versus, VERSUS_GAMES } from "@/game/versus";
-import { artOf } from "@/game/ui/text";
+import { CLOSE, rivalsOf, versus, VERSUS_GAMES } from "@/game/versus";
+import { reasonOf } from "@/game/ui/card";
+import { ShareCard } from "@/game/ui/ShareCard";
+import { artOf, weekText } from "@/game/ui/text";
 import { weekly } from "@/site/data";
 import { From, meta, Picker, Site } from "@/site/parts";
 
@@ -23,20 +25,21 @@ export async function generateMetadata({ params }: PageProps<"/versus/[a]/[b]">)
 export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
   const s = await weekly();
   if (!s) return <Site snap={null}>{null}</Site>;
-  const { a, b, v } = load(s, await params), // 비슷한 팀끼리는 100판으로도 몇 판씩 흔들리므로, 15판 넘게 벌어졌을 때만 우세하다고 말한다.
-    lead = Math.abs(v.win - v.loss) < 15 ? null : v.win > v.loss ? a : b;
+  const { a, b, v } = load(s, await params), lead = Math.abs(v.win - v.loss) < CLOSE ? null : v.win > v.loss ? a : b;
   const best = [...v.gauges].sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b))[0], up = best && best.a !== best.b ? (best.a > best.b ? a : b) : null;
+  const faces = [a.cards[0].cat, (b.cards.find((c) => artOf(c.cat) !== artOf(a.cards[0].cat)) ?? b.cards[0]).cat];
   const ahead = v.shared.filter((c) => c.a.rank < c.b.rank).length;
   return (
     <Site snap={s}>
       <section className="duel" data-versus>
-        <div className="duel-art" aria-hidden>{[a.cards[0].cat, (b.cards.find((c) => artOf(c.cat) !== artOf(a.cards[0].cat)) ?? b.cards[0]).cat].map((cat, i) => (
+        <div className="duel-art" aria-hidden>{faces.map((cat, i) => (
           // eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림
           <img key={i} src={artOf(cat)} alt="" />))}</div>
         <h1 className="title-s">{a.name} 대 {b.name}</h1>
         <p className="duel-score"><b>{v.win}</b><span>승</span><b>{v.draw}</b><span>무</span><b>{v.loss}</b><span>패</span></p>
         <p>{lead ? `감독 없이 ${VERSUS_GAMES}판을 붙이면 ${ga(lead.name)} 더 많이 이겨요.` : `감독 없이 ${VERSUS_GAMES}판을 붙이면 팽팽해요. 지휘하기에 따라 뒤집히는 사이예요.`} 한 판 평균 {v.goals[0].toFixed(1)} 대 {v.goals[1].toFixed(1)}이에요.</p>
         <a className="btn btn-xl" href={`/?a=${a.id}&b=${b.id}`} data-friendly>{a.name} 감독으로 직접 붙기</a>
+        <ShareCard card={{ label: `${VERSUS_GAMES}판 붙인 결과`, left: { name: a.name, art: artOf(faces[0]) }, right: { name: b.name, art: artOf(faces[1]) }, score: [v.win, v.draw, v.loss], line: reasonOf(v, a.name, b.name), week: weekText(s.week) }} path={versusPath(a, b)} text={`${a.name} 대 ${b.name}, ${VERSUS_GAMES}판 붙이면 ${v.win}승 ${v.draw}무 ${v.loss}패`} alt={`${a.name} 대 ${b.name} ${v.win}승 ${v.draw}무 ${v.loss}패, ${reasonOf(v, a.name, b.name)}`} />
         <p className="muted">1분이면 끝나요. 교체와 승부처 선택으로 결과를 바꿔 보세요. <Link href={versusPath(b, a)}>{b.name} 편에서 보기</Link></p>
       </section>
       <section><h2>어디서 갈렸을까</h2>

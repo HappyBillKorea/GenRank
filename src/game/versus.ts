@@ -7,6 +7,8 @@ import { seeded } from "./season";
 import { statsOf, type BrandTeam, type CardData, type Snapshot } from "./stats";
 
 export const VERSUS_GAMES = 100;
+/** 비슷한 팀끼리는 100판으로도 몇 판씩 흔들린다. 이보다 적게 벌어지면 팽팽하다고 말한다. */
+export const CLOSE = 15;
 export type Gauge = { name: string; why: string; a: number; b: number };
 export type Versus = { win: number; draw: number; loss: number; goals: [number, number]; gauges: Gauge[]; shared: { a: CardData; b: CardData }[] };
 
