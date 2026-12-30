@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { preload } from "react-dom";
 import { siteUrl } from "@/config/site";
 import { DESCRIPTION, GAME_NAME, PAGE_TITLE } from "@/game/config";
 import { OLD_SAVE_KEY, SAVE_KEY } from "@/game/save";
@@ -39,10 +38,10 @@ const clock = () => Date.now();
 // 저장해 둔 이번 주 선수 자료만 읽는다. 이 화면은 GenRank 를 부르지 않는다.
 export default async function Page() {
   const snapshot = await weekly(), now = clock(), first = pickFirst(await finds(), snapshot && (await board(kstDay(now))), now);
-  // 첫 화면에서 가장 큰 그림을 꾸밈 파일보다 먼저 받는다.
-  preload("/art/cover.webp", { as: "image", fetchPriority: "high" });
   return (
     <>
+      {/* 첫 화면에서 가장 큰 그림을 꾸밈 파일보다 먼저 받는다. */}
+      <link rel="preload" as="image" href="/art/cover.webp" fetchPriority="high" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, "\\u003c") }} />
       {FIRST_CSS && <style dangerouslySetInnerHTML={{ __html: FIRST_CSS }} />}
       {/* 하던 기록이 있는 기기에서는 처음 온 사람용 첫 화면을 잠깐이라도 보이지 않게 가린다. */}
