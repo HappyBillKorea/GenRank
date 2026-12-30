@@ -11,14 +11,14 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  max-width: 104px;
-  height: 21px;
-  padding: 0 5px 3px;
+  max-width: 122px;
+  height: 25px;
+  padding: 0 6px 3px;
   border-radius: 5px;
-  background: rgb(4 14 9 / 0.88);
+  background: rgb(4 14 9 / 0.92);
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16);
   text-shadow: 0 1px 2px #000;
-  font-size: 12px;
+  font-size: 14.5px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -42,6 +42,10 @@
 }
 .tag.num span {
   display: none;
+}
+/* 이름 없이 등번호만 남아도 어느 팀인지 보이게 */
+.tag.away b {
+  color: #ff9d86;
 }
 .tag i {
   position: absolute;
@@ -244,13 +248,13 @@
   font: 400 25px/1.2 var(--big);
   color: #fff;
 }
+/* 경기 소개: 비스듬히 나눈 두 면을 두 팀 그림이 빈틈없이 채운다. 이름은 가운데를 기준으로 마주 보는 자리에 둔다 */
 .kickoff {
   position: absolute;
   inset: 0;
   z-index: 7;
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-  background: #050b08;
+  overflow: hidden;
+  background: var(--gold);
   animation: out 0.35s 1.05s both;
   pointer-events: none;
 }
@@ -260,56 +264,60 @@
   }
 }
 .kickoff > div {
-  position: relative;
-  overflow: hidden;
-}
-.kickoff img {
   position: absolute;
-  width: 74%;
-  height: 135%;
-  object-fit: cover;
-  object-position: 50% 6%;
-}
-.kickoff .home {
-  order: 2;
-  animation: from-l 0.4s ease-out;
+  left: 0;
+  right: 0;
+  height: 58%;
 }
 .kickoff .away {
+  top: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 0 100%);
   animation: from-r 0.4s ease-out;
 }
-.kickoff .home img {
-  left: -4%;
+.kickoff .home {
+  bottom: 0;
+  clip-path: polygon(0 28.8%, 100% 0.8%, 100% 100%, 0 100%);
+  animation: from-l 0.4s ease-out;
 }
-.kickoff .away img {
-  right: -4%;
+.kickoff img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+.kickoff .home img {
+  transform: scaleX(-1);
 }
 .kickoff b {
   position: absolute;
-  z-index: 1;
-  max-width: 62%;
-  font: 400 30px/1.1 var(--big);
-  text-shadow:
-    0 2px 10px #000,
-    0 0 3px #000;
-}
-.kickoff .home b {
-  right: 16px;
-  bottom: 20px;
-  text-align: right;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 12px 6px;
+  border-radius: 6px;
+  background: rgb(4 14 9 / 0.9);
+  font: 400 22px/1.15 var(--big);
 }
 .kickoff .away b {
-  left: 16px;
-  top: 20px;
+  left: 12px;
+  top: 12px;
+}
+.kickoff .home b {
+  right: 12px;
+  bottom: 12px;
+  text-align: right;
 }
 .kickoff > i {
   position: absolute;
   left: 50%;
   top: 50%;
   translate: -50% -50%;
-  font: 400 44px/1 var(--big);
-  color: var(--gold);
-  padding: 8px 16px;
+  padding: 6px 14px;
+  border-radius: 6px;
   background: #050b08;
+  font: 400 34px/1 var(--big);
+  color: var(--gold);
 }
 @keyframes from-l {
   from {

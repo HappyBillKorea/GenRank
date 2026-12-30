@@ -19,7 +19,7 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
     await p.locator("[data-offer]").first().click(); await p.click("[data-first]"); await p.waitForSelector("[data-field]");
     // 매 프레임 이름표를 재는 검사기. 승부처는 저절로 고른다.
     await p.evaluate(() => {
-      const r = (window.__r = { frames: 0, over: 0, out: 0, worst: 0, tags: 0, named: 0, noNumber: 0, cut: 0, small: 99, banner: 0, seen: {} });
+      const r = (window.__r = { frames: 0, over: 0, out: 0, worst: 0, tags: 0, named: 0, noNumber: 0, cut: 0, small: 99, dup: 0, repeat: 0, banner: 0, seen: {} });
       const f = () => {
         if (document.querySelector("[data-choice]")) setTimeout(() => document.querySelector("[data-choice]")?.click()); // 손가락처럼 프레임 밖에서 누른다
         const box = document.querySelector("[data-field]")?.getBoundingClientRect();
@@ -32,6 +32,8 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
             if (!e.classList.contains("num")) { r.named++; const s = e.querySelector("span"); if (s.scrollWidth > s.clientWidth + 1) r.cut++; }
             r.small = Math.min(r.small, parseFloat(getComputedStyle(e).fontSize));
           }
+          // 같은 이름은 한 번만. 겹치는 이름이라 등번호만 남긴 것은 이름 비율에서 뺀다.
+          const names = t.filter(({ e }) => !e.classList.contains("num")).map(({ e }) => e.querySelector("span").textContent); r.dup += names.length - new Set(names).size; r.repeat += t.filter(({ e }) => e.classList.contains("num") && names.includes(e.querySelector("span").textContent)).length;
           // 배너(선방 · 빗나감 · 골 · 승부처 · 종료)와 다시보기 표시가 이름표를 덮지 않는지. 움직임이 끝난 제자리로 잰다.
           const replay = "replay" in document.querySelector(".pitch-match").dataset, spot = (n) => ({ left: box.left + n.offsetLeft, top: box.top + n.offsetTop, right: box.left + n.offsetLeft + n.offsetWidth, bottom: box.top + n.offsetTop + n.offsetHeight });
           const boards = replay ? [spot(document.querySelector(".replaytag")), { left: box.left, right: box.right, top: box.top, bottom: box.top + 26 }, { left: box.left, right: box.right, top: box.bottom - 26, bottom: box.bottom }] : [...document.querySelectorAll("[data-banner]")].map((n) => { r.seen[n.className.split(" ")[0] + ":" + n.textContent.slice(0, 5)] = 1; return spot(n); });
@@ -49,7 +51,8 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
     check(r.over === 0, `${width}px 한 경기 끝까지 ${r.frames}프레임 · 이름표 ${r.tags}개: 겹침 ${r.over}번`);
     check(r.banner === 0, `${width}px 배너가 이름표를 덮은 횟수 ${r.banner}번 (나온 배너: ${Object.keys(r.seen).join(", ")})`);
     check(r.out === 0 && r.noNumber === 0, `${width}px 경기장 밖으로 나간 이름표 ${r.out}개, 등번호가 안 보인 이름표 ${r.noNumber}개`);
-    check(r.named / r.tags > 0.8 && r.small >= 12, `${width}px 이름까지 보인 비율 ${((r.named / r.tags) * 100).toFixed(1)}% (그중 말줄임 ${((r.cut / Math.max(1, r.named)) * 100).toFixed(1)}%), 글자 ${r.small}px`);
+    check(r.dup === 0, `${width}px 같은 이름이 두 번 나온 횟수 ${r.dup}번`);
+    check(r.named / (r.tags - r.repeat) > 0.8 && r.small >= 14, `${width}px 이름까지 보인 비율 ${((r.named / (r.tags - r.repeat)) * 100).toFixed(1)}% (그중 말줄임 ${((r.cut / Math.max(1, r.named)) * 100).toFixed(1)}%), 글자 ${r.small}px`);
     await p.click("[data-finish]"); await p.waitForSelector("[data-sharecard]"); await p.click("[data-home]"); await p.waitForSelector("[data-count]");
     const v = await p.evaluate(() => JSON.parse(localStorage.getItem("rankmon.save"))), count = (await p.innerText("[data-count]")).trim(), list = (await p.innerText("[data-list]")).trim(), ids = [...v.starters, ...v.bench], young = ids.filter((i) => i.startsWith("youth:")).length;
     const grade = v.cards.length >= 8 ? "초호화" : v.cards.length >= 6 ? "두꺼움" : v.cards.length >= 4 ? "보통" : "얇음";

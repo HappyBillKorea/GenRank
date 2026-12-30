@@ -93,7 +93,7 @@ export function Home({ fact, save, snap, commit, onPlay, onRivals, onDaily, onLe
         </div>
       </section>
 
-      <button className="btn btn-xl sticky" onClick={onPlay} data-play>{me.rank === 1 ? `방어전: ${target.name}` : `${target.rank}위 ${target.name}에 도전`}</button>
+      <div className="dock"><button className="btn btn-xl" onClick={onPlay} data-play>{me.rank === 1 ? `방어전: ${target.name}` : `${target.rank}위 ${target.name}에 도전`}</button></div>
 
       {sheet === "loan" && <Loans save={save} snap={snap} commit={commit} onClose={() => setSheet(null)} />}
       {sheet === "team" && (

@@ -43,7 +43,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
           <div className="shots">{SCREENS.map((s) => (
             <figure key={s.src}>
               {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
-              <img src={s.src} alt={s.alt} width={585} height={1266} loading="lazy" />
+              <img src={s.src} alt={s.alt} width={780} height={1688} loading="lazy" />
               <figcaption>{s.text}</figcaption>
             </figure>))}
           </div>

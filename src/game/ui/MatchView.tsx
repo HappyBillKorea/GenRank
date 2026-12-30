@@ -32,11 +32,18 @@ function say(e: MatchEvent): string {
   return [`${e.who}의 슛, 골대를 벗어납니다`, `${ga(e.who)} 돌파했지만 높았습니다`, `${e.who}, 골대를 맞힙니다`][k];
 }
 
+/** 경기 소개에 나올 간판 선수 그림. 두 팀이 같은 그림이면 상대는 다른 선수를 내세운다. */
+function facesOf(m: Match): [string, string] {
+  const arts = (t: Match["home"]) => [...t.field].sort((a, b) => statsOf(b.card).base - statsOf(a.card).base).map((p) => artOf(p.card.cat)), [us, them] = [arts(m.home), arts(m.away)];
+  return [us[0], them.find((x) => x !== us[0]) ?? them[0]];
+}
+
 export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult, onFormation }: Props<T>) {
   // 경기 상태는 진행기가 갖고 있고, 바뀔 때만 다시 그린다.
   const [run] = useState(() => { const r = new MatchRunner(initial); r.setSpeed(readSpeed()); return r; });
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [speed, setSpeed] = useState(run.speed);
+  const [faces] = useState(() => facesOf(initial));
   const [sheet, setSheet] = useState<"sub" | "feed" | null>(null);
   const result = useRef<{ r: T } | null>(null);
   const { m, t, over, note, clutch } = run;
@@ -105,7 +112,7 @@ export function MatchView<T>({ initial, derby, tag, snap, onWhistle, onResult, o
             {([m.home, m.away] as const).map((x, i) => (
               <div key={i} className={i ? "away" : "home"}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
-                <img src={artOf([...x.field].sort((a, b) => statsOf(b.card).base - statsOf(a.card).base)[0].card.cat)} alt="" /><b>{x.name}</b>
+                <img src={faces[i]} alt="" /><b>{x.name}</b>
               </div>
             ))}
             <i>VS</i>

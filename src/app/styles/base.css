@@ -2,7 +2,33 @@
 .shell {
   max-width: 520px;
   margin: 0 auto;
-  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  --tabs: 48px;
+  --cta: 60px;
+  padding-bottom: calc(var(--tabs) + 16px + env(safe-area-inset-bottom));
+}
+/* 아래에 붙은 도전 버튼이 있는 홈은 그 높이만큼 더 비워, 끝까지 내리면 마지막 줄이 모두 보인다 */
+.shell:has(.dock) {
+  padding-bottom: calc(var(--tabs) + var(--cta) + 16px + env(safe-area-inset-bottom));
+}
+/* 도전 버튼과 탭을 한 덩어리로 붙인다 */
+.dock {
+  position: fixed;
+  inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom));
+  z-index: 20;
+  max-width: 520px;
+  height: var(--cta);
+  margin: 0 auto;
+  padding: 8px 14px 4px;
+  background: #0d1712;
+  border-top: 1px solid var(--line);
+}
+.dock .btn {
+  min-height: 0;
+  height: 100%;
+  font-size: 17px;
+}
+.shell:has(.dock) .tabs {
+  border-top: 0;
 }
 .topbar {
   display: flex;
@@ -57,11 +83,12 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 .tabs button {
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  padding: 10px 0 9px;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--tabs);
+  font-size: 14px;
   font-weight: 700;
   color: #84958b;
 }
@@ -121,7 +148,7 @@
 }
 .btn.sticky {
   position: sticky;
-  bottom: calc(80px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 10;
   box-shadow: 0 0 0 6px var(--bg);
 }

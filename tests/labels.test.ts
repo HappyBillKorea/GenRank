@@ -15,7 +15,7 @@ test("이름표: 어떤 배치에서도 겹치지 않고 경기장 안에 있고
     for (let i = 0; i < 1500; i++) {
       // 골문 앞에 몰린 장면까지 만든다
       const tight = i % 3 === 0 ? 0.25 : 1, cx = rnd() * w, cy = rnd() * h;
-      const tags: Tag[] = Array.from({ length: 10 }, (_, k) => { const x = Math.min(w, Math.max(0, cx + (rnd() - 0.5) * w * tight)), y = Math.min(h, Math.max(40, cy + (rnd() - 0.5) * h * tight)); return { id: `${k}`, x, y, head: y - 60 - rnd() * 50, full: 44 + rnd() * 60, short: 22 + rnd() * 6, first: k === 0 }; });
+      const tags: Tag[] = Array.from({ length: 10 }, (_, k) => { const x = Math.min(w, Math.max(0, cx + (rnd() - 0.5) * w * tight)), y = Math.min(h, Math.max(40, cy + (rnd() - 0.5) * h * tight)); return { id: `${k}`, x, y, head: y - 60 - rnd() * 50, full: 52 + rnd() * 70, short: 26 + rnd() * 6, first: k === 0 }; });
       const out = place(tags, w, h, i % 2 ? last : undefined), list = [...out.values()];
       assert.equal(out.size, 10, "등번호는 늘 보인다");
       for (const s of list) assert.ok(s.x >= 0 && s.x + s.w <= w && s.y >= 0 && s.y + LABEL_H <= h, JSON.stringify(s));
@@ -54,6 +54,6 @@ test("배너와 다시보기 띠 자리에는 이름표를 놓지 않는다", ()
     const tags = Array.from({ length: 10 }, (_, k) => { const y = 60 + r(k) * 390; return { id: String(k), x: 20 + r(k + 50) * 350, y, head: y - 80, full: 84, short: 26, first: k === 0 }; });
     const out = place(tags, w, h, new Map(), block);
     assert.equal(out.size, 10);
-    for (const s of out.values()) for (const b of block) assert.ok(s.x >= b.x + b.w || b.x >= s.x + s.w || s.y >= b.y + b.h || b.y >= s.y + 21);
+    for (const s of out.values()) for (const b of block) assert.ok(s.x >= b.x + b.w || b.x >= s.x + s.w || s.y >= b.y + b.h || b.y >= s.y + LABEL_H);
   }
 });

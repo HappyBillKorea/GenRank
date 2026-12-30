@@ -246,7 +246,7 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
       <nav className="tabs" aria-label="화면">
         {TABS.map(({ key, name, icon: I }) => (
           <button key={key} aria-current={tab === key ? "page" : undefined} onClick={() => { setTab(key); window.scrollTo(0, 0); }}>
-            <I size={24} aria-hidden />
+            <I size={20} aria-hidden />
             {name}
           </button>
         ))}

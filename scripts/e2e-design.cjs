@@ -35,6 +35,10 @@ const SIZES = [[320, 568], [360, 640], [390, 844], [430, 932], [768, 1024]];
     check(!bad.length, `${width}px: 가로 넘침 없음 · 글 ${n}개 대비 최저 ${low.toFixed(1)}:1 · 가장 작은 글자 ${small}px · 누르는 높이 최소 ${Math.round(tap)}px ${bad.slice(0, 5).join(" / ")}`);
     check(go.y + go.height <= height && art.y >= 0, `${width}×${height}: 스크롤 없이 시작 버튼까지 보임(버튼 아래 끝 ${Math.round(go.y + go.height)}px)`);
   }));
+  // 게임 홈: 끝까지 내렸을 때 마지막 줄이 아래에 붙은 버튼과 탭에 가리지 않는지
+  const h = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "ko-KR" })).newPage(); await h.goto(BASE); await h.waitForSelector("[data-login]", { state: "attached" }); await h.locator("[data-offer]").first().click(); await h.waitForSelector("[data-first]"); await h.reload(); await h.waitForSelector(".dock");
+  await h.evaluate(() => scrollTo(0, 1e6)); await h.waitForTimeout(300); const end = await h.evaluate(() => ({ last: document.querySelector(".source").getBoundingClientRect().bottom, card: document.querySelector("[data-switch]").getBoundingClientRect().bottom, dock: document.querySelector(".dock").getBoundingClientRect().top, tabs: document.querySelector(".tabs").getBoundingClientRect(), gap: document.querySelector(".tabs").getBoundingClientRect().top - document.querySelector(".dock").getBoundingClientRect().bottom }));
+  check(end.last <= end.dock && end.card < end.dock && Math.abs(end.gap) < 1, `홈 끝까지 내리면 마지막 버튼 아래 끝 ${Math.round(end.card)}px, 출처 줄 ${Math.round(end.last)}px, 고정 영역은 ${Math.round(end.dock)}px부터(높이 ${Math.round(844 - end.dock)}px)`);
   await b.close();
   console.log(process.exitCode ? "디자인 E2E 실패" : "디자인 E2E 통과");
 })().catch((e) => { console.error(e); console.log("디자인 E2E 실패"); process.exit(1); });

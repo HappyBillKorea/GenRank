@@ -5,7 +5,7 @@ export type Tag = { id: string; x: number; y: number; head: number; full: number
 export type Spot = { x: number; y: number; w: number; short: boolean; slot: number };
 /** 이름표가 피해야 할 자리(배너, 다시보기의 검은 띠) */
 export type Box = { x: number; y: number; w: number; h: number };
-export const LABEL_H = 21;
+export const LABEL_H = 25;
 const EDGE = 4, GAP = 2;
 
 type Slot = { short: boolean; up: boolean; row: number; shift: number };

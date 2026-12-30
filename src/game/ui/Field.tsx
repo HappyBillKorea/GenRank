@@ -89,7 +89,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
   // 벤치까지 모든 선수의 토큰을 처음에 만들어 둔다.
   const [squad] = useState(() => (["home", "away"] as Side[]).flatMap((side) => {
     const cards = [...runner.m[side].field, ...runner.m[side].bench].map((p) => p.card), no = numbers(cards);
-    return cards.map((card) => ({ card, side, no: no.get(card.id)!, art: artKey(card.cat, statsOf(card).pos === "GK") }));
+    return cards.map((card) => ({ card, side, name: card.youth ? POS_NAME[card.youth.pos] : card.label, no: no.get(card.id)!, art: artKey(card.cat, statsOf(card).pos === "GK") }));
   }));
 
   useEffect(() => {
@@ -100,6 +100,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
     const tokens = new Map([...el.querySelectorAll<HTMLElement>("[data-token]")].map((e) => [e.dataset.token!, { e, body: e.querySelector<HTMLElement>(".tk-body")!, ring: e.querySelector<HTMLElement>(".tk-ring")!, shadow: e.querySelector<HTMLElement>(".tk-shadow")!, c: e.querySelector<HTMLCanvasElement>("canvas")!, sheet: null as ImageBitmap | null, anim: null as Anim | null, due: 0 }]));
     // 이름표: 폭은 한 번만 잰다. 재는 동안은 보이지 않게 띄워 둔다.
     const tags = new Map([...el.querySelectorAll<HTMLElement>("[data-tag]")].map((e) => [e.dataset.tag!, { e, bar: e.querySelector<HTMLElement>("i")!, full: 0, short: 0, slot: 0, since: 0, on: false }]));
+    const naming = squad.map((x) => ({ id: x.card.id, name: x.name, k: (x.side === "home" ? 0 : 1000) + Number(x.no) })).sort((a, b) => a.k - b.k);
     const measure = () => {
       for (const g of tags.values()) Object.assign(g.e.style, { display: "", visibility: "hidden" });
       for (const g of tags.values()) {
@@ -135,6 +136,10 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         // 한 번 정한 자리는 0.7초 동안 지켜, 이름표가 위아래로 튀지 않게 한다.
         if (g.on && now - g.since < 700) last.set(a.id, g.slot);
       }
+      // 같은 이름은 화면에 한 번만 적는다: 우리 팀을 먼저, 그다음 등번호가 낮은 선수. 나머지는 등번호만 보인다.
+      const said = new Set<string>(), again = new Set<string>();
+      for (const c of naming) if (seen.some((x) => x.id === c.id)) (said.has(c.name) ? again : said).add(said.has(c.name) ? c.id : c.name);
+      for (const x of seen) if (again.has(x.id)) x.full = x.short;
       const spots = place(seen, w, h, last, block);
       for (const [id, g] of tags) {
         const q = spots.get(id);
@@ -142,7 +147,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
         if (!q) continue;
         if (g.slot !== q.slot) [g.slot, g.since] = [q.slot, now];
         else if (!last.has(id)) g.since = now;
-        g.e.classList.toggle("num", q.short);
+        g.e.classList.toggle("num", q.short || again.has(id));
         g.e.style.transform = `translate3d(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px,0)`;
         const a = s.actors.find((z) => z.id === id)!;
         lazy(g.bar, `scaleX(${near(Math.min(1, a.sta / 100), 0.04)})`, null);
@@ -477,7 +482,7 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       el.removeEventListener("click", endReplay);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [runner]);
+  }, [runner, squad]);
 
   return (
     <div ref={root} className="field" role="img" aria-label="경기 장면" data-field>
@@ -511,8 +516,8 @@ export function Field({ runner, onChange }: { runner: MatchRunner; onChange: () 
       </div>
       {/* 이름표는 카메라 밖에 두어, 당겨져도 글자 크기가 그대로이고 경기장 밖으로 나가지 않는다. */}
       <div className="labels" aria-hidden>
-        {squad.map(({ card, side, no }) => (
-          <span key={card.id} className={`tag ${side}`} data-tag={card.id} style={{ display: "none" }}><b>{no}</b><span>{card.youth ? POS_NAME[card.youth.pos] : card.label}</span><i /></span>
+        {squad.map(({ card, side, no, name }) => (
+          <span key={card.id} className={`tag ${side}`} data-tag={card.id} style={{ display: "none" }}><b>{no}</b><span>{name}</span><i /></span>
         ))}
       </div>
       <span className="bars" data-bars />
