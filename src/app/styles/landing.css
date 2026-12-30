@@ -55,6 +55,7 @@
   text-align: left;
 }
 .out {
+  padding-block: 4px;
   color: #cfe0d6;
   text-decoration: underline;
   text-underline-offset: 3px;

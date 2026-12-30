@@ -122,6 +122,7 @@ async function fillPower(s: Snapshot, h: History | null, past: (key: string, wee
   let all = addWeek(await readPower(), powerWeek(s.week, rankCats(s)));
   const now = h?.weeks.find((w) => w.week_start === s.week);
   const weeks = now ? h!.weeks.filter((w) => w.week_start < s.week && major(w.methodology_version) === major(now.methodology_version)).map((w) => w.week_start).sort().reverse() : [];
+  await store(POWER, all);
   weeks: for (const w of weeks) {
     if (all.some((x) => x.week === w)) continue;
     const cats: RankCat[] = [];
@@ -132,8 +133,8 @@ async function fillPower(s: Snapshot, h: History | null, past: (key: string, wee
     }
     if (cats.length < CATEGORIES.length * 0.9) continue;
     all = addWeek(all, powerWeek(w, cats));
+    await store(POWER, all); // 분당 제한 때문에 한 주에 몇 분씩 걸린다. 끝난 주부터 바로 보여 준다
   }
-  await store(POWER, all);
   return ` · 전력 ${all.length}주(${all.map((x) => x.week.slice(5)).join(", ")})`;
 }
 

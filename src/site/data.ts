@@ -25,16 +25,28 @@ async function soon<T>(what: string, read: () => Promise<T>, empty: T): Promise<
     clearTimeout(timer);
   }
 }
+/** 한 번 읽은 자료를 다시 쓰는 시간. 같은 자료면 팀과 발견을 다시 계산하지 않아 화면이 빨리 열리고, DB 가 멈춰도 마지막 자료로 계속한다. */
+const REUSE = 30_000;
+let last: { s: Snapshot; at: number } | null = null;
+const found = new WeakMap<Snapshot, Fact[]>();
 /** 화면이 읽는 이번 주 자료. DB 가 늦거나 멈추면 기다리지 않고 null 을 준다(화면은 안내를 보여 준다). */
 export const weekly = cache(async (): Promise<Snapshot | null> => {
   await connection();
-  return soon("선수 자료", readSnapshot, null);
+  if (last && Date.now() - last.at < REUSE) return last.s;
+  const s = await soon("선수 자료", readSnapshot, null);
+  if (s) last = { s, at: Date.now() };
+  return last?.s ?? null;
 });
 
 /** 이번 주 발견. 따로 셈해 둔 자료를 못 읽으면 스냅샷만으로 찾는다. */
 export const finds = cache(async (): Promise<Fact[]> => {
   const s = await weekly();
-  return s ? factsOf(s, await soon("발견 자료", readExtra, NO_EXTRA)) : [];
+  if (!s) return [];
+  const hit = found.get(s);
+  if (hit) return hit;
+  const extra = await soon("발견 자료", readExtra, NO_EXTRA), list = factsOf(s, extra);
+  if (extra !== NO_EXTRA) found.set(s, list);
+  return list;
 });
 /** 이번 주 AI별 언급 수. 아직 없거나 다른 주의 것이면 null */
 export const votes = cache(async (): Promise<Votes | null> => {
