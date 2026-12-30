@@ -2,7 +2,7 @@
 
 > 브랜드 팀의 감독이 되는 게임
 
-**플레이:** https://genrank-production.up.railway.app · **데이터 출처:** [GenRank.com](https://www.genrank.com) API v2
+**플레이:** https://wonkrw.com · **데이터 출처:** [GenRank.com](https://www.genrank.com) API v2
 
 브랜드가 축구팀이 되는 모바일 웹 감독 게임입니다. GenRank.com의 AI 추천 순위에 오른 카테고리 하나하나가 그 팀의 선수가 됩니다. 팀을 맡아 선수단을 짜고, 60초 동안 자동으로 진행되는 경기에 **선수 교체**와 **포메이션 변경**으로만 개입합니다. 로그인 없이 모두 할 수 있고, 계정은 선택입니다.
 
