@@ -33,7 +33,7 @@ export default async function Page({ params }: PageProps<"/question/[slug]">) {
         {answer ? <ol className="answers">{answer.rows.map(([id, name, n, ai]) => { const t = ok.has(id) ? all.get(id)! : null; return (
           <li key={id}><b>{t ? <Link href={brandPath(t)}>{t.name}</Link> : name}</b><span>{answer.trials}번 중 {n}번, AI {answer.ai}곳 중 {ai}곳</span><i aria-hidden><i style={{ width: `${Math.min(100, (n / answer.trials) * 100)}%` }} /></i></li>); })}</ol>
           : <p role="status" className="notice">이 질문의 이번 주 답을 아직 받지 못했어요. 위의 GenRank.com 링크에서 볼 수 있어요.</p>}</section>
-      {fit.length === 2 && <section><h2>{fit[0].name} 대 {fit[1].name}</h2><p>이 질문에서 함께 떠오르는 두 브랜드를 팀으로 붙여 보세요.</p><a className="btn btn-xl" href={`/versus?a=${fit[0].id}&b=${fit[1].id}`}>100판 붙여 보기</a></section>}
+      {fit.length === 2 && <section><h2>{fit[0].name} 대 {fit[1].name}</h2><p>{answer ? "이 질문의 답에 가장 자주 나온 두 팀이에요. 붙이면 누가 이길까요?" : `${cats[0].name} 부문에서 순위가 가장 높은 두 팀이에요. 붙이면 누가 이길까요?`}</p><a className="btn btn-xl" href={`/versus?a=${fit[0].id}&b=${fit[1].id}`}>100판 붙여 보기</a></section>}
       <section><h2>이 질문이 들어가는 부문</h2><ul className="asks">{cats.map((c) => <li key={c.key}><Link href={categoryPath(c.key)}>{c.name} 순위와 선수 보기</Link><From week={s.week} links={[{ label: `${shortCat(c.name)} 부문 순위`, href: genrankCategory(c.key) }]} /></li>)}</ul></section>
       <Index snap={s} />
     </Site>

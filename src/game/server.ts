@@ -244,7 +244,6 @@ export async function refreshGame(run: LatestRun | null): Promise<string> {
     const value: Stored = { ...buildSnapshot(cats, over, week, new Date().toISOString()), missing };
     const json = value as unknown as Prisma.InputJsonValue; // slug 가 빈 자리일 수 있어 타입만 맞춘다
     await prisma.appState.upsert({ where: { key: KEY }, create: { key: KEY, value: json }, update: { value: json } });
-    await refreshExtra(value, squareVotes({ ...votes, week })).catch((e: Error) => console.error(`[game] 발견 자료를 만들지 못함: ${e.message}`));
   }
   let past = "";
   if (better || (old && old.week === week)) {
@@ -255,5 +254,7 @@ export async function refreshGame(run: LatestRun | null): Promise<string> {
       return lost ? undefined : r?.week_start === w && r.category?.name_ko ? { key, name: r.category.name_ko, rows: r.rankings.map((x) => ({ id: x.id, name: x.name, rank: x.rank })) } : null;
     }).catch((e: Error) => { console.error(`[game] 지난 전력을 계산하지 못함: ${e.message}`); return ""; });
   }
+  // 붙여 보기 계산은 몇 분 걸려서 맨 뒤에 한다.
+  if (better) await refreshExtra((await load())!, squareVotes({ ...votes, week: week! })).catch((e: Error) => console.error(`[game] 발견 자료를 만들지 못함: ${e.message}`));
   return `질문 ${Object.keys(answers).length}/${slugs.length}${past} · 카테고리 ${cats.length}/${CATEGORIES.length} · 브랜드 ${over.size} · ${week ?? "?"} 주 · 4주 전 비교 ${trend ? "가능" : "불가"}${missing ? ` · 못 받음 ${missing}` : ""}${better ? " · 저장" : ""}`;
 }
