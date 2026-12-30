@@ -87,7 +87,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
         <section>
           <h2>이번 주 발견</h2>
           <p className="muted">부문 {snap.cats.length}개를 한데 모으고 팀끼리 붙여 봐야 보이는 사실이에요. 매주 바뀌어요.</p>
-          <ol className="facts" data-facts>{first.facts.slice(0, 3).map((f) => <FactItem key={f.key} fact={f} week={snap.week} />)}</ol>
+          <ol className="facts" data-facts>{first.facts.filter((f) => f.key !== "word2").slice(0, 3).map((f) => <FactItem key={f.key} fact={f} week={snap.week} />)}</ol>
           <Link className="btn btn-sub" href="/finds">발견 {first.facts.length}개 모두 보기</Link>
         </section>
 

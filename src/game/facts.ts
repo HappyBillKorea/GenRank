@@ -43,23 +43,23 @@ export function factsOf(s: Snapshot, extra: Extra = NO_EXTRA): Fact[] {
   const team = (c: CardData) => by.get(c.teamId)!, foe = (t: BrandTeam) => rivalsOf(s, t, 1)[0], ones = (t: BrandTeam) => t.cards.filter((c) => c.rank === 1).length;
   const table = extra.table?.week === s.week ? extra.table : null, order = table?.rows.flatMap((r) => by.get(r.id) ?? []) ?? [];
 
-  // 0. 부문 1위인데 묻는 말만 바꾸면 사라지는 브랜드
+  // 0. 순위가 높은데 묻는 말만 바꾸면 거의 사라지는 브랜드 둘. 두 질문 모두에 나오는 이름만 견준다(상관없는 질문이라 안 나온 것은 뺀다).
   const answers = extra.answers?.week === s.week ? extra.answers : null;
-  const word = teams.flatMap((t) => t.cards.filter((c) => c.rank === 1).flatMap((c) => {
-    const q = saidOf(t, c.cat, extra.asks ?? {}, answers), hi = q[0], least = q.at(-1);
-    // 똑같이 안 나온 질문이 여럿이면, 첫 질문과 가장 비슷한 말로 물은 것을 고른다. 비슷한 말인데 답이 갈릴수록 의외다.
-    const near = (x: typeof hi) => alike(x.text, hi.text), lo = least && q.filter((x) => x.n / x.trials === least.n / least.trials).sort((x, y) => near(y) - near(x) || (x.slug < y.slug ? -1 : 1))[0];
-    return hi && lo && hi.n / hi.trials - lo.n / lo.trials >= 0.5 ? [{ t, c, hi, lo, gap: hi.n / hi.trials - lo.n / lo.trials, near: near(lo) }] : [];
-  })).sort((a, b) => b.gap - a.gap || b.near - a.near || (a.c.id < b.c.id ? -1 : 1))[0];
-  if (word) {
-    const { t, c, hi, lo } = word, of = (x: typeof hi) => `${x.trials}번 중 ${x.n}번`;
+  const words = teams.flatMap((t) => t.cards.filter((c) => c.rank <= 3).flatMap((c) => {
+    const q = saidOf(t, c.cat, extra.asks ?? {}, answers).filter((x) => x.n > 0);
+    // 많이 갈릴수록, 그리고 두 질문이 비슷한 말일수록 의외다.
+    return q.flatMap((hi) => q.map((lo) => ({ t, c, hi, lo, gap: hi.n / hi.trials - lo.n / lo.trials, k: hi.n / hi.trials - lo.n / lo.trials + alike(hi.text, lo.text) }))).filter((x) => x.gap >= 0.5);
+  })).sort((a, b) => b.k - a.k || (a.c.id < b.c.id ? -1 : 1));
+  const second = words.find((x) => x.t !== words[0].t && x.c.cat !== words[0].c.cat);
+  for (const [n, w] of [words[0], second].entries()) if (w) {
+    const { t, c, hi, lo } = w, of = (x: typeof hi) => `${x.trials}번 중 ${x.n}번`;
     out.push({
-      key: "word", title: `${c.label} 1위 ${t.name}, 묻는 말 한마디에 ${lo.n ? `${lo.n}번으로 줄어요` : "사라져요"}`,
-      body: `AI에게 “${hi.text}”라고 물으면 ${ga(t.name)} ${of(hi)} 나와요. “${lo.text}”라고 물으면 ${lo.n ? `${of(lo)}뿐이에요` : `${lo.trials}번 물어도 한 번도 안 나와요`}. 그 자리에는 ${ga(lo.top.name)} ${lo.trials}번 중 ${lo.top.n}번 나왔어요.`,
-      nums: [["첫 질문", of(hi), genrankQuestion(hi.slug)], ["바꾼 질문", of(lo), genrankQuestion(lo.slug)], ["부문 순위", `${c.label} 1위`, genrankCategory(c.cat)]],
-      why: `“1위 브랜드”를 추천받고 싶어도 질문에 조건 하나를 붙이면 다른 이름이 나와서, 순위표만 믿으면 놓치게 돼요.`,
-      proof: [{ label: "첫 질문의 GenRank 페이지", href: genrankQuestion(hi.slug) }, { label: "바꾼 질문의 GenRank 페이지", href: genrankQuestion(lo.slug) }, ...cats(c)], play: play(t, foe(t)), more: { label: `${ga(t.name)} 나오는 질문 모두 보기`, href: `${brandPath(t)}#words` }, teams: [t.id],
-      only: `한 부문의 질문을 모두 펼쳐 같은 브랜드가 나온 횟수를 질문끼리 견줘야 보여요. 순위표 한 장에는 “${c.label} 1위”만 적혀 있어요.`, was: wasOf(c), draw: { k: "words", name: t.name, hi: { ask: hi.text, rate: hi.n / hi.trials, text: of(hi) }, lo: { ask: lo.text, rate: lo.n / lo.trials, text: of(lo) } },
+      key: n ? "word2" : "word", title: `${c.label} ${c.rank}위 ${t.name}, 묻는 말을 바꾸면 ${hi.n}번이 ${lo.n}번으로 줄어요`,
+      body: `AI에게 “${hi.text}”라고 물으면 ${ga(t.name)} ${of(hi)} 나와요. 같은 부문에서 “${lo.text}”라고 물으면 ${of(lo)}뿐이고, 그 자리에는 ${ga(lo.top.name)} ${lo.top.n}번 나왔어요.`,
+      nums: [["첫 질문", of(hi), genrankQuestion(hi.slug)], ["바꾼 질문", of(lo), genrankQuestion(lo.slug)], ["부문 순위", `${c.label} ${c.rank}위`, genrankCategory(c.cat)]],
+      why: "순위가 높은 이름이라도 AI는 어떤 말로 묻느냐에 따라 전혀 다른 브랜드를 권해서 의외예요.",
+      proof: [{ label: "첫 질문의 GenRank 페이지", href: genrankQuestion(hi.slug) }, { label: "바꾼 질문의 GenRank 페이지", href: genrankQuestion(lo.slug) }, ...cats(c), ...brands(t)], play: play(t, foe(t)), more: { label: `${ga(t.name)} 나오는 질문 모두 보기`, href: `${brandPath(t)}#words` }, teams: [t.id],
+      only: `${c.label} 부문의 질문을 모두 펼치고 같은 브랜드가 나온 횟수를 질문끼리 견줘야 보여요. 순위표에는 “${c.label} ${c.rank}위” 하나만 적혀 있어요.`, was: wasOf(c), draw: { k: "words", name: t.name, hi: { ask: hi.text, rate: hi.n / hi.trials, text: of(hi) }, lo: { ask: lo.text, rate: lo.n / lo.trials, text: of(lo) } },
     });
   }
   // 1. 1위 부문이 없는데 모두 붙여 보면 상위권인 팀

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { alike, saidOf } from "../src/game/asks";
 import { CATEGORIES } from "../src/game/config";
 import { factsOf } from "../src/game/facts";
 import { brandPath, findTeam, genrankBrand, genrankCategory } from "../src/game/links";
@@ -62,4 +63,12 @@ test("의견 갈림: 매트릭스의 칸을 그대로 옮기고, 지수는 가�
   assert.ok(fact.body.includes("28번 중 16번") && fact.body.includes("28번 중 0번") && fact.title.includes("57") && fact.play.href.startsWith(`/?a=${t.id}`));
   assert.ok(!factsOf(snap, { table: null, votes: { ...all, week: "2026-12-13" } }).some((f) => f.key === "split"), "다른 주의 자료는 쓰지 않는다");
   assert.equal(divideOf(t, null), null);
+});
+
+test("묻는 말: 두 질문 모두에 나온 이름만 견주고, 제품 이름이 섞이면 세지 않는다", () => {
+  const asks = { k: [["a", "요가복 브랜드 추천해 줘"], ["b", "남자 운동복 브랜드 추천해 줘"], ["c", "수영복 추천"]] as [string, string][] };
+  const row = (n: number, more: [string, string, number, number][] = []) => ({ trials: 24, ai: 6, rows: [...(n ? [["x", "엘지전자", n, 5] as [string, string, number, number]] : []), ...more] });
+  const got = saidOf({ id: "x", name: "엘지전자" }, "k", asks, { week: "w", q: { a: row(22), b: row(5, [["y", "나이키", 4, 4]]), c: row(0, [["z", "엘지 냉장고", 9, 4]]) } });
+  assert.deepEqual(got.map((g) => [g.slug, g.n]), [["a", 22], ["b", 5]], "그 브랜드의 제품이 나온 질문은 0번이라고 하지 않는다");
+  assert.ok(alike("요가복 브랜드 추천해 줘", "남자 운동복 브랜드 추천해 줘") > alike("요가복 브랜드 추천해 줘", "수영복 추천"));
 });
