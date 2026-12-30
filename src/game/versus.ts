@@ -1,6 +1,6 @@
 // 브랜드 맞대결: 두 팀을 감독 없이 100판 붙여 본다. 경기 규칙은 게임과 같고, 주와 두 팀이 같으면 결과도 늘 같다.
 import { lineup } from "./daily";
-import { chanceAvg, createMatch, passAvg, power, type Match } from "./engine";
+import { chanceAvg, createMatch, passAvg, power, type Match, type Team } from "./engine";
 import { playOut } from "./runner";
 import { collectable, teamPower } from "./save";
 import { seeded } from "./season";
@@ -13,21 +13,26 @@ export type Versus = { win: number; draw: number; loss: number; goals: [number, 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : 0);
 const cache = new Map<string, Versus>();
 
+/** 감독 없이 n판. 뒤진 상대만 전술을 바꾸는 규칙이 있어, 절반은 자리를 바꿔 치른다. */
+function series(tx: Team, ty: Team, n: number, seed: string) {
+  const rng = seeded(seed);
+  let [win, draw, gx, gy] = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const flip = i % 2 === 1, m = playOut(createMatch(flip ? ty : tx, flip ? tx : ty, Math.floor(rng() * 2 ** 31)));
+    const [p, q] = flip ? [m.score.away, m.score.home] : [m.score.home, m.score.away];
+    gx += p;
+    gy += q;
+    if (p > q) win += 1;
+    else if (p === q) draw += 1;
+  }
+  return { win, draw, loss: n - win - draw, gx, gy };
+}
+
 export function versus(s: Snapshot, a: BrandTeam, b: BrandTeam): Versus {
   const [x, y] = a.id < b.id ? [a, b] : [b, a], key = `${s.week}:${s.fetchedAt}:${x.id}:${y.id}`;
   let v = cache.get(key);
   if (!v) {
-    const tx = lineup(x), ty = lineup(y), rng = seeded(`versus:${s.week}:${x.id}:${y.id}`);
-    let [win, draw, gx, gy] = [0, 0, 0, 0];
-    for (let i = 0; i < VERSUS_GAMES; i++) {
-      // 뒤진 상대만 전술을 바꾸는 규칙이 있어, 절반은 자리를 바꿔 치른다.
-      const flip = i % 2 === 1, m = playOut(createMatch(flip ? ty : tx, flip ? tx : ty, Math.floor(rng() * 2 ** 31)));
-      const [p, q] = flip ? [m.score.away, m.score.home] : [m.score.home, m.score.away];
-      gx += p;
-      gy += q;
-      if (p > q) win += 1;
-      else if (p === q) draw += 1;
-    }
+    const tx = lineup(x), ty = lineup(y), { win, draw, gx, gy } = series(tx, ty, VERSUS_GAMES, `versus:${s.week}:${x.id}:${y.id}`);
     const field = (t: typeof tx) => t.field.map((p) => p.card), sta = (t: typeof tx) => mean(field(t).map((c) => statsOf(c).sta));
     const gauges: Gauge[] = [
       { name: "공격", why: "공격 자리 선수들의 부문 순위", a: power(tx).atk, b: power(ty).atk },

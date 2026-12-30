@@ -1,0 +1,32 @@
+/* 카테고리 리그 */
+.chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.chips button {
+  min-height: 42px;
+  border-radius: 8px;
+  background: var(--panel2);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.box .chips button {
+  background: #26362d;
+}
+.chips [aria-pressed="true"],
+.box .chips [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--act-ink);
+}
+.lgname {
+  display: block;
+  color: var(--ink);
+  font-size: 16.5px;
+}
+.opp small {
+  display: block;
+}
+.opp:disabled {
+  cursor: not-allowed;
+}

@@ -1,7 +1,9 @@
 import "server-only";
 import { cache } from "react";
 import { connection } from "next/server";
-import { readSnapshot } from "@/game/server";
+import { factsOf, type Fact } from "@/game/facts";
+import { readExtra, readSnapshot } from "@/game/server";
+import { NO_EXTRA } from "@/game/table";
 import type { Snapshot } from "@/game/stats";
 
 const WAIT = 5_000;
@@ -18,4 +20,10 @@ export const weekly = cache(async (): Promise<Snapshot | null> => {
   } finally {
     clearTimeout(timer);
   }
+});
+
+/** 이번 주 발견. 따로 셈해 둔 자료를 못 읽으면 스냅샷만으로 찾는다. */
+export const finds = cache(async (): Promise<Fact[]> => {
+  const s = await weekly();
+  return s ? factsOf(s, await readExtra().catch(() => NO_EXTRA)) : [];
 });

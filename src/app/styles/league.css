@@ -1,0 +1,231 @@
+/* 리그와 도전 */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.table th {
+  padding: 6px 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sub);
+  text-align: right;
+  white-space: nowrap;
+}
+.table td {
+  padding: 10px 4px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.table th:nth-child(2),
+.table td:nth-child(2) {
+  width: 100%;
+  max-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.table th:first-child,
+.table td:first-child {
+  text-align: center;
+  min-width: 34px;
+}
+.table .mine td {
+  background: #efc75a;
+  color: #191203;
+  font-weight: 800;
+  border-color: transparent;
+}
+.table .mine td:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.table .mine td:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.table .mine em {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #191203;
+  color: #ffe2a0;
+  font-style: normal;
+  font-size: 12px;
+}
+.table .cut td {
+  border-bottom: 2px solid #55695e;
+}
+.ranks {
+  gap: 4px !important;
+}
+.rankline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 13px 14px;
+  border-radius: 10px;
+  background: var(--panel2);
+  text-align: left;
+}
+.rankline b {
+  display: block;
+  font-size: 16.5px;
+}
+.rankline small {
+  color: var(--sub);
+  font-size: 13px;
+}
+.rankline.small {
+  padding: 11px 14px;
+  font-size: 14.5px;
+}
+.rankline.small b {
+  display: inline;
+  font-size: 15.5px;
+  color: var(--gold);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+}
+.notice {
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: #33290f;
+  color: #ffe2a0;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+}
+.notice.unlocked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #16382a;
+  color: #b6f0cf;
+}
+.opps {
+  display: grid;
+  gap: 6px;
+}
+.opp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 14px;
+  border-radius: 9px;
+  background: var(--panel);
+  text-align: left;
+}
+.opp .grow > b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opp small {
+  color: var(--sub);
+  font-size: 13px;
+}
+.opp-rank {
+  width: 22px;
+  font: 400 23px/1 var(--big);
+  text-align: center;
+}
+.opp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.opp.me {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.opp.open .opp-tag,
+.opp.below .opp-tag {
+  color: var(--ink);
+}
+.opp.next {
+  min-height: 70px;
+  background: #efc75a;
+  color: #191203;
+}
+.opp.next small,
+.opp.next .opp-tag {
+  color: #4a3806;
+}
+.opp.next .grow > b {
+  font-size: 18px;
+}
+.opp.locked > * {
+  opacity: 0.55;
+}
+.opp.locked {
+  background: #0f1813;
+}
+.need {
+  padding: 8px 14px 6px 48px;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: #ffe2a0;
+}
+.opp.fresh {
+  animation: unlock 0.7s ease-out;
+}
+.pop {
+  animation: pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes unlock {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.97);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.025);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: rotate(-24deg) scale(0.4);
+  }
+  60% {
+    transform: rotate(10deg) scale(1.35);
+  }
+  100% {
+    transform: none;
+  }
+}
+.rules {
+  display: grid;
+  gap: 18px;
+}
+.rules ol {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding-left: 20px;
+  list-style: decimal;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.rules li::marker {
+  color: var(--sub);
+}
+
+.result > .btn-sub {
+  width: 100%;
+}

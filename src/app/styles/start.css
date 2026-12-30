@@ -1,0 +1,127 @@
+/* 시작 */
+.splash {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  max-width: 520px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 24px 18px;
+  text-align: center;
+}
+.title {
+  font: 400 clamp(50px, 16vw, 74px)/1 var(--big);
+  text-shadow: 0 2px 18px #000;
+}
+.title-s {
+  font: 400 28px/1.2 var(--big);
+}
+.lead {
+  font-size: 20px;
+  font-weight: 800;
+  text-shadow: 0 1px 8px #000;
+}
+.pack {
+  position: relative;
+  width: 206px;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  background: #080d0b url(/art/pack.webp) center / cover;
+  transition: scale 0.15s;
+}
+.pack:not(:disabled):active {
+  scale: 0.97;
+}
+.pack:disabled {
+  filter: grayscale(0.8) brightness(0.6);
+}
+.flip-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+}
+.flip {
+  perspective: 800px;
+}
+.flip-in {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+.flip-in > * {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.flip-back {
+  border-radius: 8px;
+  background: #080d0b url(/art/back.webp) center / cover;
+}
+.flip-front,
+.flip.on .flip-in {
+  transform: rotateY(180deg);
+}
+.flip-grid .card-in {
+  padding: 5px 6px;
+}
+.flip-grid .card-stats {
+  display: none;
+}
+.flip.auto .flip-in {
+  animation: reveal 1.1s 0.25s both cubic-bezier(0.3, 1.1, 0.5, 1);
+}
+@keyframes reveal {
+  from {
+    transform: rotateY(0) scale(0.85);
+  }
+  60% {
+    transform: rotateY(90deg) scale(1.08);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}
+.stage {
+  justify-items: center;
+  padding: 22px 0 14px;
+  min-height: 420px;
+  align-content: center;
+}
+.stage-msg {
+  font-weight: 700;
+  padding: 0 16px;
+  text-align: center;
+}
+.stage-msg.late {
+  animation: late 0.2s 1.1s both;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+.odds {
+  display: grid;
+  gap: 8px;
+}
+.odds li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.odds b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.swatch {
+  width: 16px;
+  height: 22px;
+  border-radius: 3px;
+  border: 2px solid var(--c);
+}

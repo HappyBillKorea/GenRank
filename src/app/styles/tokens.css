@@ -1,0 +1,89 @@
+/* 야간 경기장. 바탕은 거의 검은 초록, 색은 희귀도와 누르는 곳(투광등 흰빛)에만 쓴다. */
+:root {
+  --bg: #0a120e;
+  --panel: #131e18;
+  --panel2: #1c2a22;
+  --line: #2b3b32;
+  --ink: #eef3ef;
+  --sub: #a3b3aa;
+  --act: #eef3ef;
+  --act-ink: #0a120e;
+  --gold: #e2b13c;
+  --up: #6fd39a;
+  --down: #ff8a72;
+  /* 여백은 4px 의 배수만 쓴다: 붙은 것 8, 한 덩어리 안 12, 덩어리 사이 16, 구역 사이 40 */
+  --near: 8px;
+  --in: 12px;
+  --between: 16px;
+  --section: 40px;
+  --edge: 18px;
+  /* 손가락으로 누르는 것은 44px 보다 작게 만들지 않는다 */
+  --tap: 44px;
+  --big: "Black Han Sans", "Pretendard Variable", sans-serif;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--bg);
+  color-scheme: dark;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family:
+    "Pretendard Variable",
+    Pretendard,
+    -apple-system,
+    "Apple SD Gothic Neo",
+    "Noto Sans KR",
+    sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+h2 {
+  font-size: 19px;
+  font-weight: 800;
+}
+h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.nums {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.muted {
+  color: var(--sub);
+  font-size: 14px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.up {
+  color: var(--up);
+}
+.down {
+  color: var(--down);
+}
+.big {
+  font-family: var(--big);
+  font-size: 24px;
+  font-weight: 400;
+}

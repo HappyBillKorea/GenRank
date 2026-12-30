@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DEPTH_NAME } from "@/game/config";
-import { factsOf } from "@/game/facts";
-import { eun, ieyo } from "@/game/ko";
+import { ieyo } from "@/game/ko";
 import { brandPath, findTeam, genrankBrand, versusPath } from "@/game/links";
 import { collectable, depthOf, startable, teamPower } from "@/game/save";
 import type { Snapshot } from "@/game/stats";
 import { rivalsOf, versus, VERSUS_GAMES } from "@/game/versus";
 import { Depth } from "@/game/ui/bits";
 import { artOf, teamCount } from "@/game/ui/text";
-import { weekly } from "@/site/data";
+import { finds, weekly } from "@/site/data";
 import { FactList, From, Index, meta, Records, Site } from "@/site/parts";
 
 const load = (s: Snapshot, name: string) => {
@@ -27,7 +26,7 @@ export default async function Page({ params }: PageProps<"/brand/[name]">) {
   const s = await weekly();
   if (!s) return <Site snap={null}>{null}</Site>;
   const t = load(s, (await params).name), best = t.cards[0], all = t.cards.filter((c) => c.ai === c.aiTotal).length, can = startable(s).some((x) => x.id === t.id), rivals = rivalsOf(s, t), href = genrankBrand(t.slug);
-  const most = [...t.cards].filter((c) => c.trials > 0).sort((x, y) => y.mentions / y.trials - x.mentions / x.trials)[0], facts = factsOf(s).filter((f) => f.title.includes(t.name) || f.body.includes(`${t.name} `) || f.body.includes(eun(t.name)));
+  const most = [...t.cards].filter((c) => c.trials > 0).sort((x, y) => y.mentions / y.trials - x.mentions / x.trials)[0], facts = (await finds()).filter((f) => f.teams.includes(t.id));
   return (
     <Site snap={s}>
       <section className="club-top" data-brand>

@@ -6,7 +6,6 @@ import { CalendarDays, ChevronRight, Swords, Telescope } from "lucide-react";
 import { RANK_MIN_GAMES } from "../../config/account";
 import { DAILY_COINS, DEPTH_NAME, MAX_LOANS, SOURCE } from "../config";
 import { dailyDone } from "../daily";
-import { factsOf } from "../facts";
 import { eun } from "../ko";
 import { autoDeck, cardMap, depthOf, groupOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, squadOf, switchTeam, weeklyForm, type Save } from "../save";
 import { leagueName } from "../leagues";
@@ -21,7 +20,7 @@ import { Lineup } from "./Lineup";
 import { needMore } from "./Ranking";
 import { Sheet } from "./Sheet";
 
-export function Home({ save, snap, commit, onPlay, onRivals, onDaily, onLeagues, account, onRanking, onJoin }: { save: Save; snap: Snapshot; commit: (v: Save) => void; onPlay: () => void; onRivals: () => void; onDaily: () => void; onLeagues: () => void; account: Account; onRanking: () => void; onJoin: (m: "signup" | "login") => void }) {
+export function Home({ fact, save, snap, commit, onPlay, onRivals, onDaily, onLeagues, account, onRanking, onJoin }: { /** 이번 주 발견 하나의 제목 */ fact?: string; save: Save; snap: Snapshot; commit: (v: Save) => void; onPlay: () => void; onRivals: () => void; onDaily: () => void; onLeagues: () => void; account: Account; onRanking: () => void; onJoin: (m: "signup" | "login") => void }) {
   const [sheet, setSheet] = useState<"loan" | "team" | null>(null);
   const [all, setAll] = useState(false);
   const [now] = useState(() => Date.now());
@@ -52,7 +51,7 @@ export function Home({ save, snap, commit, onPlay, onRivals, onDaily, onLeagues,
         <RankLine save={save} onOpen={onRivals} />
         <button className="rankline daily" onClick={onDaily} data-daily><CalendarDays size={22} aria-hidden /><span className="grow"><b>오늘의 경기</b><small>{done ? `${done.mine} ${done.us}:${done.them} ${done.rival}${done.streak > 1 ? ` · ${done.streak}일 연속` : ""}` : `모두가 같은 팀으로 겨루는 하루 한 판 · ${DAILY_COINS}코인`}</small></span><ChevronRight size={20} aria-hidden /></button>
         <Link className="rankline" href="/versus" data-versus-open><Swords size={22} aria-hidden /><span className="grow"><b>브랜드 맞대결</b><small>두 브랜드를 골라 100판 붙여 보기</small></span><ChevronRight size={20} aria-hidden /></Link>
-        <Link className="rankline" href="/finds"><Telescope size={22} aria-hidden /><span className="grow"><b>이번 주 발견</b><small>{factsOf(snap)[0]?.title}</small></span><ChevronRight size={20} aria-hidden /></Link>
+        <Link className="rankline" href="/finds"><Telescope size={22} aria-hidden /><span className="grow"><b>이번 주 발견</b><small>{fact}</small></span><ChevronRight size={20} aria-hidden /></Link>
         {link ? <button className="rankline small" onClick={onRanking} data-total-rank><span className="grow">{!rank ? "전체 감독 순위 보기" : rank.rank ? <b>전체 감독 중 {rank.rank}위</b> : `전체 감독 순위: ${needMore(rank)}`}</span></button>
           : <p className="muted" data-invite>계정을 만들면 다른 기기에서 이어 하고, {RANK_MIN_GAMES}경기부터 전체 감독 순위에 올라요. <button className="linkbtn" onClick={() => onJoin("signup")} data-signup>계정 만들기</button> <button className="linkbtn" onClick={() => onJoin("login")}>로그인</button></p>}
       </section>

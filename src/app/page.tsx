@@ -1,8 +1,9 @@
 import { siteUrl } from "@/config/site";
 import { DESCRIPTION, GAME_NAME, PAGE_TITLE } from "@/game/config";
 import { OLD_SAVE_KEY, SAVE_KEY } from "@/game/save";
+import type { Fact } from "@/game/facts";
 import { Game } from "@/game/ui/Game";
-import { weekly } from "@/site/data";
+import { finds, weekly } from "@/site/data";
 
 /** 검색 엔진이 읽는 구조화 데이터. 실제로 있는 사실만 적는다(평점이나 후기는 없다). */
 const jsonLd = () => {
@@ -18,11 +19,11 @@ const jsonLd = () => {
 };
 
 /** 열 때마다 다른 세 팀을 보여 주되, 서버와 브라우저가 같은 팀을 그리게 서버가 정한다. */
-const pickFirst = () => ({ seed: crypto.randomUUID(), now: Date.now() });
+const pickFirst = (facts: Fact[]) => ({ facts, seed: crypto.randomUUID(), now: Date.now() });
 
 // 저장해 둔 이번 주 선수 자료만 읽는다. 이 화면은 GenRank 를 부르지 않는다.
 export default async function Page() {
-  const snapshot = await weekly(), first = pickFirst();
+  const snapshot = await weekly(), first = pickFirst(await finds());
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, "\\u003c") }} />

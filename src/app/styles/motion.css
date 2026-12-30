@@ -1,0 +1,19 @@
+@media (prefers-reduced-motion: reduce) {
+  .snap {
+    display: none;
+  }
+  .field,
+  .field *,
+  .field *::before,
+  .field *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
+}

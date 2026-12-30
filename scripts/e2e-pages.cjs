@@ -27,6 +27,11 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
   check(titles.size === 6 && pics.size === 6, "제목과 공유 그림이 화면마다 다름");
   for (const u of ["/brand/none", "/category/none", "/versus/x/y"]) check((await open(plain, u)).status === 404, `${u} 404`);
   const map = await (await fetch(`${BASE}/sitemap.xml`)).text(); check((map.match(/<loc>/g) ?? []).length > 100 && map.includes("/brand/") && map.includes("/category/") && map.includes("/versus/"), `사이트맵 ${(map.match(/<loc>/g) ?? []).length}개 주소`);
+  const { p: v } = await open(plain, "/"), alts = await v.$$eval(".shots img", (e) => e.map((x) => [x.alt, x.getAttribute("src")])), order = await v.evaluate(() => [...document.querySelectorAll("[data-hero], .shots, .picks, [data-today], [data-facts]")].map((e) => e.className || "today"));
+  check(alts.length === 2 && alts.every(([t]) => t.length > 40) && (await Promise.all(alts.map(([, s]) => fetch(BASE + s)))).every((r) => r.ok), `첫 HTML 에 경기 그림 ${alts.length}장과 설명: ${alts[0][0].slice(0, 40)}`);
+  const facts = await v.$$eval("[data-fact]", (e) => e.map((x) => ({ n: x.querySelectorAll(".nums-line dd").length, why: x.querySelector(".why").textContent.length, link: x.querySelectorAll('a[href*="genrank.com"]').length, play: x.querySelector(".go").getAttribute("href") })));
+  check(facts.length === 3 && facts.every((f) => f.n >= 2 && f.why > 10 && f.link > 0 && f.play.startsWith("/?a=")), "발견마다 근거 수치 · 의외인 이유 · GenRank 링크 · 경기 시작"); check(order[0] === "hero", `맨 위는 두 브랜드 고르기, 그 아래 ${order.length - 1}구역`);
+  const { p: go } = await open(await browser.newContext(phone), "/finds"); await go.locator("[data-fact] .go").first().click(); await go.waitForSelector("[data-field]"); check(true, `발견에서 바로 경기 시작: ${(await go.locator(".tname").first().innerText()).split("\n")[0]}`);
   // 2. 맞대결 → 친선경기 → 결과 → 팀 맡기
   const { p } = await open(live, duel); await p.screenshot({ path: path.join(OUT, "versus.png") });
   await p.click("[data-friendly]"); await p.waitForSelector("[data-field]"); check(new URL(p.url()).search === "", "주소의 부탁을 비움"); await p.click("[data-skip]"); await p.waitForSelector("[data-friendly-end]");

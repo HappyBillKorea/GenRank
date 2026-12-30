@@ -1,0 +1,40 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- 설치된 playwright 를 그대로 쓰는 Node 스크립트 */
+// 디자인 확인: 여러 폭에서 가로 넘침, 누르는 크기, 글자 크기와 대비, 첫 화면에서 스크롤 없이 시작할 수 있는지를 잰다.
+// 사용: BASE=http://localhost:3000 node scripts/e2e-design.cjs
+const { chromium } = require("playwright");
+const BASE = process.env.BASE || "http://localhost:3000";
+const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("✗", m); process.exitCode = 1; } };
+const SIZES = [[320, 568], [360, 640], [390, 844], [430, 932], [768, 1024]];
+(async () => {
+  const b = await chromium.launch(), first = await (await b.newContext()).newPage();
+  await first.goto(BASE); const brand = await first.locator('.index a[href^="/brand/"]').first().getAttribute("href");
+  const pages = ["/", "/versus?a=&b=", "/finds", brand, "/category/products-fashion-denim"];
+  await Promise.all(SIZES.map(async ([width, height]) => {
+    const c = await b.newContext({ viewport: { width, height }, isMobile: width < 700, hasTouch: true, locale: "ko-KR" }), p = await c.newPage(); let low = 99, small = 99, tap = 99, n = 0, bad = [];
+    for (const url of pages) {
+      await p.goto(BASE + url); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(500);
+      const r = await p.evaluate(() => {
+        const lum = (c) => { const [r, g, b] = c.map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }, rgb = (s) => s.match(/[\d.]+/g).map(Number);
+        const back = (e) => { for (; e; e = e.parentElement) { const k = rgb(getComputedStyle(e).backgroundColor); if ((k[3] ?? 1) > 0.95) return k.slice(0, 3); } return [10, 18, 14]; };
+        const out = { wide: document.documentElement.scrollWidth, low: 99, small: 99, tap: 99, n: 0, bad: [] };
+        for (const e of document.querySelectorAll("main *, footer *, header *")) {
+          const s = getComputedStyle(e), box = e.getBoundingClientRect();
+          if (!box.width || s.visibility === "hidden" || e.closest("details:not([open]) > :not(summary)")) continue;
+          if ([...e.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim())) {
+            const [x, y] = [lum(rgb(s.color).slice(0, 3)), lum(back(e))], k = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); out.n++; out.low = Math.min(out.low, k); out.small = Math.min(out.small, parseFloat(s.fontSize)); if (k < 4.5) out.bad.push(`${e.className || e.tagName} ${k.toFixed(1)}`);
+          }
+          // 문장 속 출처 링크는 글줄이므로 빼고, 버튼과 줄 전체를 누르는 것만 잰다.
+          if (e.matches("button, select, summary, .btn, .go, .pickrow, .rankline, .pairs a, .linkbtn")) { out.tap = Math.min(out.tap, box.height); if (box.height < 43.5) out.bad.push(`${e.className || e.tagName} ${box.height}px`); }
+        }
+        return out;
+      });
+      if (r.wide > width) bad.push(`${url} 넘침 ${r.wide}`);
+      [low, small, tap, n] = [Math.min(low, r.low), Math.min(small, r.small), Math.min(tap, r.tap), n + r.n]; bad.push(...r.bad.slice(0, 3));
+    }
+    await p.goto(BASE); await p.waitForTimeout(400); const go = await p.locator("[data-picker] button").boundingBox(), art = await p.locator("[data-hero] h1").boundingBox();
+    check(!bad.length, `${width}px: 가로 넘침 없음 · 글 ${n}개 대비 최저 ${low.toFixed(1)}:1 · 가장 작은 글자 ${small}px · 누르는 높이 최소 ${Math.round(tap)}px ${bad.slice(0, 5).join(" / ")}`);
+    check(go.y + go.height <= height && art.y >= 0, `${width}×${height}: 스크롤 없이 시작 버튼까지 보임(버튼 아래 끝 ${Math.round(go.y + go.height)}px)`);
+  }));
+  await b.close();
+  console.log(process.exitCode ? "디자인 E2E 실패" : "디자인 E2E 통과");
+})().catch((e) => { console.error(e); console.log("디자인 E2E 실패"); process.exit(1); });

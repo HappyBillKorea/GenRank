@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GAME_NAME } from "@/game/config";
 import type { Fact } from "@/game/facts";
+import { FactItem } from "@/game/ui/FactItem";
 import { brandPath, categoryPath, genrankBrand, genrankCategory } from "@/game/links";
 import { collectable } from "@/game/save";
 import { statsOf, type BrandTeam, type CardData, type Snapshot } from "@/game/stats";
@@ -44,7 +45,7 @@ export function From({ week, links }: { week: string; links: { label: string; hr
 export function FactList({ facts, week }: { facts: Fact[]; week: string }) {
   return (
     <ol className="facts" data-facts>
-      {facts.map((f) => <li key={f.key}><h3>{f.title}</h3><p>{f.body}</p><From week={week} links={f.proof} /><Link className="go" href={f.act.href}>{f.act.label}</Link></li>)}
+      {facts.map((f) => <FactItem key={f.key} fact={f} week={week} />)}
     </ol>
   );
 }
