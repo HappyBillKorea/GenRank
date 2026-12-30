@@ -106,7 +106,7 @@ export async function generateMetadata({ params }: PageProps<"/brand/[name]">) {
 
 | 상황 | 화면에 나오는 글 그대로 | 코드 |
 | --- | --- | --- |
-| DB 응답이 5초 넘게 늦거나 멈춤 | 마지막으로 읽은 자료로 계속 보여 주고, 그것도 없으면 "이번 주 자료를 불러오지 못했어요. 서버가 늦거나 GenRank.com 측정 자료를 아직 받지 못했어요. 잠시 뒤 새로고침하면 다시 읽어요." | `src/site/data.ts` `soon`, `src/site/parts.tsx` `Waiting` |
+| DB 응답이 5초 넘게 늦거나 멈춤 | 마지막으로 읽은 자료로 계속 보여 주고, 그것도 없으면 "이번 주 자료를 불러오지 못했어요. 서버가 늦거나 GenRank.com 측정 자료를 아직 받지 못했어요. 잠시 뒤 새로고침하면 다시 읽어요." | `src/site/data.ts` `soon` · `kept`, `src/site/parts.tsx` `Waiting` |
 | 처음 여는데 이번 주 자료가 없음 | "이번 주 팀 자료를 불러오고 있어요" | `src/game/ui/Game.tsx` |
 | GenRank API가 멈추거나 한도를 넘음 | 저장한 자료로 계속하고 출처 줄에 "(새 측정 받는 중)" | `src/game/ui/bits.tsx` `Source` |
 | 질문의 이번 주 답이 비어 있음 | "이 질문의 이번 주 답을 아직 받지 못했어요. 위의 GenRank.com 링크에서 볼 수 있어요." | `src/app/question/[slug]/page.tsx` |

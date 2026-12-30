@@ -12,19 +12,25 @@ async function load(s: Snapshot, raw: string) {
   let slug = raw;
   try { slug = decodeURIComponent(raw); } catch { /* 잘못 적힌 주소 */ }
   const all = await asks(), cats = s.cats.filter((c) => all[c.key]?.some(([x]) => x === slug)), text = cats.length ? all[cats[0].key].find(([x]) => x === slug)![1] : null;
+  // 질문 목록 자체를 못 읽었으면 없는 화면이 아니라 자료를 기다리는 화면이다.
+  if (!Object.keys(all).length) return null;
   if (!text) notFound();
   return { slug, text, cats, answer: (await answers())?.q[slug] ?? null };
 }
 export async function generateMetadata({ params }: PageProps<"/question/[slug]">) {
   const s = await weekly();
   if (!s) return meta("AI에게 물은 질문", "AI에게 실제로 물은 질문과 AI가 꺼낸 브랜드예요.", "/finds");
-  const { slug, text, answer } = await load(s, (await params).slug);
+  const q = await load(s, (await params).slug);
+  if (!q) return meta("AI에게 물은 질문", "AI에게 실제로 물은 질문과 AI가 꺼낸 브랜드예요.", "/finds");
+  const { slug, text, answer } = q;
   return meta(`"${text}" AI의 답에 나온 브랜드`, `${answer ? `${answer.rows.slice(0, 3).map(([, n, k]) => `${n} ${answer.trials}번 중 ${k}번`).join(", ")}. ` : ""}AI에게 실제로 물은 질문과 자주 나온 브랜드를 보고, 팀으로 붙여 보세요. 출처: GenRank.com`, `/question/${encodeURIComponent(slug)}`);
 }
 export default async function Page({ params }: PageProps<"/question/[slug]">) {
   const s = await weekly();
   if (!s) return <Site snap={null}>{null}</Site>;
-  const { slug, text, cats, answer } = await load(s, (await params).slug), all = teamsOf(s), ok = new Set(collectable(s).map((t) => t.id));
+  const q = await load(s, (await params).slug);
+  if (!q) return <Site snap={null}>{null}</Site>;
+  const { slug, text, cats, answer } = q, all = teamsOf(s), ok = new Set(collectable(s).map((t) => t.id));
   const fit = (answer ? answer.rows.map(([id]) => id) : [...all.values()].flatMap((t) => t.cards.filter((c) => c.cat === cats[0].key)).sort((a, b) => a.rank - b.rank).map((c) => c.teamId)).filter((id) => ok.has(id)).slice(0, 2).map((id) => all.get(id)!);
   return (
     <Site snap={s}>

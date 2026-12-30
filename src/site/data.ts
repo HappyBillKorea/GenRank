@@ -27,15 +27,21 @@ async function soon<T>(what: string, read: () => Promise<T>, empty: T): Promise<
 }
 /** 한 번 읽은 자료를 다시 쓰는 시간. 같은 자료면 팀과 발견을 다시 계산하지 않아 화면이 빨리 열리고, DB 가 멈춰도 마지막 자료로 계속한다. */
 const REUSE = 30_000;
-let last: { s: Snapshot; at: number } | null = null;
+const memory = new Map<string, { v: unknown; at: number }>();
+async function kept<T>(what: string, read: () => Promise<T | null>): Promise<T | null> {
+  const old = memory.get(what) as { v: T; at: number } | undefined;
+  if (old && Date.now() - old.at < REUSE) return old.v;
+  const v = await soon(what, read, null);
+  // 비어 있는 자료는 기억하지 않는다. 자료가 오면 바로 보이고, 전에 읽은 것이 있으면 그것을 쓴다.
+  const full = v && Object.keys(v).length > 0;
+  if (full) memory.set(what, { v, at: Date.now() });
+  return full ? v : (old?.v ?? null);
+}
 const found = new WeakMap<Snapshot, Fact[]>();
 /** 화면이 읽는 이번 주 자료. DB 가 늦거나 멈추면 기다리지 않고 null 을 준다(화면은 안내를 보여 준다). */
 export const weekly = cache(async (): Promise<Snapshot | null> => {
   await connection();
-  if (last && Date.now() - last.at < REUSE) return last.s;
-  const s = await soon("선수 자료", readSnapshot, null);
-  if (s) last = { s, at: Date.now() };
-  return last?.s ?? null;
+  return kept("선수 자료", readSnapshot);
 });
 
 /** 이번 주 발견. 따로 셈해 둔 자료를 못 읽으면 스냅샷만으로 찾는다. */
@@ -50,16 +56,16 @@ export const finds = cache(async (): Promise<Fact[]> => {
 });
 /** 이번 주 AI별 언급 수. 아직 없거나 다른 주의 것이면 null */
 export const votes = cache(async (): Promise<Votes | null> => {
-  const s = await weekly(), v = s && (await soon("AI별 언급 수", readVotes, null));
+  const s = await weekly(), v = s && (await kept("AI별 언급 수", readVotes));
   return v && v.week === s.week ? v : null;
 });
 /** 주별 팀 전력. 못 읽으면 빈 목록 */
-export const powers = cache((): Promise<PowerWeek[]> => soon("주별 전력", readPower, []));
+export const powers = cache((): Promise<PowerWeek[]> => kept("주별 전력", readPower).then((x) => x ?? []));
 /** 부문마다 물은 질문 */
-export const asks = cache((): Promise<Asks> => soon("질문", readAsks, {}));
+export const asks = cache((): Promise<Asks> => kept("질문", readAsks).then((x) => x ?? {}));
 /** 질문마다 AI가 꺼낸 브랜드. 다른 주의 것이면 null */
 export const answers = cache(async (): Promise<Answers | null> => {
-  const s = await weekly(), a = s && (await soon("질문별 답", readAnswers, null));
+  const s = await weekly(), a = s && (await kept("질문별 답", readAnswers));
   return a && a.week === s.week ? a : null;
 });
 /** 오늘의 경기 전국 순위(누구인지 가리지 않은 것). 못 읽으면 null */
