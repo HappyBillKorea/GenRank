@@ -14,7 +14,7 @@ import { rivalsOf, VERSUS_GAMES, type Example } from "../versus";
 import { artOf, Depth, Source, teamCount, weekText } from "./bits";
 import { BoardList } from "./board";
 import { Steps } from "./Steps";
-import { ro } from "../ko";
+import { ga, ro } from "../ko";
 import { FactItem } from "./FactItem";
 
 /** 서버가 정해 주는 값. 서버가 그린 첫 화면과 브라우저가 이어 그리는 화면이 같아야 한다. */
@@ -45,12 +45,12 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
 
       <div className="site-main">
         {ex && <section data-example>
-          <h2>{ex.a} 대 {ex.b}, 실제로 {VERSUS_GAMES}판 붙인 결과</h2>
-          <p className="ex-sum"><b>{ex.a} {ex.win}승</b> <span>무승부 {ex.draw}</span> <b>{ex.b} {ex.loss}승</b></p>
-          <p>감독 없이 {VERSUS_GAMES}판을 붙이면 {ex.a}가 {ex.win}번 이기고 {ex.draw}번 비기고 {ex.loss}번 져요. 한 판 평균은 {ex.goals[0].toFixed(1)} 대 {ex.goals[1].toFixed(1)}이에요.</p>
+          <h2>{`${ex.a} 대 ${ex.b}, 실제로 ${VERSUS_GAMES}판 붙인 결과`}</h2>
+          <p className="ex-sum"><b>{`${ex.a} ${ex.win}승`}</b> <span>{`무승부 ${ex.draw}`}</span> <b>{`${ex.b} ${ex.loss}승`}</b></p>
+          <p>{`감독 없이 ${VERSUS_GAMES}판을 붙이면 ${ga(ex.a)} ${ex.win}번 이기고 ${ex.draw}번 비기고 ${ex.loss}번 져요. 한 판 평균은 ${ex.goals[0].toFixed(1)} 대 ${ex.goals[1].toFixed(1)}이에요.`}</p>
           {ex.turn && <>
-            <div className="ex-turn"><p><small>가만히 두면</small><b>{ex.turn.auto[0]} : {ex.turn.auto[1]}</b><span>패배</span></p><p><small>30분에 {ro(ex.turn.to)} 바꾸면</small><b>{ex.turn.led[0]} : {ex.turn.led[1]}</b><span>승리</span></p></div>
-            <p>같은 판을 두 번 계산한 거예요. {ex.a} 감독이 가만히 있으면 {ex.turn.auto[0]} 대 {ex.turn.auto[1]}로 지지만, 30분에 포메이션을 {ex.turn.from}에서 {ro(ex.turn.to)} 한 번만 바꾸면 {ex.turn.led[0]} 대 {ex.turn.led[1]}로 이겨요. {ex.a}가 홈에서 진 {ex.lost}판 가운데 {ex.saved}판은 이렇게 포메이션 하나를 잘 고르면 지지 않았어요.</p></>}
+            <div className="ex-turn"><p><small>가만히 두면</small> <b>{ex.turn.auto.join(" : ")}</b> <span>패배</span></p> <p><small>{`30분에 ${ro(ex.turn.to)} 바꾸면`}</small> <b>{ex.turn.led.join(" : ")}</b> <span>승리</span></p></div>
+            <p>{`같은 판을 두 번 계산한 거예요. ${ex.a} 감독이 가만히 있으면 ${ex.turn.auto[0]} 대 ${ro(String(ex.turn.auto[1]))} 지지만, 30분에 포메이션을 ${ex.turn.from}에서 ${ro(ex.turn.to)} 한 번만 바꾸면 ${ex.turn.led[0]} 대 ${ro(String(ex.turn.led[1]))} 이겨요. ${ga(ex.a)} 홈에서 진 ${ex.lost}판 가운데 ${ex.saved}판은 이렇게 포메이션 하나를 잘 고르면 지지 않았어요.`}</p></>}
           <p>순위를 보여 주는 화면은 같은 브랜드를 넣으면 누구에게나 같은 답을 줘요. 여기서는 같은 두 브랜드라도 내 지시에 따라 결과가 달라져요.</p>
           <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{[a, b].map((t) => t.slug && <a key={t.id} className="out" href={genrankBrand(t.slug)!} target="_blank" rel="noopener">{t.name} GenRank 페이지</a>)}</p>
           <a className="btn btn-sub" href={versusPath(a, b)}>{VERSUS_GAMES}판 결과와 갈린 이유 보기</a>

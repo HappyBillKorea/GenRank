@@ -40,7 +40,7 @@ export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
           // eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림
           <img key={i} src={artOf(cat)} alt="" />))}</div>
         <h1 className="title-s">{a.name} 대 {b.name}</h1>
-        <p className="duel-score"><b>{v.win}</b><span>승</span><b>{v.draw}</b><span>무</span><b>{v.loss}</b><span>패</span></p>
+        <p className="duel-score" aria-label={`${v.win}승 ${v.draw}무 ${v.loss}패`}><b>{v.win}</b><span>승</span><b>{v.draw}</b><span>무</span><b>{v.loss}</b><span>패</span></p>
         <a className="btn btn-xl revenge" href={`/?a=${mad.id}&b=${foe.id}`} data-friendly>억울하면 직접 지휘해서 뒤집기<small>{mad.name} 감독으로 1분</small></a>
         <From week={s.week} links={own} />
         <p>{lead ? `감독 없이 ${VERSUS_GAMES}판을 붙이면 ${ga(lead.name)} 더 많이 이겨요.` : `감독 없이 ${VERSUS_GAMES}판을 붙이면 팽팽해요. 지휘하기에 따라 뒤집히는 사이예요.`} 한 판 평균 {v.goals[0].toFixed(1)} 대 {v.goals[1].toFixed(1)}이에요.</p>
