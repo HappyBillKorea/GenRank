@@ -1,6 +1,7 @@
 // 브랜드 맞대결: 두 팀을 감독 없이 100판 붙여 본다. 경기 규칙은 게임과 같고, 주와 두 팀이 같으면 결과도 늘 같다.
 import { lineup } from "./daily";
-import { chanceAvg, createMatch, passAvg, power, type Match, type Team } from "./engine";
+import { chanceAvg, createMatch, FORMATIONS, passAvg, power, type Formation, type Match, type Team } from "./engine";
+import { replay } from "./replay";
 import { playOut } from "./runner";
 import { collectable, teamPower } from "./save";
 import { seeded } from "./season";
@@ -35,7 +36,8 @@ function* series(tx: Team, ty: Team, n: number, seed: string): Generator<void, S
 }
 
 const keyOf = (s: Snapshot, x: BrandTeam, y: BrandTeam) => `${s.week}:${s.fetchedAt}:${x.id}:${y.id}`;
-const start = (s: Snapshot, x: BrandTeam, y: BrandTeam) => series(lineup(x), lineup(y), VERSUS_GAMES, `versus:${s.week}:${x.id}:${y.id}`);
+const seedOf = (s: Snapshot, x: BrandTeam, y: BrandTeam) => `versus:${s.week}:${x.id}:${y.id}`;
+const start = (s: Snapshot, x: BrandTeam, y: BrandTeam) => series(lineup(x), lineup(y), VERSUS_GAMES, seedOf(s, x, y));
 /** 미리 천천히 계산해 둔다. 결과는 versus 가 바로 계산한 것과 같다. */
 export async function warm(s: Snapshot, a: BrandTeam, b: BrandTeam, rest: () => Promise<void>) {
   const [x, y] = a.id < b.id ? [a, b] : [b, a];
@@ -83,4 +85,38 @@ export const friendly = (a: BrandTeam, b: BrandTeam, seed: number): Match => cre
 export function rivalsOf(s: Snapshot, t: BrandTeam, n = 3): BrandTeam[] {
   const mine = new Set(t.cards.map((c) => c.cat)), same = (x: BrandTeam) => x.cards.filter((c) => mine.has(c.cat)).length;
   return collectable(s).filter((x) => x.id !== t.id).sort((x, y) => same(y) - same(x) || Math.abs(teamPower(x) - teamPower(t)) - Math.abs(teamPower(y) - teamPower(t)) || (x.id < y.id ? -1 : 1)).slice(0, n);
+}
+
+/** 첫 화면의 실제 예시. 100판 가운데 a 가 홈에서 진 판을 같은 난수로 다시 계산하되, 30분에 포메이션 하나만 바꿔 본다. */
+export type Example = {
+  a: string; b: string; win: number; draw: number; loss: number; goals: [number, number];
+  /** a 가 홈에서 진 판 수와, 그중 포메이션 하나로 지지 않게 된 판 수 */
+  lost: number; saved: number;
+  /** 뒤집힌 판 하나: 가만히 둔 점수, 지시한 점수, 처음 포메이션과 바꾼 포메이션 */
+  turn: { auto: [number, number]; led: [number, number]; from: string; to: string } | null;
+};
+/** 30분 */
+const TURN_AT = 20;
+const shown = globalThis as unknown as { rankmonExample?: Map<string, Example> };
+export function exampleOf(s: Snapshot, a: BrandTeam, b: BrandTeam): Example {
+  const store = (shown.rankmonExample ??= new Map()), key = `${keyOf(s, a, b)}`, old = store.get(key);
+  if (old) return old;
+  const [x, y] = a.id < b.id ? [a, b] : [b, a], v = versus(s, a, b), rng = seeded(seedOf(s, x, y)), us = lineup(a), them = lineup(b);
+  let lost = 0, saved = 0, turn: Example["turn"] = null;
+  for (let i = 0; i < VERSUS_GAMES; i++) {
+    const seed = Math.floor(rng() * 2 ** 31);
+    if ((i % 2 === 0) !== (x === a)) continue; // a 가 홈이 아닌 판
+    const m = createMatch(us, them, seed), end = playOut(m).score;
+    if (end.home >= end.away) continue;
+    lost += 1;
+    const tries = (Object.keys(FORMATIONS) as Formation[]).filter((f) => f !== us.formation).flatMap((f) => { const r = replay(m, [{ t: TURN_AT, k: "formation", f }]); return r ? [{ f, s: r.score }] : []; });
+    const top = tries.sort((p, q) => q.s.home - q.s.away - (p.s.home - p.s.away))[0];
+    if (!top || top.s.home < top.s.away) continue;
+    saved += 1;
+    if (!turn && top.s.home > top.s.away) turn = { auto: [end.home, end.away], led: [top.s.home, top.s.away], from: FORMATIONS[us.formation].name, to: FORMATIONS[top.f].name };
+  }
+  const out: Example = { a: a.name, b: b.name, win: v.win, draw: v.draw, loss: v.loss, goals: v.goals, lost, saved, turn };
+  if (store.size > 20) store.clear();
+  store.set(key, out);
+  return out;
 }

@@ -8,6 +8,7 @@ import { CLOSE, rivalsOf, versus, VERSUS_GAMES } from "@/game/versus";
 import { lineup } from "@/game/daily";
 import { reasonOf } from "@/game/ui/card";
 import { Lineups } from "@/game/ui/draw";
+import { Steps } from "@/game/ui/Steps";
 import { ShareCard } from "@/game/ui/ShareCard";
 import { artOf, weekText } from "@/game/ui/text";
 import { weekly } from "@/site/data";
@@ -60,6 +61,7 @@ export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
           <p>{a.name} {ahead}개, {b.name} {v.shared.length - ahead}개 부문에서 앞서요.</p>
           <ul className="sames">{v.shared.map((c) => <li key={c.a.cat}><b>{c.a.catName}</b><span data-up={c.a.rank < c.b.rank || undefined}>{a.name} {c.a.rank}위</span><span data-up={c.b.rank < c.a.rank || undefined}>{b.name} {c.b.rank}위</span><From week={s.week} links={[{ label: `${c.a.label} 부문 GenRank 순위`, href: genrankCategory(c.a.cat) }]} /></li>)}</ul></>}
       </section>
+      <section><h2>이 다음에는</h2><Steps now={1} /></section>
       <section><h2>다른 상대와 붙여 보기</h2><Picker teams={collectable(s)} a={a.id} b={rivalsOf(s, a, 4).find((t) => t.id !== b.id)?.id} />
         <ul className="pairs">{[a, b].map((t) => <li key={t.id}><Link href={brandPath(t)}>{t.name} 선수단 보기 (전력 {teamPower(t)})</Link></li>)}</ul>
         <p className="muted">경기 결과는 AI 추천 순위로 만든 게임 속 승부예요. 어느 브랜드의 제품이 더 좋은지를 뜻하지 않아요.</p></section></div>

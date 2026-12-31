@@ -16,6 +16,7 @@ import { api } from "./account";
 import { Scorers, Source, weekText } from "./bits";
 import { mvpOf, type CardData } from "./card";
 import { facesOf } from "./MatchView";
+import { Steps } from "./Steps";
 import { ShareCard } from "./ShareCard";
 
 const TITLE = { win: "승리", draw: "무승부", loss: "패배" };
@@ -64,6 +65,7 @@ export function Result({ match, rival, settled, rating, snap, onNext, onAgain, o
         <button className="btn btn-sub" onClick={() => onHome("gacha")}>뽑으러 가기</button>
         <button className="btn btn-sub" onClick={() => onHome("home")} data-home>홈으로</button>
       </div>
+      <section className="next-steps"><h2>이 다음에는</h2><Steps now={1} /></section>
       <Scorers match={match} snap={snap} />
       <Source snap={snap} />
     </main>

@@ -6,17 +6,19 @@ import { COME_BACK, GAME_NAME, PITCH_LINE, SOURCE } from "../config";
 import type { Board } from "../board";
 import { dailyOf } from "../daily";
 import type { Fact } from "../facts";
-import { brandPath, categoryPath, genrankBrand, genrankCategory } from "../links";
+import { brandPath, categoryPath, genrankBrand, genrankCategory, versusPath } from "../links";
 import { collectable, offerTeams, startable, teamPower } from "../save";
 import { seeded } from "../season";
 import type { BrandTeam, Snapshot } from "../stats";
-import { rivalsOf } from "../versus";
+import { rivalsOf, VERSUS_GAMES, type Example } from "../versus";
 import { artOf, Depth, Source, teamCount, weekText } from "./bits";
 import { BoardList } from "./board";
+import { Steps } from "./Steps";
+import { ro } from "../ko";
 import { FactItem } from "./FactItem";
 
 /** 서버가 정해 주는 값. 서버가 그린 첫 화면과 브라우저가 이어 그리는 화면이 같아야 한다. */
-export type First = { seed: string; now: number; facts: Fact[]; /** 오늘의 경기 전국 순위. 못 읽었으면 null */ board: Board | null };
+export type First = { seed: string; now: number; facts: Fact[]; /** 오늘의 경기 전국 순위. 못 읽었으면 null */ board: Board | null; /** 실제로 100판 붙인 예시 */ example: Example | null };
 
 /** 실제 경기 화면. scripts/screens.cjs 가 390px 폭으로 찍는다. */
 const SCREENS = [
@@ -31,6 +33,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
   // 첫 HTML 에는 선수층이 두꺼운 팀만 담아 가볍게 보내고, 게임 코드가 오면 모든 브랜드를 고를 수 있다.
   const list = onPick ? all : [...all].sort((x, y) => y.cards.length - x.cards.length).slice(0, 14).sort((x, y) => x.name.localeCompare(y.name, "ko"));
   const box = (name: string, value: string, label: string) => <select name={name} defaultValue={value} aria-label={label}>{list.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>;
+  const ex = first.example, lead = (t: BrandTeam) => { const c = t.cards[0], all = t.cards.filter((x) => x.ai === x.aiTotal).length; return `간판 선수는 ${c.label} ${c.rank}위. ${all ? `AI ${c.aiTotal}곳이 모두 떠올린 부문이 ${all}개예요.` : `AI ${c.aiTotal}곳 중 ${c.ai}곳이 이 이름을 꺼냈어요.`}`; };
   return (
     <main className="landing">
       <section className="hero" data-hero>
@@ -41,6 +44,18 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
       </section>
 
       <div className="site-main">
+        {ex && <section data-example>
+          <h2>{ex.a} 대 {ex.b}, 실제로 {VERSUS_GAMES}판 붙인 결과</h2>
+          <p className="ex-sum"><b>{ex.a} {ex.win}승</b> <span>무승부 {ex.draw}</span> <b>{ex.b} {ex.loss}승</b></p>
+          <p>감독 없이 {VERSUS_GAMES}판을 붙이면 {ex.a}가 {ex.win}번 이기고 {ex.draw}번 비기고 {ex.loss}번 져요. 한 판 평균은 {ex.goals[0].toFixed(1)} 대 {ex.goals[1].toFixed(1)}이에요.</p>
+          {ex.turn && <>
+            <div className="ex-turn"><p><small>가만히 두면</small><b>{ex.turn.auto[0]} : {ex.turn.auto[1]}</b><span>패배</span></p><p><small>30분에 {ro(ex.turn.to)} 바꾸면</small><b>{ex.turn.led[0]} : {ex.turn.led[1]}</b><span>승리</span></p></div>
+            <p>같은 판을 두 번 계산한 거예요. {ex.a} 감독이 가만히 있으면 {ex.turn.auto[0]} 대 {ex.turn.auto[1]}로 지지만, 30분에 포메이션을 {ex.turn.from}에서 {ro(ex.turn.to)} 한 번만 바꾸면 {ex.turn.led[0]} 대 {ex.turn.led[1]}로 이겨요. {ex.a}가 홈에서 진 {ex.lost}판 가운데 {ex.saved}판은 이렇게 포메이션 하나를 잘 고르면 지지 않았어요.</p></>}
+          <p>순위를 보여 주는 화면은 같은 브랜드를 넣으면 누구에게나 같은 답을 줘요. 여기서는 같은 두 브랜드라도 내 지시에 따라 결과가 달라져요.</p>
+          <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{[a, b].map((t) => t.slug && <a key={t.id} className="out" href={genrankBrand(t.slug)!} target="_blank" rel="noopener">{t.name} GenRank 페이지</a>)}</p>
+          <a className="btn btn-sub" href={versusPath(a, b)}>{VERSUS_GAMES}판 결과와 갈린 이유 보기</a>
+        </section>}
+
         <section data-moment>
           <h2>12시 40분, 커피 사러 가는 길</h2>
           <p>점심시간에 동료와 유니클로냐 무신사냐로 말이 갈린 30대 직장인이, 커피를 사러 가는 길에 폰을 꺼내 두 브랜드를 고르고 100판 결과로 바로 판가름해요. 진 쪽이 커피를 사고, 억울하면 진 팀을 1분 동안 직접 지휘해 뒤집어요.</p>
@@ -65,7 +80,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
                 <a className="pickrow" href={`/?team=${t.id}`} onClick={(e) => { if (!onPick) return; e.preventDefault(); onPick(t); }} data-offer={t.cards.length}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
                   <img src={artOf(t.cards[0].cat)} alt="" loading="lazy" />
-                  <span className="grow"><b>{t.name}</b><small>{teamCount(t)}</small><Depth cards={t.cards} /></span>
+                  <span className="grow"><b>{t.name}</b><small>{teamCount(t)}</small><small>{lead(t)}</small><Depth cards={t.cards} /></span>
                   <span className="rec-power"><b>{teamPower(t)}</b>전력</span>
                 </a>
                 <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{t.slug && <a className="out" href={genrankBrand(t.slug)!} target="_blank" rel="noopener">{t.name} GenRank 페이지</a>}{t.cards.slice(0, 2).map((c) => <a key={c.id} className="out" href={genrankCategory(c.cat)} target="_blank" rel="noopener">{c.label} {c.rank}위, 부문 GenRank 순위</a>)}</p>
@@ -92,8 +107,27 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
         </section>
 
         <section>
+          <h2>결과가 나온 뒤에는</h2>
+          <p>결과 확인부터 공유까지, 단계마다 버튼 하나로 이어져요.</p>
+          <Steps />
+        </section>
+
+        <section data-tomorrow>
+          <h2>내일 또 오면 달라져 있는 것</h2>
+          <p>오늘 끝낸 경기는 자정까지 <Link href="/today">전국 순위</Link>에 내 기록으로 남아요. 내일은 새로 뽑은 두 팀의 경기가 열리고, 순위표는 다시 0명에서 시작하고, 오늘의 1~3위는 어제의 최종 순위로 걸려요. 매주 새 측정이 나오면 부문 순위가 바뀐 만큼 선수 능력치와 팀 전력도 바뀌어서, 지난주에 진 팀을 이번 주에는 이길 수 있어요.</p>
+        </section>
+
+        <section>
           <h2>순위가 선수가 되는 방법</h2>
           <p>부문 순위는 기본 능력치, AI가 이름을 꺼낸 횟수는 체력, 참고한 사이트 수는 패스가 돼요.</p>
+        </section>
+
+        <section data-look>
+          <h2>이 화면을 만든 방식</h2>
+          <p>색은 셋이 중심이에요. 바탕은 야간 경기장의 검은 초록(#0a120e), 글자는 투광등 같은 흰빛(#eef3ef), 금색(#e2b13c)은 이긴 점수나 근거 숫자처럼 꼭 봐야 할 것에만 써요.</p>
+          <p>제목은 전광판 글씨처럼 굵은 Black Han Sans, 본문은 Pretendard 16px이에요. 휴대폰(폭 390px)에서 게임 이름은 62px, 소제목은 23px, 이긴 점수는 64px로 커요. 화면 양옆은 18px, 구역 사이는 40px, 구역 안은 12px씩 띄워요.</p>
+          <p>휴대폰에서는 모든 것이 한 줄로 쌓여요. 맨 위에 감독의 뒷모습과 게임 이름, 브랜드 고르는 칸 두 개, 높이 64px의 붙여 보기 버튼이 스크롤 없이 한 화면에 들어오고, 바로 아래에 실제 100판 결과가 나와요.</p>
+          <p>팀 목록은 같은 상자를 늘어놓은 격자가 아니에요. 상자와 배경 없이 가는 선으로만 나눈 명단이고, 줄마다 간판 선수의 그림과 부문, 선수 수만큼의 점과 그 색, 전력 숫자가 달라요.</p>
         </section>
         <div className="index">
           <details><summary>브랜드 {all.length}팀 모두 보기</summary><p>{all.map((t) => <a key={t.id} href={brandPath(t)}>{t.name}</a>)}</p></details>

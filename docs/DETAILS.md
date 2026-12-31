@@ -2,7 +2,7 @@
 
 짧은 안내는 [README](../README.md)에 있습니다. 여기에는 디자인 결정, 규칙, 공식, API 필드, 계정과 저장 방식을 모두 적습니다.
 
-> 점심시간에 동료와 유니클로냐 무신사냐로 갈린 30대 직장인이라면, AI 순위로 만든 두 팀을 100판 붙여 바로 판가름하세요
+> 유니클로냐 무신사냐로 동료와 갈린 점심시간, 순위표 대신 AI가 브랜드를 보는 눈이 능력치가 된 선수들을 직접 지휘해 판가름하세요
 
 **플레이:** https://wonkrw.com · **시연 영상:** https://www.youtube.com/watch?v=p3ntx3iWAiU · **데이터 출처:** [GenRank.com](https://www.genrank.com) API v2
 

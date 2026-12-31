@@ -236,3 +236,98 @@
   color: var(--gold);
   font-size: 14px;
 }
+
+/* 실제 100판 예시: 가만히 둔 판과 지시한 판을 전광판처럼 마주 놓는다 */
+.ex-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+.ex-sum b {
+  font: 400 25px/1.25 var(--big);
+  color: var(--gold);
+}
+.ex-sum b:last-child {
+  color: var(--ink);
+}
+.ex-sum span {
+  font-weight: 700;
+  color: #c9d6ce;
+}
+.ex-turn {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  border-block: 3px solid #e9efe9;
+}
+.ex-turn p {
+  display: grid;
+  align-content: end;
+  gap: 2px;
+  padding: 12px 0 10px;
+}
+.ex-turn p + p {
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+.ex-turn small,
+.ex-turn span {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #c9d6ce;
+}
+.ex-turn b {
+  font: 400 40px/1.1 var(--big);
+  color: #aebcb4;
+}
+.ex-turn p + p b {
+  font-size: 64px;
+  color: var(--gold);
+}
+.ex-turn p + p span {
+  color: var(--gold);
+}
+.steps {
+  display: grid;
+  counter-reset: s;
+  text-align: left;
+}
+.steps li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 12px 0 12px 46px;
+  border-top: 1px solid var(--line);
+  counter-increment: s;
+}
+.steps li::before {
+  content: counter(s);
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  font: 400 32px/1.2 var(--big);
+  color: #6f8579;
+}
+.steps li[aria-current]::before {
+  color: var(--gold);
+}
+.steps b {
+  font: 400 20px/1.3 var(--big);
+}
+.steps span {
+  font-size: 15px;
+  line-height: 1.5;
+  color: #c9d6ce;
+}
+.next-steps {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+.next-steps h2 {
+  font: 400 22px/1.2 var(--big);
+}
+.look p + p {
+  margin-top: 8px;
+}

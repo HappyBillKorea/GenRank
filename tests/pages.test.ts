@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alike, saidOf } from "../src/game/asks";
@@ -8,7 +9,7 @@ import { collectable } from "../src/game/save";
 import { addVotes, buildSnapshot, squareVotes } from "../src/game/server";
 import { teamsOf } from "../src/game/stats";
 import { buildTable } from "../src/game/table";
-import { versus, VERSUS_GAMES } from "../src/game/versus";
+import { exampleOf, versus, VERSUS_GAMES } from "../src/game/versus";
 import { divideOf } from "../src/game/votes";
 
 const raw = CATEGORIES.map(({ key }, i) => ({
@@ -71,4 +72,14 @@ test("묻는 말: 두 질문 모두에 나온 이름만 견주고, 제품 이름
   const got = saidOf({ id: "x", name: "엘지전자" }, "k", asks, { week: "w", q: { a: row(22), b: row(5, [["y", "나이키", 4, 4]]), c: row(0, [["z", "엘지 냉장고", 9, 4]]) } });
   assert.deepEqual(got.map((g) => [g.slug, g.n]), [["a", 22], ["b", 5]], "그 브랜드의 제품이 나온 질문은 0번이라고 하지 않는다");
   assert.ok(alike("요가복 브랜드 추천해 줘", "남자 운동복 브랜드 추천해 줘") > alike("요가복 브랜드 추천해 줘", "수영복 추천"));
+});
+test("실제 예시: 뒤집힌 판의 점수는 같은 난수로 다시 계산해도 같고, 100판의 합이 맞다", () => {
+  const [a, b] = collectable(snap), e = exampleOf(snap, a, b), v = versus(snap, a, b);
+  assert.deepEqual([e.win, e.draw, e.loss], [v.win, v.draw, v.loss]);
+  assert.ok(e.win + e.draw + e.loss === VERSUS_GAMES && e.saved <= e.lost && e.lost <= VERSUS_GAMES / 2);
+  if (e.turn) assert.ok(e.turn.auto[0] < e.turn.auto[1] && e.turn.led[0] > e.turn.led[1] && e.turn.from !== e.turn.to);
+});
+test("화면을 만든 방식에 적은 색은 실제로 쓰는 색이다", () => {
+  const css = readdirSync("src/app/styles").map((f) => readFileSync(`src/app/styles/${f}`, "utf8")).join("");
+  for (const f of ["src/game/ui/Landing.tsx", "README.md"]) for (const c of new Set(readFileSync(f, "utf8").match(/#[0-9a-f]{6}\b/g))) assert.ok(css.includes(c), `${f} ${c}`);
 });

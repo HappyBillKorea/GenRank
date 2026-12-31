@@ -2,7 +2,7 @@
 export const GAME_NAME = "랭크몬 감독";
 export const TAGLINE = "브랜드 팀의 감독이 되는 게임";
 /** 첫 화면에서 게임을 소개하는 한 줄 */
-export const PITCH_LINE = "점심시간에 동료와 유니클로냐 무신사냐로 갈린 30대 직장인이라면, AI 순위로 만든 두 팀을 100판 붙여 바로 판가름하세요";
+export const PITCH_LINE = "유니클로냐 무신사냐로 동료와 갈린 점심시간, 순위표 대신 AI가 브랜드를 보는 눈이 능력치가 된 선수들을 직접 지휘해 판가름하세요";
 /** 검색 결과와 공유 카드의 제목과 설명 */
 export const PAGE_TITLE = `${GAME_NAME} — AI 브랜드 순위가 선수 능력치가 되는 감독 게임`;
 export const DESCRIPTION = "점심시간에 동료와 유니클로냐 무신사냐로 말이 갈린 30대 직장인을 위한 1분 판가름. ChatGPT·Gemini 등 AI가 추천하는 브랜드 순위를 축구 선수 능력치로 바꾼 감독 게임입니다. 데이터 출처: GenRank.com";
@@ -206,7 +206,7 @@ export const PLAN_BONUS = 0.05;
 export const BOSS_COINS = 100;
 /** 오늘의 경기를 처음 마쳤을 때의 코인 */
 /** 첫 화면에 적는 다시 올 이유 */
-export const COME_BACK = "오늘의 경기는 자정에 바뀌어요 · 팀 전력은 매주 바뀌어요";
+export const COME_BACK = "내일 오면 새 대진과 새 순위표가, 매주 새 측정이 나오면 달라진 선수 능력치가 기다려요";
 export const DAILY_COINS = 50;
 /** 이번 주 급상승 선수의 수와 임대 할인 배율 */
 export const RISERS = 3;

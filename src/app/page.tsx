@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { siteUrl } from "@/config/site";
 import { DESCRIPTION, GAME_NAME, PAGE_TITLE } from "@/game/config";
-import { OLD_SAVE_KEY, SAVE_KEY } from "@/game/save";
+import { OLD_SAVE_KEY, SAVE_KEY, startable } from "@/game/save";
+import type { Snapshot } from "@/game/stats";
+import { exampleOf, type Example } from "@/game/versus";
 import type { Fact } from "@/game/facts";
 import { Game } from "@/game/ui/Game";
 import type { Board } from "@/game/board";
@@ -32,12 +34,17 @@ const FIRST_CSS = (() => {
 })();
 
 /** 열 때마다 다른 세 팀을 보여 주되, 서버와 브라우저가 같은 팀을 그리게 서버가 정한다. */
-const pickFirst = (facts: Fact[], board: Board | null, now: number) => ({ facts, board, seed: crypto.randomUUID(), now });
+const pickFirst = (facts: Fact[], board: Board | null, example: Example | null, now: number) => ({ facts, board, example, seed: crypto.randomUUID(), now });
 const clock = () => Date.now();
+/** 고르는 칸에 처음 들어 있는 두 브랜드로 실제 100판을 붙인 결과 */
+function pairOf(s: Snapshot): Example | null {
+  const of = (name: string) => startable(s).find((t) => t.name === name), a = of("유니클로"), b = of("무신사 스탠다드");
+  return a && b ? exampleOf(s, a, b) : null;
+}
 
 // 저장해 둔 이번 주 선수 자료만 읽는다. 이 화면은 GenRank 를 부르지 않는다.
 export default async function Page() {
-  const snapshot = await weekly(), now = clock(), first = pickFirst(await finds(), snapshot && (await board(kstDay(now))), now);
+  const snapshot = await weekly(), now = clock(), first = pickFirst(await finds(), snapshot && (await board(kstDay(now))), snapshot && pairOf(snapshot), now);
   return (
     <>
       {/* 첫 화면에서 가장 큰 그림을 꾸밈 파일보다 먼저 받는다. */}

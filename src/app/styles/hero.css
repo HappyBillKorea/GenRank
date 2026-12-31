@@ -98,6 +98,10 @@
 }
 
 /* 다시 올 이유 한 줄 */
+.hero .lead,
+.comeback {
+  text-wrap: balance;
+}
 .comeback {
   font-size: 14.5px;
   font-weight: 700;
