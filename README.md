@@ -2,32 +2,69 @@
 
 > 순위표를 읽는 대신, AI가 브랜드를 보는 눈이 선수 능력치가 되고 그 팀을 내가 직접 지휘해 승패를 바꾸는 축구 감독 게임. 점심시간에 동료와 유니클로냐 무신사냐로 갈린 30대 직장인이 폰을 꺼내 1분 만에 판가름합니다.
 
-**플레이:** https://wonkrw.com · **시연 영상:** https://www.youtube.com/watch?v=p3ntx3iWAiU · **데이터:** [GenRank.com](https://www.genrank.com) API v2
+**플레이** https://wonkrw.com · **시연 영상** https://www.youtube.com/watch?v=p3ntx3iWAiU · **데이터** [GenRank.com](https://www.genrank.com) API v2
 
 **이런 것도 됩니다.** AI가 "캐주얼 의류 1위"라고 답한 유니클로는 능력치 99의 공격수를 얻고, AI가 이름을 자주 꺼낼수록 그 선수는 지치지 않습니다. 순위를 표나 챗봇으로 보여 주면 같은 브랜드에 누구나 같은 답을 받지만, 여기서는 **같은 두 브랜드라도 내 지시에 따라 결과가 달라집니다.** 가만히 두면 유니클로가 0:3으로 지는 판이, 30분에 수비형으로 한 번 바꾸면 2:1 승리가 됩니다. 그래서 다른 참가작과 같은 결과를 주지 않습니다.
+
+## 실행 방법
+
+```bash
+npm install                 # Node.js 20 이상, PostgreSQL
+cp .env.example .env        # DATABASE_URL, GENRANK_API_KEY
+npx prisma migrate deploy
+npm run refresh             # 이번 주 자료 받기(약 10분)
+npm run dev                 # http://localhost:3000
+```
+
+## 쓴 GenRank.com API 경로
+
+기본 주소 `https://www.genrank.com/api/v2` (`src/game/server.ts`). 응답은 DB에 저장하고 3시간마다 새 측정을 확인합니다.
+
+- `GET /runs` 새 주 측정이 끝났는지
+- `GET /categories` 부문별 질문 수
+- `GET /categories/{key}/rankings` 순위 → 기본 능력치, `?week=` 주별 전력 그래프
+- `GET /categories/{key}/matrix` AI별 언급 수 → 체력, 의견 갈림
+- `GET /categories/{key}/graph` 참고한 사이트 수 → 패스
+- `GET /categories/{key}/history` 4주 전 순위 → 성장성
+- `GET /categories/{key}/questions` · `GET /questions/results` 질문과 답에 나온 브랜드
+- `GET /entities/{id}/overview` 나온 질문 수 → 찬스
+
+## 비었거나 늦거나 실패했을 때 화면에 나오는 글
+
+| 상황 | 화면에 나오는 글 | 코드 |
+| --- | --- | --- |
+| 답이 비어 있음 ([실제 화면](https://wonkrw.com/question/ai-live-interpretation-for-meetings)) | "이 질문의 이번 주 답을 아직 받지 못했어요" | `src/app/question/[slug]/page.tsx` |
+| 같은 브랜드를 고름 ([실제 화면](https://wonkrw.com/versus?a=유니클로&b=유니클로)) | "서로 다른 두 브랜드를 골라 주세요" | `src/app/versus/page.tsx` |
+| 오늘 순위가 비어 있음 | "오늘 순위에 오른 감독이 아직 없어요. 끝까지 마치면 첫 기록이 돼요." | `src/game/ui/board.tsx` |
+| DB가 5초 넘게 늦음 | 마지막 자료로 계속. 없으면 "이번 주 자료를 불러오지 못했어요" | `src/site/data.ts`, `parts.tsx` |
+| 순위 서버가 10초 넘게 늦거나 끊김 | "순위를 불러오지 못했어요"와 다시 불러오기 버튼 | `src/game/ui/DailyView.tsx` |
+| GenRank API 오류 · 한도 초과 | 저장한 자료로 계속하고 "(새 측정 받는 중)" | `src/game/ui/bits.tsx` |
+| 게임 코드를 못 받음 · 그리다 멈춤 | "게임을 불러오지 못했어요" · "화면을 불러오지 못했어요" | `Game.tsx`, `src/app/error.tsx` |
+
+## 페이지마다 다른 제목, 설명, 공유 그림
+
+`src/app/brand/[name]`, `category/[key]`, `versus/[a]/[b]`, `question/[slug]`에 각각 `generateMetadata`와 `opengraph-image.tsx`가 있습니다. 첫 HTML의 실제 값입니다.
+
+- **브랜드** https://wonkrw.com/brand/유니클로
+  제목 "유니클로 팀 전력 71, AI가 8개 부문에서 떠올린 브랜드" · 설명 "유니클로의 가장 높은 순위는 캐주얼 의류 1위. …" · [공유 그림](https://wonkrw.com/brand/유니클로/opengraph-image)
+- **부문** https://wonkrw.com/category/products-fashion-casual
+  제목 "캐주얼 의류, AI가 떠올린 브랜드 순위" · 설명 "유니클로 1위, 무신사 스탠다드 2위, 폴로 랄프 로렌 3위. …" · [공유 그림](https://wonkrw.com/category/products-fashion-casual/opengraph-image)
+- **맞대결** https://wonkrw.com/versus/유니클로/무신사-스탠다드
+  제목 "유니클로 대 무신사 스탠다드, 100판 붙이면 36승 20무 44패" · 설명 "AI가 추천한 순위로 만든 팀끼리 붙였어요. …" · [공유 그림](https://wonkrw.com/versus/유니클로/무신사-스탠다드/opengraph-image)
 
 ## 심사 조건별로 확인하는 곳
 
 | 심사 조건 | 어디서 확인하나 | 주소나 파일 |
 | --- | --- | --- |
-| 출처 표시 | 모든 화면의 자료 옆과 맨 아래에 "출처: GenRank.com" | [wonkrw.com/brand/유니클로](https://wonkrw.com/brand/%EC%9C%A0%EB%8B%88%ED%81%B4%EB%A1%9C) · `src/site/parts.tsx`의 `From` |
-| 측정 주 | 출처와 같은 줄에 "12월 27일 주 측정" | [wonkrw.com/finds](https://wonkrw.com/finds) · `src/game/ui/text.ts`의 `weekText` |
-| 데이터 옆 GenRank 링크 | 자료 바로 아래에 "유니클로 GenRank 페이지", "캐주얼 의류 부문 GenRank 순위", "이 질문의 GenRank 페이지". 발견은 숫자 자체도 링크 | [wonkrw.com/category/products-fashion-casual](https://wonkrw.com/category/products-fashion-casual) · 주소를 만드는 곳 `src/game/links.ts` |
-| 페이지별 제목 · 설명 · 공유 그림 | [아래 표](#페이지마다-다른-제목-설명-공유-그림)의 실제 값 | `generateMetadata`와 `opengraph-image.tsx`가 `src/app/brand/[name]/`, `category/[key]/`, `versus/[a]/[b]/`, `question/[slug]/`에 있음 |
-| 브랜드별 주소 | `/brand/{브랜드}` 62개 | [wonkrw.com/brand/쿠팡](https://wonkrw.com/brand/%EC%BF%A0%ED%8C%A1) · `src/app/brand/[name]/page.tsx` |
-| 부문별 주소 | `/category/{부문}` 50개 | [wonkrw.com/category/places-cafes](https://wonkrw.com/category/places-cafes) · `src/app/category/[key]/page.tsx` |
-| 질문별 주소 | `/question/{질문}` 334개. 모두 [sitemap.xml](https://wonkrw.com/sitemap.xml)에 있음 | [wonkrw.com/question/basics-brands-offer-great-quality-affordable-prices-ko](https://wonkrw.com/question/basics-brands-offer-great-quality-affordable-prices-ko) · `src/app/question/[slug]/page.tsx` |
-| 빈 결과 · 느린 응답 · API 오류 안내 | [아래 표](#비었거나-늦거나-실패했을-때-화면에-나오는-글)의 실제 문구 | `src/site/data.ts`의 `soon`, `src/site/parts.tsx`의 `Waiting`, `src/game/ui/DailyView.tsx`, `src/app/error.tsx` |
-| 화면의 색 · 글꼴 · 여백 · 배치 | [바로 아래](#화면이-실제로-어떻게-생겼나)에 잰 값과 순서. 첫 화면 본문의 "이 화면을 만든 방식"에도 있음 | [wonkrw.com](https://wonkrw.com) · `src/app/styles/tokens.css` |
-| 실제 경기의 승패 | [아래 표](#실제-경기-결과). 첫 화면 본문에 "유니클로 36승, 무승부 20, 무신사 스탠다드 44승" | [wonkrw.com](https://wonkrw.com) · `src/game/versus.ts`의 `exampleOf` |
-| 결과 뒤 다음 행동 | [아래 순서](#결과가-나온-뒤). 첫 화면, 맞대결, 경기 결과 화면에 같은 순서 | `src/game/ui/Steps.tsx`, `src/game/ui/Result.tsx` |
-| 다시 찾아올 이유 | 첫 화면 버튼 바로 아래 한 줄과 "내일 또 오면 달라져 있는 것" | [wonkrw.com/today](https://wonkrw.com/today) · `src/game/ui/Landing.tsx` |
-| 실행 방법 | [아래](#실행-방법) | `package.json`, `.env.example` |
-| 쓴 API 경로 | [아래 표](#쓴-genrankcom-api-경로) | `src/lib/genrank/client.ts`, `src/game/server.ts` |
-| 반응형 코드 | [아래 표](#화면-폭마다-바뀌는-것) | `src/app/styles/hero.css` · `landing.css` · `tactic.css` |
-| 발견의 근거 | 발견마다 수치, GenRank 링크, "이 서비스가 아니면 알 수 없던 이유" | [wonkrw.com/finds](https://wonkrw.com/finds) · `src/game/facts.ts` |
-| 저장과 매주 갱신 | 응답을 PostgreSQL에 저장, 3시간마다 새 측정 확인 | `src/lib/genrank/cache.ts`, `src/lib/scheduler.ts` |
-| API 키 보호 | 서버 환경변수 `GENRANK_API_KEY`로만 읽음 | `src/lib/genrank/client.ts` |
+| 브랜드 · 부문 · 질문별 주소 | 62개 · 50개 · 334개, 모두 [sitemap.xml](https://wonkrw.com/sitemap.xml)에 있음 | https://wonkrw.com/brand/쿠팡 |
+| 출처와 측정 주 | 자료 바로 아래 "출처: GenRank.com · 12월 27일 주 측정" | `src/site/parts.tsx`의 `From` |
+| 데이터 옆 GenRank 링크 | 같은 줄의 "유니클로 GenRank 페이지", "캐주얼 의류 부문 GenRank 순위" | https://wonkrw.com/brand/유니클로 |
+| 발견의 근거 | 수치, 링크, "이 서비스가 아니면 알 수 없던 이유" | https://wonkrw.com/finds |
+| 실제 승패 | 유니클로 36승 20무 무신사 스탠다드 44승. 가만히 두면 0:3, 30분에 수비형으로 바꾸면 2:1 | https://wonkrw.com |
+| 결과 뒤 할 일 | "4위 마뗑킴에 바로 도전", "억울하면 직접 지휘해서 뒤집기", "결과 카드 공유" 버튼 | `src/game/ui/Result.tsx` |
+| 다시 올 이유 | 날마다 바뀌는 경기와 전국 순위, 매주 바뀌는 능력치 | https://wonkrw.com/today |
+| 반응형 코드 | `clamp`, `minmax`, 720 · 760 · 1000px 미디어 쿼리 | `src/app/styles/hero.css`, `landing.css`, `tactic.css` |
+| API 키 보호 | 서버 환경변수로만 읽음 | `src/lib/genrank/client.ts` |
 
 ## 화면이 실제로 어떻게 생겼나
 
@@ -71,39 +108,6 @@
 - 전력 숫자(38px).
 
 다른 화면도 저마다 모양이 다릅니다. 발견은 신문 1면(제호, 두 줄 선, 작전판 그림, 머리기사), AI 의견 갈림은 붉은 달리기 트랙, 감독 순위는 시상대, 기록은 전광판, 도감은 점선 빈칸이 있는 앨범입니다. 숫자는 상자에 넣지 않고 한 줄에 이어 적습니다.
-
-## 실행 방법
-
-Node.js 20 이상과 PostgreSQL이 필요합니다.
-
-```bash
-npm install
-cp .env.example .env        # DATABASE_URL, GENRANK_API_KEY 를 채웁니다
-npx prisma migrate deploy
-npm run refresh             # 이번 주 자료 받기(약 10분)
-npm run dev                 # http://localhost:3000
-```
-
-운영은 `npm run build` 뒤 `npm start`, 검사는 `npm test`입니다.
-
-## 쓴 GenRank.com API 경로
-
-기본 주소 `https://www.genrank.com/api/v2`, 모든 요청에 `language=ko`.
-
-| 경로 | 쓰는 곳 |
-| --- | --- |
-| `GET /runs` | 새 주 측정이 끝났는지 3시간마다 확인 |
-| `GET /categories` | 부문마다 질문이 몇 개인지 |
-| `GET /categories/{key}/rankings` | 순위 → 기본 능력치, 지난주 순위 → 컨디션 |
-| `GET /categories/{key}/rankings?week=` | 지난 주들의 순위 → 주별 팀 전력 그래프 |
-| `GET /categories/{key}/matrix` | AI별 언급 수 → 체력, AI 의견 갈림 지수 |
-| `GET /categories/{key}/graph` | 참고한 사이트 수 → 패스 |
-| `GET /categories/{key}/history` | 4주 전 순위 → 성장성(측정 방식이 같은 주만) |
-| `GET /categories/{key}/questions` | AI에게 물은 질문 → 질문 화면의 주소 |
-| `GET /questions/results` | 질문마다 AI가 꺼낸 브랜드와 횟수 |
-| `GET /entities/{id}/overview` | 나온 질문 수 → 찬스, 함께 언급된 브랜드 → 케미 |
-
-화면은 저장한 자료만 읽고 GenRank를 직접 부르지 않습니다. 지어낸 자료나 코드에 적어 둔 숫자는 없습니다.
 
 ## 실제 경기 결과
 
@@ -150,53 +154,6 @@ npm run dev                 # http://localhost:3000
 | **AI 의견이 가장 갈린 브랜드는 Claude, 갈림 지수 75** AI 글쓰기 도구를 물으면 Gemini 3.5 Flash-Lite는 20번 중 20번, GPT-6 Luna는 20번 중 5번 Claude 이름을 꺼냈어요. | 브랜드 62팀이 오른 모든 부문에서 AI별 언급률 차이를 재고 줄을 세워야 누가 가장 갈렸는지 나와요. | [AI 글쓰기 도구 부문 GenRank 순위](https://www.genrank.com/ko-kr/c/software-ai-writing) · [Claude GenRank 페이지](https://www.genrank.com/ko-kr/e/claude-2) |
 
 나머지 5개도 같은 주소에 있습니다. 고르는 조건은 `src/game/facts.ts`에 있고, 조건에 맞는 것이 없으면 그 발견은 빠집니다.
-
-## 페이지마다 다른 제목, 설명, 공유 그림
-
-서버가 그린 첫 HTML의 `<title>`, `<meta name="description">`, `og:image`에 들어 있는 실제 값입니다.
-
-| 화면 | 주소 | 제목 | 설명 | 공유 그림 |
-| --- | --- | --- | --- | --- |
-| 브랜드 | [wonkrw.com/brand/유니클로](https://wonkrw.com/brand/%EC%9C%A0%EB%8B%88%ED%81%B4%EB%A1%9C) | 유니클로 팀 전력 71, AI가 8개 부문에서 떠올린 브랜드 \| 랭크몬 감독 | 유니클로의 가장 높은 순위는 캐주얼 의류 1위. 부문별 순위와 AI 언급 수로 만든 선수단을 보고 바로 붙여 보세요. 출처: GenRank.com | [그림](https://wonkrw.com/brand/%EC%9C%A0%EB%8B%88%ED%81%B4%EB%A1%9C/opengraph-image) |
-| 부문 | [wonkrw.com/category/products-fashion-casual](https://wonkrw.com/category/products-fashion-casual) | 캐주얼 의류, AI가 떠올린 브랜드 순위 \| 랭크몬 감독 | 유니클로 1위, 무신사 스탠다드 2위, 폴로 랄프 로렌 3위. AI 6곳에 180번 물은 결과로 만든 선수 능력치를 비교해 보세요. 출처: GenRank.com | [그림](https://wonkrw.com/category/products-fashion-casual/opengraph-image) |
-| 맞대결 | [wonkrw.com/versus/유니클로/무신사-스탠다드](https://wonkrw.com/versus/%EC%9C%A0%EB%8B%88%ED%81%B4%EB%A1%9C/%EB%AC%B4%EC%8B%A0%EC%82%AC-%EC%8A%A4%ED%83%A0%EB%8B%A4%EB%93%9C) | 유니클로 대 무신사 스탠다드, 100판 붙이면 36승 20무 44패 \| 랭크몬 감독 | AI가 추천한 순위로 만든 팀끼리 붙였어요. 함께 오른 부문 8개의 순위와 승부가 갈린 이유까지. 출처: GenRank.com | [그림](https://wonkrw.com/versus/%EC%9C%A0%EB%8B%88%ED%81%B4%EB%A1%9C/%EB%AC%B4%EC%8B%A0%EC%82%AC-%EC%8A%A4%ED%83%A0%EB%8B%A4%EB%93%9C/opengraph-image) |
-
-462개 주소를 모두 열어 제목이 하나도 겹치지 않는 것을 확인했습니다(`npm run audit`).
-
-```tsx
-// src/app/brand/[name]/page.tsx
-export async function generateMetadata({ params }: PageProps<"/brand/[name]">) {
-  …
-  return meta(`${t.name} 팀 전력 ${teamPower(t)}, AI가 ${t.cards.length}개 부문에서 떠올린 브랜드`, `${t.name}의 가장 높은 순위는 ${c.catName} ${c.rank}위. …`, brandPath(t));
-}
-```
-
-## 비었거나 늦거나 실패했을 때 화면에 나오는 글
-
-| 상황 | 화면에 나오는 글 그대로 | 코드 |
-| --- | --- | --- |
-| DB 응답이 5초 넘게 늦거나 멈춤 | 마지막으로 읽은 자료로 계속 보여 주고, 그것도 없으면 "이번 주 자료를 불러오지 못했어요. 서버가 늦거나 GenRank.com 측정 자료를 아직 받지 못했어요. 잠시 뒤 새로고침하면 다시 읽어요." | `src/site/data.ts` `soon` · `kept`, `src/site/parts.tsx` `Waiting` |
-| 처음 여는데 이번 주 자료가 없음 | "이번 주 팀 자료를 불러오고 있어요" | `src/game/ui/Game.tsx` |
-| GenRank API가 멈추거나 한도를 넘음 | 저장한 자료로 계속하고 출처 줄에 "(새 측정 받는 중)" | `src/game/ui/bits.tsx` `Source` |
-| 질문의 이번 주 답이 비어 있음 | "이 질문의 이번 주 답을 아직 받지 못했어요. 위의 GenRank.com 링크에서 볼 수 있어요." | `src/app/question/[slug]/page.tsx` |
-| AI별 언급 수가 비어 있음 | "이번 주 AI별 언급 수를 아직 받지 못했어요. 자료가 오면 여기에 나와요." | `src/app/split/page.tsx` |
-| 두 브랜드가 함께 오른 부문이 없음 | "두 브랜드가 함께 순위에 오른 부문은 없어요. 서로 다른 분야의 팀이 맞붙는 경기예요." | `src/app/versus/[a]/[b]/page.tsx` |
-| 오늘의 순위에 아무도 없음 | "오늘 순위에 오른 감독이 아직 없어요. 끝까지 마치면 첫 기록이 돼요." | `src/game/ui/board.tsx` |
-| 순위 서버가 10초 넘게 늦거나 끊김 | "순위를 불러오지 못했어요. 경기와 결과는 그대로예요."와 다시 불러오기 버튼 | `src/game/ui/DailyView.tsx` |
-| 게임 코드를 받지 못함 | "게임을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 불러와 주세요. 저장된 기록은 그대로예요." | `src/game/ui/Game.tsx` |
-| 화면을 그리다 멈춤 | "화면을 불러오지 못했어요. 잠시 문제가 생겼어요. 저장된 게임 기록은 그대로예요." | `src/app/error.tsx` |
-
-```tsx
-// src/site/parts.tsx: 자료를 읽지 못하면 화면 본문 대신 이것을 그립니다
-<main …>{snap ? children : <Waiting />}</main>
-
-export function Waiting() {
-  return (
-    <section role="alert" data-waiting>
-      <h1 className="title-s">이번 주 자료를 불러오지 못했어요</h1>
-      <p>서버가 늦거나 GenRank.com 측정 자료를 아직 받지 못했어요. 잠시 뒤 새로고침하면 다시 읽어요.</p>
-      <Link className="btn" href="/">첫 화면으로</Link>
-```
 
 ## 화면 사진과 반응형
 

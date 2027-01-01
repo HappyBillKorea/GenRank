@@ -6,19 +6,20 @@ import { COME_BACK, GAME_NAME, PITCH_LINE, SOURCE } from "../config";
 import type { Board } from "../board";
 import { dailyOf } from "../daily";
 import type { Fact } from "../facts";
-import { brandPath, categoryPath, genrankBrand, genrankCategory, versusPath } from "../links";
+import { brandPath, categoryPath, genrankBrand, genrankCategory, genrankQuestion, questionPath, versusPath } from "../links";
 import { collectable, offerTeams, startable, teamPower } from "../save";
 import { seeded } from "../season";
 import type { BrandTeam, Snapshot } from "../stats";
 import { rivalsOf, VERSUS_GAMES, type Example } from "../versus";
 import { artOf, Depth, Source, teamCount, weekText } from "./bits";
 import { BoardList } from "./board";
+import { brandTitle, categoryTitle, questionTitle, versusTitle } from "@/site/titles";
 import { Steps } from "./Steps";
 import { ga, ro } from "../ko";
 import { FactItem } from "./FactItem";
 
 /** 서버가 정해 주는 값. 서버가 그린 첫 화면과 브라우저가 이어 그리는 화면이 같아야 한다. */
-export type First = { seed: string; now: number; facts: Fact[]; /** 오늘의 경기 전국 순위. 못 읽었으면 null */ board: Board | null; /** 실제로 100판 붙인 예시 */ example: Example | null };
+export type First = { seed: string; now: number; facts: Fact[]; /** 오늘의 경기 전국 순위. 못 읽었으면 null */ board: Board | null; /** 실제로 100판 붙인 예시 */ example: Example | null; /** 둘러볼 질문 하나 */ ask: [slug: string, text: string] | null };
 
 /** 실제 경기 화면. scripts/screens.cjs 가 390px 폭으로 찍는다. */
 const SCREENS = [
@@ -34,6 +35,7 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
   const list = onPick ? all : [...all].sort((x, y) => y.cards.length - x.cards.length).slice(0, 14).sort((x, y) => x.name.localeCompare(y.name, "ko"));
   const box = (name: string, value: string, label: string) => <select name={name} defaultValue={value} aria-label={label}>{list.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>;
   const ex = first.example, lead = (t: BrandTeam) => { const c = t.cards[0], all = t.cards.filter((x) => x.ai === x.aiTotal).length; return `간판 선수는 ${c.label} ${c.rank}위. ${all ? `AI ${c.aiTotal}곳이 모두 떠올린 부문이 ${all}개예요.` : `AI ${c.aiTotal}곳 중 ${c.ai}곳이 이 이름을 꺼냈어요.`}`; };
+  const from = (links: [string, string | null][]) => <p className="from"><span>{`${SOURCE} · ${weekText(snap.week)}`}</span>{links.map(([label, href]) => href && <a key={href} className="out" href={href} target="_blank" rel="noopener">{label}</a>)}</p>;
   return (
     <main className="landing">
       <section className="hero" data-hero>
@@ -120,6 +122,22 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
         <section>
           <h2>순위가 선수가 되는 방법</h2>
           <p>부문 순위는 기본 능력치, AI가 이름을 꺼낸 횟수는 체력, 참고한 사이트 수는 패스가 돼요.</p>
+        </section>
+
+        <section data-places>
+          <h2>바로 가 볼 화면</h2>
+          <p>브랜드 {all.length}팀, 부문 {snap.cats.length}개, 질문마다 따로 열리는 화면이 있어요. 제목과 공유 그림도 저마다 달라요.</p>
+          <ul className="asks">
+            <li><Link href={brandPath(a)}>{brandTitle(a)}</Link>{from([[`${a.name} GenRank 페이지`, genrankBrand(a.slug)]])}</li>
+            {snap.cats.filter((c) => c.key === a.cards[0].cat).map((c) => <li key={c.key}><Link href={categoryPath(c.key)}>{categoryTitle(c.name)}</Link>{from([[`${c.name} 부문 GenRank 순위`, genrankCategory(c.key)]])}</li>)}
+            {ex && <li><Link href={versusPath(a, b)}>{versusTitle(ex.a, ex.b, ex, VERSUS_GAMES)}</Link>{from([a, b].map((x) => [`${x.name} GenRank 페이지`, genrankBrand(x.slug)]))}</li>}
+            {first.ask && <li><Link href={questionPath(first.ask[0])}>{questionTitle(first.ask[1])}</Link>{from([["이 질문의 GenRank 페이지", genrankQuestion(first.ask[0])]])}</li>}
+          </ul>
+        </section>
+
+        <section data-empty>
+          <h2>자료가 비었거나 늦을 때</h2>
+          <p>{`자료가 5초 넘게 늦으면 마지막으로 읽은 자료를 보여 주고, 그것도 없으면 “이번 주 자료를 불러오지 못했어요”라고 알려요. 오늘 순위가 비어 있으면 “오늘 순위에 오른 감독이 아직 없어요”, 순위 서버가 끊기면 “순위를 불러오지 못했어요”와 다시 불러오기 버튼이 나와요. GenRank.com이 멈추면 저장해 둔 자료로 계속하고 “새 측정 받는 중”이라고 적어요. 가짜 숫자로 채우지 않아요.`}</p>
         </section>
 
         <section data-look>

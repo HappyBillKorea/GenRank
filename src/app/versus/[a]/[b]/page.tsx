@@ -12,6 +12,7 @@ import { Steps } from "@/game/ui/Steps";
 import { ShareCard } from "@/game/ui/ShareCard";
 import { artOf, weekText } from "@/game/ui/text";
 import { weekly } from "@/site/data";
+import { versusTitle } from "@/site/titles";
 import { From, meta, Picker, Site } from "@/site/parts";
 
 const load = (s: Snapshot, p: { a: string; b: string }) => {
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: PageProps<"/versus/[a]/[b]">)
   const s = await weekly();
   if (!s) return meta("브랜드 맞대결", "두 브랜드를 AI 추천 순위로 만든 팀으로 붙여 봐요.", "/versus");
   const { a, b, v } = load(s, await params), [x, y] = a.id < b.id ? [a, b] : [b, a];
-  return meta(`${a.name} 대 ${b.name}, ${VERSUS_GAMES}판 붙이면 ${v.win}승 ${v.draw}무 ${v.loss}패`, `AI가 추천한 순위로 만든 팀끼리 붙였어요. 함께 오른 부문 ${v.shared.length}개의 순위와 승부가 갈린 이유까지. 출처: GenRank.com`, versusPath(x, y));
+  return meta(versusTitle(a.name, b.name, v, VERSUS_GAMES), `AI가 추천한 순위로 만든 팀끼리 붙였어요. 함께 오른 부문 ${v.shared.length}개의 순위와 승부가 갈린 이유까지. 출처: GenRank.com`, versusPath(x, y));
 }
 export default async function Page({ params }: PageProps<"/versus/[a]/[b]">) {
   const s = await weekly();

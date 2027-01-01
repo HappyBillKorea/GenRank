@@ -5,6 +5,7 @@ import { genrankCategory, genrankQuestion, questionPath } from "@/game/links";
 import { collectable } from "@/game/save";
 import { teamsOf, type Snapshot } from "@/game/stats";
 import { asks as readAsks, weekly } from "@/site/data";
+import { categoryTitle } from "@/site/titles";
 import { From, Index, meta, Picker, Records, Site } from "@/site/parts";
 
 const load = (s: Snapshot, key: string) => {
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: PageProps<"/category/[key]">)
   const s = await weekly();
   if (!s) return meta("부문 순위", "AI가 추천한 부문별 브랜드 순위예요.", "/");
   const { c, cards } = load(s, (await params).key);
-  return meta(`${c.name}, AI가 떠올린 브랜드 순위`, `${cards.slice(0, 3).map((x) => `${x.team} ${x.rank}위`).join(", ")}. AI ${c.aiTotal}곳에 ${c.trials}번 물은 결과로 만든 선수 능력치를 비교해 보세요. 출처: GenRank.com`, `/category/${c.key}`);
+  return meta(categoryTitle(c.name), `${cards.slice(0, 3).map((x) => `${x.team} ${x.rank}위`).join(", ")}. AI ${c.aiTotal}곳에 ${c.trials}번 물은 결과로 만든 선수 능력치를 비교해 보세요. 출처: GenRank.com`, `/category/${c.key}`);
 }
 export default async function Page({ params }: PageProps<"/category/[key]">) {
   const s = await weekly();

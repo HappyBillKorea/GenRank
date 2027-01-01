@@ -5,6 +5,7 @@ import { brandPath, categoryPath, genrankCategory, genrankQuestion } from "@/gam
 import { collectable } from "@/game/save";
 import { shortCat, teamsOf, type Snapshot } from "@/game/stats";
 import { answers, asks, weekly } from "@/site/data";
+import { questionTitle } from "@/site/titles";
 import { From, Index, meta, Site } from "@/site/parts";
 
 /** 질문 하나와 그 질문을 물은 부문들. 물은 적 없는 질문의 화면은 만들지 않는다. */
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: PageProps<"/question/[slug]">
   const q = await load(s, (await params).slug);
   if (!q) return meta("AI에게 물은 질문", "AI에게 실제로 물은 질문과 AI가 꺼낸 브랜드예요.", "/finds");
   const { slug, text, answer } = q;
-  return meta(`"${text}" AI의 답에 나온 브랜드`, `${answer ? `${answer.rows.slice(0, 3).map(([, n, k]) => `${n} ${answer.trials}번 중 ${k}번`).join(", ")}. ` : ""}AI에게 실제로 물은 질문과 자주 나온 브랜드를 보고, 팀으로 붙여 보세요. 출처: GenRank.com`, `/question/${encodeURIComponent(slug)}`);
+  return meta(questionTitle(text), `${answer ? `${answer.rows.slice(0, 3).map(([, n, k]) => `${n} ${answer.trials}번 중 ${k}번`).join(", ")}. ` : ""}AI에게 실제로 물은 질문과 자주 나온 브랜드를 보고, 팀으로 붙여 보세요. 출처: GenRank.com`, `/question/${encodeURIComponent(slug)}`);
 }
 export default async function Page({ params }: PageProps<"/question/[slug]">) {
   const s = await weekly();

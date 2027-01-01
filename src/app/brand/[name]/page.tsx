@@ -14,6 +14,7 @@ import { Lineups, PowerLine } from "@/game/ui/draw";
 import { artOf, teamCount, weekText } from "@/game/ui/text";
 import { countOf, divideOf } from "@/game/votes";
 import { answers, asks, finds, powers, votes, weekly } from "@/site/data";
+import { brandTitle } from "@/site/titles";
 import { Bars, HOW } from "@/site/votes";
 import { FactList, From, Index, meta, Records, Site } from "@/site/parts";
 
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/brand/[name]">) {
   const s = await weekly();
   if (!s) return meta("브랜드 팀", "AI 추천 순위로 만든 브랜드 팀이에요.", "/");
   const t = load(s, (await params).name), c = t.cards[0];
-  return meta(`${t.name} 팀 전력 ${teamPower(t)}, AI가 ${t.cards.length}개 부문에서 떠올린 브랜드`, `${t.name}의 가장 높은 순위는 ${c.catName} ${c.rank}위. 부문별 순위와 AI 언급 수로 만든 선수단을 보고 바로 붙여 보세요. 출처: GenRank.com`, brandPath(t));
+  return meta(brandTitle(t), `${t.name}의 가장 높은 순위는 ${c.catName} ${c.rank}위. 부문별 순위와 AI 언급 수로 만든 선수단을 보고 바로 붙여 보세요. 출처: GenRank.com`, brandPath(t));
 }
 export default async function Page({ params }: PageProps<"/brand/[name]">) {
   const s = await weekly();
