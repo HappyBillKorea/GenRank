@@ -49,11 +49,13 @@ const POSITIONS: Pos[] = ["FW", "MF", "DF", "GK"];
 const worth = (c: CardData) => { const s = statsOf(c); return s.base + s.form + s.sta * 0.2; };
 const byWorth = (cards: CardData[], p: Pos) => cards.filter((c) => statsOf(c).pos === p).sort((a, b) => worth(b) - worth(a));
 
+/** 유소년 선수 하나. 번호와 포지션이 같으면 늘 같은 선수다. */
+export const youthCard = (teamId: string, team: string, pos: Pos, n: number): CardData => ({ id: `youth:${teamId}:${n}`, label: `${POS_NAME[pos]} ${n}번`, cat: "youth", catName: "유소년", teamId, team, rank: 0, prev: null, ai: 0, aiTotal: 0, mentions: 0, trials: 0, asked: null, questions: 0, sources: null, old: null, co: [], youth: { pos, no: n } });
 /** 실제 카드가 모자란 자리와 인원을 유소년으로 채운다. 유소년은 포지션과 번호로만 부른다. */
 export function buildSquad(real: CardData[], teamId: string, team: string): CardData[] {
   const out = [...real];
   let no = 31;
-  const add = (pos: Pos) => out.push({ id: `youth:${teamId}:${no}`, label: `${POS_NAME[pos]} ${no}번`, cat: "youth", catName: "유소년", teamId, team, rank: 0, prev: null, ai: 0, aiTotal: 0, mentions: 0, trials: 0, asked: null, questions: 0, sources: null, old: null, co: [], youth: { pos, no: no++ } });
+  const add = (pos: Pos) => out.push(youthCard(teamId, team, pos, no++));
   for (const p of POSITIONS) for (let n = out.filter((c) => statsOf(c).pos === p).length; n < SQUAD_MIN[p]; n++) add(p);
   for (let i = 0; out.length < SQUAD_SIZE; i++) add((["DF", "MF", "FW", "GK"] as Pos[])[i % 4]);
   return out;

@@ -20,8 +20,8 @@ export const current = async () => sessionAccount(await readToken());
 // 한 주소에서 가입 · 로그인을 쏟아붓는 것을 막는다. 주소는 저장하지 않고 이 프로세스의 메모리에서 10분만 센다.
 const WINDOW_MS = 600_000, PER_WINDOW = 60;
 const hits = new Map<string, { n: number; until: number }>();
-export function tooMany(req: NextRequest): boolean {
-  const ip = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local", now = Date.now();
+export function tooMany(req: NextRequest, what = ""): boolean {
+  const ip = what + (req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local"), now = Date.now();
   if (hits.size > 5000) for (const [k, v] of hits) if (v.until < now) hits.delete(k);
   const h = hits.get(ip);
   if (!h || h.until < now) {

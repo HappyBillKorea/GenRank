@@ -13,7 +13,7 @@ const check = (ok, m) => { if (ok) console.log("•", m); else { console.error("
     const p = await (await browser.newContext({ viewport: { width, height: width === 360 ? 740 : 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "ko-KR" })).newPage();
     p.on("pageerror", (e) => errors.push(String(e)));
     await p.goto(BASE); await p.waitForSelector("[data-offer]");
-    const offers = await p.$$eval("[data-offer]", (e) => e.map((x) => ({ n: Number(x.dataset.offer), t: x.innerText.replace(/\s+/g, " "), alt: x.querySelector(".depth").getAttribute("aria-label"), dots: x.querySelectorAll(".depth i").length })));
+    const offers = await p.$$eval("[data-offer]", (e) => e.map((b) => [b, b.closest("li")]).map(([b, x]) => ({ n: Number(b.dataset.offer), t: x.querySelector(".grow").innerText.replace(/\s+/g, " "), alt: x.querySelector(".depth").getAttribute("aria-label"), dots: x.querySelectorAll(".depth i").length })));
     check(offers.every((o) => o.t.includes(`실제 선수 ${o.n}명 · 유소년`) && o.alt === `실제 선수 ${o.n}명` && o.dots === o.n), `${width}px 팀 선택: ${offers.map((o) => o.t.match(/실제 선수 \d+명 · 유소년 \d+명/)?.[0]).join(" / ")}`);
     if (width === 390) await p.screenshot({ path: path.join(OUT, "labels-pick.png") });
     await p.locator("[data-offer]").first().click(); await p.click("[data-first]"); await p.waitForSelector("[data-field]");

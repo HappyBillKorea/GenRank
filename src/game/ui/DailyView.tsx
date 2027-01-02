@@ -13,6 +13,10 @@ import { Depth, Source, teamCount, weekText } from "./bits";
 import { BoardList } from "./board";
 import type { CardData } from "./card";
 import { facesOf } from "./MatchView";
+import { challengePath } from "../challenge";
+import { lossIn } from "../reason";
+import { LinkLine } from "./LinkLine";
+import { LossLine } from "./LossLine";
 import { ShareCard } from "./ShareCard";
 import { erase, read, write } from "./store";
 
@@ -93,7 +97,9 @@ export function DailyView({ daily, done, fresh, snap, nickname, next, onNext, on
               </div>
               {fresh > 0 && <p className="notice">+{fresh}코인{done.streak > 1 && ` · ${done.streak}일 연속으로 했어요`}</p>}
               <button className="btn btn-xl" onClick={() => onNext(next.target.id)} data-next>{next.me.rank === 1 ? `내 팀 방어전: ${next.target.name}` : `내 팀으로 ${next.target.rank}위 ${next.target.name}에 도전`}</button>
-              {state.at !== "loading" && <Shared key={mine?.rank ?? 0} daily={daily} done={done} gain={gain} place={mine ? { rank: mine.rank, total } : null} week={weekText(snap.week)} />}
+              <LossLine loss={lossOfDaily(daily, done)} week={snap.week} />
+              {state.at === "ok" && <LinkLine path={state.board.link && challengePath(state.board.link)} />}
+              {state.at !== "loading" && <Shared key={`${mine?.rank ?? 0}${state.at === "ok" ? state.board.link : ""}`} path={state.at === "ok" && state.board.link ? challengePath(state.board.link) : "/today"} daily={daily} done={done} gain={gain} place={mine ? { rank: mine.rank, total } : null} week={weekText(snap.week)} />}
               <p className="muted">내일 자정에 새 경기가 열려요.</p>
             </>
           ) : (
@@ -112,12 +118,14 @@ export function DailyView({ daily, done, fresh, snap, nickname, next, onNext, on
   );
 }
 
-function Shared({ daily, done, gain, place, week }: { daily: Daily; done: DailyResult; gain: number; place: { rank: number; total: number } | null; week: string }) {
+/** 결과만 남아 있으므로 골 시각 없이, 두 팀의 시작 능력치로 말한다. */
+const lossOfDaily = (d: Daily, r: DailyResult) => lossIn(d.match, { ...d.match, score: { home: r.us, away: r.them }, goals: [] });
+function Shared({ path, daily, done, gain, place, week }: { path: string; daily: Daily; done: DailyResult; gain: number; place: { rank: number; total: number } | null; week: string }) {
   const [card] = useState((): CardData => {
     const arts = facesOf(daily.match.home, daily.match.away);
     return { label: `오늘의 경기 ${Number(done.day.slice(5, 7))}/${Number(done.day.slice(8, 10))}`, left: { name: done.mine, art: arts[0] }, right: { name: done.rival, art: arts[1] }, score: [done.us, done.them], line: `감독 없이는 ${done.auto[0]} : ${done.auto[1]}${gain > 0 ? `, 내 지휘로 골 차 +${gain}` : ""}`, brag: bragOf(done.rating, place), week };
   });
-  return <ShareCard card={card} path="/today" open text={dailyText(done, GAME_NAME)} alt={`${done.mine} ${done.us} 대 ${done.them} ${done.rival}, ${card.brag}`} copied="주소를 복사했어요. 열면 오늘의 경기와 순위가 나와요." />;
+  return <ShareCard card={card} path={path} open text={dailyText(done, GAME_NAME)} alt={`${done.mine} ${done.us} 대 ${done.them} ${done.rival}, ${card.brag}`} copied="주소를 복사했어요. 열면 오늘의 경기와 순위가 나와요." />;
 }
 
 /** 순위에 보일 이름. 계정이 없어도 정할 수 있고, 정하지 않아도 된다. */

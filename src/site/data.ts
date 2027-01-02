@@ -4,22 +4,30 @@ import { connection } from "next/server";
 import { factsOf, type Fact } from "@/game/facts";
 import type { Answers, Asks } from "@/game/asks";
 import type { Board } from "@/game/board";
+import type { Pins } from "@/game/daily";
+import type { DataState } from "@/game/states";
 import type { PowerWeek } from "@/game/power";
-import { readAnswers, readAsks, readExtra, readPower, readSnapshot, readVotes } from "@/game/server";
+import { readAnswers, readAsks, readExtra, readPins, readPower, readSnapshot, readVotes } from "@/game/server";
 import { boardOf } from "@/lib/daily";
 import { NO_EXTRA } from "@/game/table";
 import type { Snapshot } from "@/game/stats";
 import type { Votes } from "@/game/votes";
 
 const WAIT = 5_000;
+class Late extends Error {}
+/** 마지막으로 읽지 못한 까닭. 늦었으면 loading, 그 밖의 오류면 error */
+const failed = new Map<string, DataState>();
 /** 늦거나 실패하면 기다리지 않고 빈 값을 준다. 화면은 그 자리에 안내를 보여 준다. */
 async function soon<T>(what: string, read: () => Promise<T>, empty: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`${WAIT / 1000}초 안에 응답 없음`)), WAIT); });
+  const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Late(`${WAIT / 1000}초 안에 응답 없음`)), WAIT); });
   try {
-    return await Promise.race([read(), late]);
+    const v = await Promise.race([read(), late]);
+    failed.delete(what);
+    return v;
   } catch (e) {
     console.error(`[game] ${what}를 읽지 못함: ${(e as Error).message}`);
+    failed.set(what, e instanceof Late ? "loading" : "error");
     return empty;
   } finally {
     clearTimeout(timer);
@@ -42,6 +50,14 @@ const found = new WeakMap<Snapshot, Fact[]>();
 export const weekly = cache(async (): Promise<Snapshot | null> => {
   await connection();
   return kept("선수 자료", readSnapshot);
+});
+
+/** 이번 주 자료가 왜 없는지: 늦었거나(loading), 오류가 났거나(error), 아직 비어 있다(empty) */
+export const whyEmpty = async (): Promise<DataState> => (await weekly(), failed.get("선수 자료") ?? "empty");
+/** 날짜마다 정해 둔 오늘의 경기 */
+export const pins = cache(async (): Promise<Pins> => {
+  const s = await weekly();
+  return (s && (await kept("오늘의 대진", () => readPins(s)))) ?? {};
 });
 
 /** 이번 주 발견. 따로 셈해 둔 자료를 못 읽으면 스냅샷만으로 찾는다. */

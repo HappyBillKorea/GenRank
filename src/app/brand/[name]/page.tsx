@@ -16,7 +16,7 @@ import { countOf, divideOf } from "@/game/votes";
 import { answers, asks, finds, powers, votes, weekly } from "@/site/data";
 import { brandTitle } from "@/site/titles";
 import { Bars, HOW } from "@/site/votes";
-import { FactList, From, Index, meta, Records, Site } from "@/site/parts";
+import { FactList, From, Index, meta, Name, Records, Site } from "@/site/parts";
 
 const load = (s: Snapshot, name: string) => {
   const t = findTeam(s, name);
@@ -43,7 +43,7 @@ export default async function Page({ params }: PageProps<"/brand/[name]">) {
       <div className="col"><section className="club-top" data-brand>
         {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
         <img src={artOf(best.cat)} alt="" />
-        <div><h1 className="title-s">{t.name}</h1><p>{teamCount(t)} · {DEPTH_NAME[depthOf(t.cards.length)]}</p><Depth cards={t.cards} /></div>
+        <div><h1 className="title-s"><Name t={t} /></h1><p>{teamCount(t)} · {DEPTH_NAME[depthOf(t.cards.length)]}</p><Depth cards={t.cards} /></div>
         <p className="rec-power"><b>{teamPower(t)}</b>팀 전력</p>
       </section>
       <section>

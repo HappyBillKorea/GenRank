@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MyRank, SyncReply } from "@/lib/account/sync";
 import type { FieldErrors, SignupForm } from "../../config/account";
 import type { Board } from "../board";
+import type { Challenge, Spec } from "../challenge";
 import type { LeagueKey } from "../leagues";
 import type { Act } from "../runner";
 import type { Merged } from "../merge";
@@ -48,6 +49,8 @@ export const api = {
   board: () => call<Board>("/api/daily"),
   enter: (p: { day: string; week: string; acts: Act[] }) => call<{ board: Board; again: boolean }>("/api/daily", p),
   nameEntry: (day: string, nickname: string) => call<{ board: Board }>("/api/daily", { day, nickname }, "PATCH"),
+  link: (g: { kind: string; week: string; spec: Spec; acts: Act[]; us: number; them: number }) => call<{ id: string }>("/api/challenge", g),
+  challenge: (id: string) => call<Challenge>(`/api/challenge/${encodeURIComponent(id)}`),
   place: (rating: number) => call<{ rank: number; total: number }>(`/api/standing?rating=${rating}`),
   reset: (all: boolean) => call<{ rev: number }>("/api/account/reset", { scope: all ? "all" : "records" }),
   ranking: (league: LeagueKey | null) => call<{ rows: import("@/lib/account/sync").RankRow[]; mine: MyRank | null; total: number }>(`/api/ranking${league ? `?league=${league}` : ""}`),

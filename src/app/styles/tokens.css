@@ -17,8 +17,8 @@
   --between: 16px;
   --section: 40px;
   --edge: 18px;
-  /* 손가락으로 누르는 것은 44px 보다 작게 만들지 않는다 */
-  --tap: 44px;
+  /* 손가락으로 누르는 것은 48px 보다 작게 만들지 않는다 */
+  --tap: 48px;
   --big: "Black Han Sans", "Pretendard Variable", sans-serif;
 }
 html {

@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { GAME_NAME } from "../config";
 import type { Snapshot } from "../stats";
+import type { DataState } from "../states";
+import { StateScreen } from "./StateScreen";
 import { Landing, type First } from "./Landing";
 
 type AppType = typeof import("./App").default;
 
 /** 서버는 첫 화면을 내용까지 그려 보낸다. 저장 기록은 브라우저에만 있어, 게임은 코드가 도착한 뒤 이어받는다. */
-export function Game({ snapshot, first }: { snapshot: Snapshot | null; first: First }) {
+export function Game({ snapshot, first, state }: { snapshot: Snapshot | null; first: First; /** 자료가 없을 때 그 까닭 */ state: DataState }) {
   const [App, setApp] = useState<AppType | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => {
     import("./App").then((m) => setApp(() => m.default), () => { delete document.documentElement.dataset.played; setFailed(true); });
@@ -24,10 +26,9 @@ export function Game({ snapshot, first }: { snapshot: Snapshot | null; first: Fi
     );
   if (snapshot) return <Landing snap={snapshot} first={first} />;
   return (
-    <main className="splash" role="status">
-      <h1 className="title">{GAME_NAME}</h1>
-      <p className="lead">이번 주 팀 자료를 불러오고 있어요</p>
-      <p>GenRank.com 측정 자료를 아직 읽지 못했어요. 이 기기에 남은 마지막 자료가 있으면 그것으로 시작해요.</p>
+    <main className="splash">
+      <p className="title">{GAME_NAME}</p>
+      <StateScreen state={state} />
     </main>
   );
 }

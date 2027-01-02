@@ -24,14 +24,14 @@ const SIZES = [[320, 568], [360, 640], [390, 844], [430, 932], [768, 1024]];
             const [x, y] = [lum(rgb(s.color).slice(0, 3)), lum(back(e))], k = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); out.n++; out.low = Math.min(out.low, k); out.small = Math.min(out.small, parseFloat(s.fontSize)); if (k < 4.5) out.bad.push(`${e.className || e.tagName} ${k.toFixed(1)}`);
           }
           // 문장 속 출처 링크는 글줄이므로 빼고, 버튼과 줄 전체를 누르는 것만 잰다.
-          if (e.matches("button, select, summary, .btn, .go, .pickrow, .rankline, .pairs a, .linkbtn")) { out.tap = Math.min(out.tap, box.height); if (box.height < 43.5) out.bad.push(`${e.className || e.tagName} ${box.height}px`); }
+          if (e.matches("button, select, summary, .btn, .go, .pickrow, .rankline, .pairs a, .linkbtn")) { out.tap = Math.min(out.tap, box.height); if (box.height < 47.5) out.bad.push(`${e.className || e.tagName} ${box.height}px`); }
         }
         return out;
       });
       if (r.wide > width) bad.push(`${url} 넘침 ${r.wide}`);
       [low, small, tap, n] = [Math.min(low, r.low), Math.min(small, r.small), Math.min(tap, r.tap), n + r.n]; bad.push(...r.bad.slice(0, 3));
     }
-    await p.goto(BASE); await p.waitForTimeout(400); const go = await p.locator("[data-picker] button").boundingBox(), art = await p.locator("[data-hero] h1").boundingBox();
+    await p.goto(BASE); await p.waitForSelector("[data-login]", { state: "attached" }); await p.waitForTimeout(200); const go = await p.locator("[data-picker] button").boundingBox(), art = await p.locator("[data-hero] h1").boundingBox();
     check(!bad.length, `${width}px: 가로 넘침 없음 · 글 ${n}개 대비 최저 ${low.toFixed(1)}:1 · 가장 작은 글자 ${small}px · 누르는 높이 최소 ${Math.round(tap)}px ${bad.slice(0, 5).join(" / ")}`);
     check(go.y + go.height <= height && art.y >= 0, `${width}×${height}: 스크롤 없이 시작 버튼까지 보임(버튼 아래 끝 ${Math.round(go.y + go.height)}px)`);
   }));

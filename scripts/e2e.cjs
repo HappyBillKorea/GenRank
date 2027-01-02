@@ -26,7 +26,7 @@ const check = (ok, m) => (ok ? log(m) : fail(m));
 
   await page.goto(BASE);
   await page.waitForSelector("[data-offer]"); await page.evaluate(() => document.fonts.ready);
-  check((await page.innerText("body")).includes("순위표 대신 AI가 브랜드를 보는 눈이 능력치가 된 선수들을 직접 지휘해 판가름하세요"), "첫 화면 한 줄 소개");
+  check((await page.innerText("body")).includes("AI 추천 순위가 선수 능력치가 되고, 감독인 내가 작전을 바꿔 승패를 뒤집는, 세상에 없던 감독 게임"), "첫 화면 한 줄 소개");
   const offers = await page.$$eval("[data-offer]", (els) => els.map((e) => ({ n: Number(e.dataset.offer), t: e.innerText.replace(/\s+/g, " ") })));
   check(offers.length === 3 && offers.every((o) => o.n >= 8), `고를 팀 셋: ${offers.map((o) => o.t).join(" / ")}`);
   await page.waitForTimeout(600); await source("첫 화면"); await shot("01-pick-team"); await wide("첫 화면");

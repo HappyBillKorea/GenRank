@@ -57,16 +57,19 @@ function played(s: Snapshot, x: BrandTeam, y: BrandTeam): Sum {
   return step.value;
 }
 
-function fill(s: Snapshot, x: BrandTeam, y: BrandTeam, { win, draw, gx, gy }: Sum): Versus {
-  const tx = lineup(x), ty = lineup(y);
+/** 두 팀의 다섯 능력치. 값이 없는 것은 뺀다. */
+export function gaugesOf(tx: Team, ty: Team): Gauge[] {
   const field = (t: typeof tx) => t.field.map((p) => p.card), sta = (t: typeof tx) => mean(field(t).map((c) => statsOf(c).sta));
-  const gauges: Gauge[] = [
+  return [
     { name: "공격", why: "공격 자리 선수들의 부문 순위", a: power(tx).atk, b: power(ty).atk },
     { name: "수비", why: "수비 자리 선수들의 부문 순위", a: power(tx).def, b: power(ty).def },
     { name: "패스", why: "AI가 이름을 말할 때 참고한 사이트 수", a: passAvg(tx) ?? 0, b: passAvg(ty) ?? 0 },
     { name: "찬스", why: "이름이 나온 질문의 비율", a: chanceAvg(tx) ?? 0, b: chanceAvg(ty) ?? 0 },
     { name: "체력", why: "AI 답 100번 중 이름이 나온 횟수", a: sta(tx), b: sta(ty) },
   ].filter((g) => g.a > 0 && g.b > 0).map((g) => ({ ...g, a: Math.round(g.a), b: Math.round(g.b) }));
+}
+function fill(s: Snapshot, x: BrandTeam, y: BrandTeam, { win, draw, gx, gy }: Sum): Versus {
+  const gauges = gaugesOf(lineup(x), lineup(y));
   const other = new Map(y.cards.map((c) => [c.cat, c]));
   const v: Versus = { win, draw, loss: VERSUS_GAMES - win - draw, goals: [gx / VERSUS_GAMES, gy / VERSUS_GAMES], gauges, shared: x.cards.flatMap((c) => (other.has(c.cat) ? [{ a: c, b: other.get(c.cat)! }] : [])) };
   if (cache.size > 3000) cache.clear();
@@ -93,7 +96,7 @@ export type Example = {
   /** a 가 홈에서 진 판 수와, 그중 포메이션 하나로 지지 않게 된 판 수 */
   lost: number; saved: number;
   /** 뒤집힌 판 하나: 가만히 둔 점수, 지시한 점수, 처음 포메이션과 바꾼 포메이션 */
-  turn: { auto: [number, number]; led: [number, number]; from: string; to: string } | null;
+  turn: { auto: [number, number]; led: [number, number]; from: string; to: string; /** 그 판의 난수와 바꾼 포메이션 */ seed: number; f: Formation } | null;
 };
 /** 30분 */
 const TURN_AT = 20;
@@ -113,7 +116,7 @@ export function exampleOf(s: Snapshot, a: BrandTeam, b: BrandTeam): Example {
     const top = tries.sort((p, q) => q.s.home - q.s.away - (p.s.home - p.s.away))[0];
     if (!top || top.s.home < top.s.away) continue;
     saved += 1;
-    if (!turn && top.s.home > top.s.away) turn = { auto: [end.home, end.away], led: [top.s.home, top.s.away], from: FORMATIONS[us.formation].name, to: FORMATIONS[top.f].name };
+    if (!turn && top.s.home > top.s.away) turn = { auto: [end.home, end.away], led: [top.s.home, top.s.away], from: FORMATIONS[us.formation].name, to: FORMATIONS[top.f].name, seed, f: top.f };
   }
   const out: Example = { a: a.name, b: b.name, win: v.win, draw: v.draw, loss: v.loss, goals: v.goals, lost, saved, turn };
   if (store.size > 20) store.clear();

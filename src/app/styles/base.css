@@ -153,7 +153,7 @@
   box-shadow: 0 0 0 6px var(--bg);
 }
 .linkbtn {
-  min-height: 44px;
+  min-height: 48px;
   font-weight: 700;
   font-size: 15px;
   text-decoration: underline;
@@ -164,7 +164,7 @@
   display: grid;
   place-items: center;
   width: 44px;
-  height: 44px;
+  height: 48px;
 }
 .seg {
   display: flex;

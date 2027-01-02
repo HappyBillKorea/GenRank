@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CONSENT, LOGIN_LOCK_MINUTES, POLICY_DATE, PRIVACY_CONTACT, RETENTION_DAYS, SESSION_DAYS } from "@/config/account";
+import { CHALLENGE_DAYS } from "@/game/challenge";
 import { ENTRY_DAYS, NO_NAME } from "@/game/board";
 import { GAME_NAME } from "@/game/config";
 
@@ -21,6 +22,7 @@ export default function Privacy() {
         <li>게임 기록은 누적 전적, 경기 히스토리, 해금 팀, 내 팀 구성, 코인, 리그 등급과 순위예요.</li>
         <li>계정 없이 게스트로 플레이하면 기록은 그 기기의 브라우저에만 남아요. 오늘의 경기를 마쳤을 때만 순위에 쓸 기록을 서버로 보내요.</li>
         <li>오늘의 경기 순위 기록: 경기에서 한 지시(교체, 포메이션, 승부처 선택), 서버가 다시 계산한 점수와 평점, 기기를 구분하는 무작위 값의 해시, 직접 정했을 때만 닉네임</li>
+        <li>경기 결과 주소: 친구에게 보낼 수 있게 두 팀의 선수 구성, 난수, 점수, 평점을 서버에 둬요. 누구의 경기인지는 받지도 저장하지도 않아요. {CHALLENGE_DAYS}일 뒤에 지워요.</li>
       </ul>
       <h2>보관 기간</h2>
       <p data-retention>회원 탈퇴 때까지 보관하고, 탈퇴하면 바로 지워요. {RETENTION_DAYS}일 동안 접속하지 않은 계정은 기록과 함께 자동으로 지워요. 오늘의 경기 순위 기록은 {ENTRY_DAYS}일 뒤에 지워요.</p>

@@ -105,12 +105,31 @@ model DailyEntry {
   rating    Float
   score     Int // 평점 → 골득실 → 넣은 골 순서로 견주는 수
   createdAt DateTime @default(now()) @map("created_at")
+  link      String? // 이 경기의 도전 주소(challenges.id)
   account   Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@unique([day, device])
   @@unique([day, accountId])
   @@index([day, week, score])
   @@map("daily_entries")
+}
+
+// 경기 결과마다 생기는 도전 주소. 선수 구성과 난수(start)를 그대로 두어 누가 언제 열어도 같은 조건이다. 이름이나 기기 정보는 없다. 90일 뒤에 지운다.
+model Challenge {
+  id        String   @id
+  kind      String // friendly · league · daily
+  week      String
+  day       String? // 오늘의 경기면 그 날짜
+  homeId    String   @map("home_id")
+  awayId    String   @map("away_id")
+  start     Json
+  us        Int
+  them      Int
+  rating    Float
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("challenges")
 }
 
 // 쿠키에 든 토큰의 SHA-256 만 저장한다. DB 가 새어도 로그인에 쓸 수 없다.

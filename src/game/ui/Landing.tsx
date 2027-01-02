@@ -2,15 +2,20 @@
 
 import Link from "next/link";
 import { CalendarDays, ChevronRight } from "lucide-react";
-import { COME_BACK, GAME_NAME, PITCH_LINE, SOURCE } from "../config";
+import { COME_BACK, DISCLAIMER, GAME_NAME, PITCH_LINE, SITE_NAME, SOURCE } from "../config";
+import { challengePath, EXAMPLE_ID } from "../challenge";
+import type { Loss } from "../reason";
+import { STATES, type DataState } from "../states";
+import { reasonOf } from "./card";
+import { LossLine } from "./LossLine";
 import type { Board } from "../board";
-import { dailyOf } from "../daily";
+import { dailyOf, type Pins } from "../daily";
 import type { Fact } from "../facts";
 import { brandPath, categoryPath, genrankBrand, genrankCategory, genrankQuestion, questionPath, versusPath } from "../links";
-import { collectable, offerTeams, startable, teamPower } from "../save";
+import { collectable, kstDay, offerTeams, startable, teamPower } from "../save";
 import { seeded } from "../season";
 import type { BrandTeam, Snapshot } from "../stats";
-import { rivalsOf, VERSUS_GAMES, type Example } from "../versus";
+import { rivalsOf, VERSUS_GAMES, type Example, type Versus } from "../versus";
 import { artOf, Depth, Source, teamCount, weekText } from "./bits";
 import { BoardList } from "./board";
 import { brandTitle, categoryTitle, questionTitle, versusTitle } from "@/site/titles";
@@ -19,7 +24,7 @@ import { ga, ro } from "../ko";
 import { FactItem } from "./FactItem";
 
 /** 서버가 정해 주는 값. 서버가 그린 첫 화면과 브라우저가 이어 그리는 화면이 같아야 한다. */
-export type First = { seed: string; now: number; facts: Fact[]; /** 오늘의 경기 전국 순위. 못 읽었으면 null */ board: Board | null; /** 실제로 100판 붙인 예시 */ example: Example | null; /** 둘러볼 질문 하나 */ ask: [slug: string, text: string] | null };
+export type First = { seed: string; now: number; facts: Fact[]; /** 오늘의 경기 전국 순위. 못 읽었으면 null */ board: Board | null; /** 실제로 100판 붙인 예시 */ example: Example | null; /** 그 대진의 능력치 비교 */ duel: Versus | null; /** 그 대진에서 진 팀의 이유 */ loss: Loss | null; /** 예시 도전 주소가 열리는지 */ linked: boolean; /** 어제의 최종 순위 */ before: Board | null; /** 날짜마다 정해 둔 대진 */ pins: Pins; /** 둘러볼 질문 하나 */ ask: [slug: string, text: string] | null };
 
 /** 실제 경기 화면. scripts/screens.cjs 가 390px 폭으로 찍는다. */
 const SCREENS = [
@@ -27,15 +32,17 @@ const SCREENS = [
   { src: "/screens/clutch.webp", alt: "승부처 화면. 경기가 느려지고 금색 막대로 남은 시간 5초를 보여 주며, 득점 확률과 대가가 적힌 두 가지 작전 버튼이 나란히 있다.", text: "승부처에서는 5초 안에 작전을 골라요. 확률과 대가를 숫자로 보여 줘요." },
 ];
 
+const DAY = 86_400_000;
 /** 첫 접속: 맨 위에서는 두 브랜드를 골라 붙이는 일 하나만 한다. 나머지는 그 아래에 있고, 자바스크립트가 오기 전에도 모두 읽고 누를 수 있다. */
 export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; first: First; onPick?: (t: BrandTeam) => void; onLogin?: (() => void) | null }) {
-  const teams = offerTeams(snap, seeded(first.seed)), daily = dailyOf(snap, first.now), all = [...collectable(snap)].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  const teams = offerTeams(snap, seeded(first.seed)), daily = dailyOf(snap, first.now, first.pins), next = dailyOf(snap, first.now + DAY, first.pins), was = first.pins[kstDay(first.now - DAY)], all = [...collectable(snap)].sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const a = startable(snap).find((t) => t.name === "유니클로") ?? teams[0], b = startable(snap).find((t) => t.name === "무신사 스탠다드") ?? rivalsOf(snap, a, 1)[0];
   // 첫 HTML 에는 선수층이 두꺼운 팀만 담아 가볍게 보내고, 게임 코드가 오면 모든 브랜드를 고를 수 있다.
   const list = onPick ? all : [...all].sort((x, y) => y.cards.length - x.cards.length).slice(0, 14).sort((x, y) => x.name.localeCompare(y.name, "ko"));
   const box = (name: string, value: string, label: string) => <select name={name} defaultValue={value} aria-label={label}>{list.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>;
   const ex = first.example, lead = (t: BrandTeam) => { const c = t.cards[0], all = t.cards.filter((x) => x.ai === x.aiTotal).length; return `간판 선수는 ${c.label} ${c.rank}위. ${all ? `AI ${c.aiTotal}곳이 모두 떠올린 부문이 ${all}개예요.` : `AI ${c.aiTotal}곳 중 ${c.ai}곳이 이 이름을 꺼냈어요.`}`; };
   const from = (links: [string, string | null][]) => <p className="from"><span>{`${SOURCE} · ${weekText(snap.week)}`}</span>{links.map(([label, href]) => href && <a key={href} className="out" href={href} target="_blank" rel="noopener">{label}</a>)}</p>;
+  const [mad, foe] = ex && ex.win > ex.loss ? [b, a] : [a, b], other = rivalsOf(snap, a, 4).find((t) => t.id !== b.id)!, versusNow = first.duel;
   return (
     <main className="landing">
       <section className="hero" data-hero>
@@ -50,12 +57,25 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
           <h2>{`${ex.a} 대 ${ex.b}, 실제로 ${VERSUS_GAMES}판 붙인 결과`}</h2>
           <p className="ex-sum"><b>{`${ex.a} ${ex.win}승`}</b> <span>{`무승부 ${ex.draw}`}</span> <b>{`${ex.b} ${ex.loss}승`}</b></p>
           <p>{`감독 없이 ${VERSUS_GAMES}판을 붙이면 ${ga(ex.a)} ${ex.win}번 이기고 ${ex.draw}번 비기고 ${ex.loss}번 져요. 한 판 평균은 ${ex.goals[0].toFixed(1)} 대 ${ex.goals[1].toFixed(1)}이에요.`}</p>
+          <a className="btn btn-xl" href={`/?a=${mad.id}&b=${foe.id}`}>직접 지휘해 뒤집기</a>
+          <div className="two"><a className="btn btn-sub" href={versusPath(a, other)}>상대 바꿔 다시 붙이기</a><a className="btn btn-sub" href={`/?team=${a.id}`}>리그 시작하기</a></div>
+          <p className="muted">이 버튼 세 개는 어느 결과 화면에서나 승패 바로 아래에 있어요. 결과와 같은 화면에서 바로 이어져요.</p>
+          <LossLine loss={first.loss} week={snap.week} />
           {ex.turn && <>
             <div className="ex-turn"><p><small>가만히 두면</small> <b>{ex.turn.auto.join(" : ")}</b> <span>패배</span></p> <p><small>{`30분에 ${ro(ex.turn.to)} 바꾸면`}</small> <b>{ex.turn.led.join(" : ")}</b> <span>승리</span></p></div>
             <p>{`같은 판을 두 번 계산한 거예요. ${ex.a} 감독이 가만히 있으면 ${ex.turn.auto[0]} 대 ${ro(String(ex.turn.auto[1]))} 지지만, 30분에 포메이션을 ${ex.turn.from}에서 ${ro(ex.turn.to)} 한 번만 바꾸면 ${ex.turn.led[0]} 대 ${ro(String(ex.turn.led[1]))} 이겨요. ${ga(ex.a)} 홈에서 진 ${ex.lost}판 가운데 ${ex.saved}판은 이렇게 포메이션 하나를 잘 고르면 지지 않았어요.`}</p></>}
           <p>순위를 보여 주는 화면은 같은 브랜드를 넣으면 누구에게나 같은 답을 줘요. 여기서는 같은 두 브랜드라도 내 지시에 따라 결과가 달라져요.</p>
-          <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{[a, b].map((t) => t.slug && <a key={t.id} className="out" href={genrankBrand(t.slug)!} target="_blank" rel="noopener">{t.name} GenRank 페이지</a>)}</p>
-          <a className="btn btn-sub" href={versusPath(a, b)}>{VERSUS_GAMES}판 결과와 갈린 이유 보기</a>
+          <p className="from"><span>{`${SOURCE} · ${weekText(snap.week)}`}</span>{[a, b].map((t) => t.slug && <a key={t.id} className="out" href={genrankBrand(t.slug)!} target="_blank" rel="noopener">{`${t.name} GenRank 페이지`}</a>)}</p>
+          <a className="btn btn-sub" href={versusPath(a, b)}>{`${VERSUS_GAMES}판 결과와 갈린 이유 보기`}</a>
+        </section>}
+
+        {ex && <section data-challenge-how>
+          <h2>결과 링크로 친구에게 도전장 보내기</h2>
+          <p>결과 링크를 보내면 친구가 같은 조건으로 도전합니다. 경기마다 주소가 하나씩 생기고, 여는 사람은 같은 선수, 같은 상대, 같은 난수로 시작해요.</p>
+          {first.linked && ex.turn && <p className="linkline"><b>실제 예시</b> <Link href={challengePath(EXAMPLE_ID)}>{`${SITE_NAME}${challengePath(EXAMPLE_ID)}`}</Link><span>{`${ex.a} 감독이 가만히 있다가 ${ex.turn.auto.join(" : ")}으로 진 경기예요. 뒤집어 보세요.`}</span></p>}
+          <h3>결과 카드에 적히는 글</h3>
+          <blockquote className="cardtext" data-cardtext><b>{`${ex.a} ${ex.win}승 ${ex.draw}무 ${ex.loss}패 ${ex.b}`}</b>{versusNow && <span>{reasonOf(versusNow, ex.a, ex.b)}</span>}<span>{SITE_NAME}</span><span>{`데이터 출처: GenRank.com · ${weekText(snap.week)} · ${DISCLAIMER}`}</span></blockquote>
+          <p className="muted">카드 그림은 결과 숫자로 저절로 만들어져요. 직접 지휘한 경기의 카드에는 점수와 감독 평점이 들어가요. <a href={`${versusPath(a, b)}/opengraph-image`}>이 대진의 공유 그림 보기</a></p>
         </section>}
 
         <section data-moment>
@@ -76,16 +96,18 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
 
         <section>
           <h2>팀을 맡아 리그 시작하기</h2>
+          <p>브랜드명을 누르면 GenRank.com 원본 페이지로 갑니다.</p>
           <ul className="picks">
             {teams.map((t) => (
               <li key={t.id}>
-                <a className="pickrow" href={`/?team=${t.id}`} onClick={(e) => { if (!onPick) return; e.preventDefault(); onPick(t); }} data-offer={t.cards.length}>
+                <div className="pickrow">
                   {/* eslint-disable-next-line @next/next/no-img-element -- 이미 알맞은 크기로 만들어 둔 그림 */}
                   <img src={artOf(t.cards[0].cat)} alt="" loading="lazy" />
-                  <span className="grow"><b>{t.name}</b><small>{teamCount(t)}</small><small>{lead(t)}</small><Depth cards={t.cards} /></span>
+                  <span className="grow"><b>{t.slug ? <a href={genrankBrand(t.slug)!} target="_blank" rel="noopener">{t.name}</a> : t.name}</b><small>{teamCount(t)}</small><small>{lead(t)}</small><Depth cards={t.cards} /></span>
                   <span className="rec-power"><b>{teamPower(t)}</b>전력</span>
-                </a>
-                <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{t.slug && <a className="out" href={genrankBrand(t.slug)!} target="_blank" rel="noopener">{t.name} GenRank 페이지</a>}{t.cards.slice(0, 2).map((c) => <a key={c.id} className="out" href={genrankCategory(c.cat)} target="_blank" rel="noopener">{c.label} {c.rank}위, 부문 GenRank 순위</a>)}</p>
+                </div>
+                {from([[`${t.name} GenRank 페이지`, genrankBrand(t.slug)], ...t.cards.slice(0, 2).map((c): [string, string] => [`${c.label} ${c.rank}위, 부문 GenRank 순위`, genrankCategory(c.cat)])])}
+                <a className="btn btn-sub" href={`/?team=${t.id}`} onClick={(e) => { if (!onPick) return; e.preventDefault(); onPick(t); }} data-offer={t.cards.length}>{`${t.name} 감독 맡기`}</a>
               </li>
             ))}
           </ul>
@@ -94,10 +116,16 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
 
         <section>
           <h2>매일 자정에 바뀌는 오늘의 경기</h2>
+          <p>내일 새 대진, 매주 새 측정으로 능력치가 바뀝니다. 어제 진 팀으로 복수전 하세요.</p>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- 같은 주소라 새로 열어야 게임이 부탁을 읽는다 */}
           <a className="rankline" href="/?go=daily" data-today><CalendarDays size={22} aria-hidden /><span className="grow"><b>{daily.mine.name} 대 {daily.rival.name}</b><small>누구나 같은 팀으로 하루 한 판, 계정 없이 전국 순위에 올라요</small></span><ChevronRight size={20} aria-hidden /></a>
           <p className="from"><span>{SOURCE} · {weekText(snap.week)}</span>{[daily.mine, daily.rival].map((x) => <a key={x.id} className="out" href={genrankCategory(x.cards[0].cat)} target="_blank" rel="noopener">{x.name} {x.cards[0].label} {x.cards[0].rank}위, 부문 GenRank 순위</a>)}</p>
           {first.board && <><h3>오늘 전국 순위</h3><BoardList board={first.board} top={3} /></>}
+          <dl className="days">
+            <div data-tomorrow><dt>내일의 경기 예고</dt><dd><b>{`${next.mine.name} 대 ${next.rival.name}`}</b><span>{`${Number(next.day.slice(5, 7))}월 ${Number(next.day.slice(8, 10))}일 자정에 열려요. 대진은 미리 정해 두어 바뀌지 않아요.`}</span></dd></div>
+            {was && <div data-yesterday><dt>어제의 경기 결과</dt><dd><b>{`${was.names[0]} ${was.auto[0]} : ${was.auto[1]} ${was.names[1]}`}</b><span>{`감독이 가만히 뒀을 때의 점수예요.${first.before?.rows[0] ? ` 어제 1위는 ${first.before.rows[0].name}, ${first.before.rows[0].us} : ${first.before.rows[0].them} 평점 ${first.before.rows[0].rating.toFixed(1)}이었어요.` : " 어제 순위에 오른 감독은 없었어요."}`}</span><a className="btn btn-sub" href={`/?a=${was.a}&b=${was.b}`}>{`어제의 ${was.names[0]} 감독으로 복수전`}</a></dd></div>}
+            <div><dt>내 기록</dt><dd><span>연속 출석 일수와 오늘의 경기 전적(승 · 무 · 패)이 이 브라우저에 저장돼요. 다시 오면 그대로 이어지고, 첫 화면에 어제 내 결과와 함께 나와요.</span></dd></div>
+          </dl>
           <Link className="btn btn-sub" href="/today">오늘의 순위와 두 팀 선발 보기</Link>
         </section>
 
@@ -112,11 +140,6 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
           <h2>결과가 나온 뒤에는</h2>
           <p>결과 확인부터 공유까지, 단계마다 버튼 하나로 이어져요.</p>
           <Steps />
-        </section>
-
-        <section data-tomorrow>
-          <h2>내일 또 오면 달라져 있는 것</h2>
-          <p>오늘 끝낸 경기는 자정까지 <Link href="/today">전국 순위</Link>에 내 기록으로 남아요. 내일은 새로 뽑은 두 팀의 경기가 열리고, 순위표는 다시 0명에서 시작하고, 오늘의 1~3위는 어제의 최종 순위로 걸려요. 매주 새 측정이 나오면 부문 순위가 바뀐 만큼 선수 능력치와 팀 전력도 바뀌어서, 지난주에 진 팀을 이번 주에는 이길 수 있어요.</p>
         </section>
 
         <section>
@@ -136,16 +159,22 @@ export function Landing({ snap, first, onPick, onLogin }: { snap: Snapshot; firs
         </section>
 
         <section data-empty>
-          <h2>자료가 비었거나 늦을 때</h2>
-          <p>{`자료가 5초 넘게 늦으면 마지막으로 읽은 자료를 보여 주고, 그것도 없으면 “이번 주 자료를 불러오지 못했어요”라고 알려요. 오늘 순위가 비어 있으면 “오늘 순위에 오른 감독이 아직 없어요”, 순위 서버가 끊기면 “순위를 불러오지 못했어요”와 다시 불러오기 버튼이 나와요. GenRank.com이 멈추면 저장해 둔 자료로 계속하고 “새 측정 받는 중”이라고 적어요. 가짜 숫자로 채우지 않아요.`}</p>
+          <h2>자료가 비었거나 늦거나 오류가 났을 때</h2>
+          <ul className="same-list">{(Object.keys(STATES) as DataState[]).map((k) => <li key={k}><a href={`/?state=${k}`}>{`${STATES[k].when}: “${STATES[k].title}”`}</a><p className="muted">{STATES[k].text}</p></li>)}</ul>
+          <p className="muted">한 번 읽은 자료는 서버가 기억해 두어, 잠깐 멈춰도 마지막 자료로 계속 열려요.</p>
         </section>
 
         <section data-look>
           <h2>이 화면을 만든 방식</h2>
+          <p>휴대폰 폭 390px에서 모든 것이 한 열로 쌓이고, 가로 스크롤은 없어요. 순서는 감독의 뒷모습과 게임 이름, 브랜드 고르는 칸 두 개, 붙여 보기 버튼, 실제 100판 결과, 이어지는 버튼 세 개, 진 이유예요.</p>
+          <p>버튼은 높이가 48px 이상이고 붙여 보기는 64px이에요. 본문은 Pretendard 16px, 제목은 전광판 글씨처럼 굵은 Black Han Sans예요. 화면 양옆은 18px, 구역 사이는 40px, 구역 안은 12px씩 띄워요.</p>
           <p>색은 셋이 중심이에요. 바탕은 야간 경기장의 검은 초록(#0a120e), 글자는 투광등 같은 흰빛(#eef3ef), 금색(#e2b13c)은 이긴 점수나 근거 숫자처럼 꼭 봐야 할 것에만 써요.</p>
-          <p>제목은 전광판 글씨처럼 굵은 Black Han Sans, 본문은 Pretendard 16px이에요. 휴대폰(폭 390px)에서 게임 이름은 62px, 소제목은 23px, 이긴 점수는 64px로 커요. 화면 양옆은 18px, 구역 사이는 40px, 구역 안은 12px씩 띄워요.</p>
-          <p>휴대폰에서는 모든 것이 한 줄로 쌓여요. 맨 위에 감독의 뒷모습과 게임 이름, 브랜드 고르는 칸 두 개, 높이 64px의 붙여 보기 버튼이 스크롤 없이 한 화면에 들어오고, 바로 아래에 실제 100판 결과가 나와요.</p>
           <p>팀 목록은 같은 상자를 늘어놓은 격자가 아니에요. 상자와 배경 없이 가는 선으로만 나눈 명단이고, 줄마다 간판 선수의 그림과 부문, 선수 수만큼의 점과 그 색, 전력 숫자가 달라요.</p>
+        </section>
+
+        <section data-brands>
+          <h2>주요 브랜드</h2>
+          <p className="brandlinks">{[...all].sort((x, y) => y.cards.length - x.cards.length || teamPower(y) - teamPower(x)).slice(0, 18).map((t) => <Link key={t.id} href={brandPath(t)}>{t.name}</Link>)}</p>
         </section>
         <div className="index">
           <details><summary>브랜드 {all.length}팀 모두 보기</summary><p>{all.map((t) => <a key={t.id} href={brandPath(t)}>{t.name}</a>)}</p></details>

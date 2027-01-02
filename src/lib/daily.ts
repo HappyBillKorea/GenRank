@@ -5,10 +5,11 @@ import { cookies } from "next/headers";
 import { nicknameError, nicknameKey, tidyNickname } from "@/config/account";
 import { BOARD_SHOWN, ENTRY_DAYS, NO_NAME, scoreOf, type Board, type BoardRow } from "@/game/board";
 import { dailyOf } from "@/game/daily";
+import { saveChallenge } from "@/lib/challenge";
 import { managerRating } from "@/game/engine";
 import { readActs, replay } from "@/game/replay";
 import { kstDay } from "@/game/save";
-import { readSnapshot } from "@/game/server";
+import { readPins, readSnapshot } from "@/game/server";
 import { prisma } from "@/lib/db";
 
 // 오늘의 경기 전국 순위. 기기는 감독의 지시만 보내고, 점수는 여기서 경기를 다시 계산해 매긴다.
@@ -33,7 +34,7 @@ type Named = DailyEntry & { account: { nickname: string } | null };
 /** 그날의 순위. 새 측정이 나와 낮에 대진이 바뀐 날은 같은 대진끼리만 견준다. */
 export async function boardOf(who: Who, day = kstDay(Date.now())): Promise<Board> {
   const mine = await mineOf(day, who), week = mine?.week ?? (await prisma.dailyEntry.findFirst({ where: { day }, orderBy: { createdAt: "desc" }, select: { week: true } }))?.week;
-  if (!week) return { day, total: 0, rows: [], mine: null, named: false };
+  if (!week) return { day, total: 0, rows: [], mine: null, named: false, link: null };
   const where = { day, week }, include = { account: { select: { nickname: true } } };
   const [total, top, my, above] = await Promise.all([
     prisma.dailyEntry.count({ where }),
@@ -42,7 +43,7 @@ export async function boardOf(who: Who, day = kstDay(Date.now())): Promise<Board
     mine ? prisma.dailyEntry.count({ where: { ...where, score: { gt: mine.score } } }) : 0,
   ]);
   const row = (e: Named, rank: number): BoardRow => ({ rank, name: e.account?.nickname ?? e.nickname ?? NO_NAME, us: e.us, them: e.them, rating: e.rating, me: e.id === mine?.id });
-  return { day, total, rows: top.map((e) => row(e, top.findIndex((x) => x.score === e.score) + 1)), mine: my && row(my, above + 1), named: !!my?.accountId };
+  return { day, total, rows: top.map((e) => row(e, top.findIndex((x) => x.score === e.score) + 1)), mine: my && row(my, above + 1), named: !!my?.accountId, link: my?.link ?? null };
 }
 
 export type Refused = "shape" | "day" | "week" | "waiting" | "rules";
@@ -55,12 +56,13 @@ export async function enter(who: Who & { device: string }, body: Record<string, 
   const snap = await readSnapshot();
   if (!snap) return { refused: "waiting" };
   if (body.week !== snap.week) return { refused: "week" };
-  const end = replay(dailyOf(snap, Date.parse(`${day}T00:00:00+09:00`)).match, acts);
+  const daily = dailyOf(snap, Date.parse(`${day}T00:00:00+09:00`), await readPins(snap, now)), end = replay(daily.match, acts);
   if (!end) return { refused: "rules" };
   const e = { us: end.score.home, them: end.score.away, rating: managerRating(end) };
   let again = false;
   try {
-    await prisma.dailyEntry.create({ data: { day, week: snap.week, device: who.device, accountId: who.account, ...e, score: scoreOf(e) } });
+    const link = await saveChallenge({ kind: "daily", week: snap.week, day, homeId: daily.mine.id, awayId: daily.rival.id, start: daily.match, end }).catch(() => null);
+    await prisma.dailyEntry.create({ data: { link, day, week: snap.week, device: who.device, accountId: who.account, ...e, score: scoreOf(e) } });
   } catch (x) {
     // 같은 기기가 거의 동시에 두 번 보냈으면 먼저 들어온 것만 남는다.
     if (!(x instanceof Prisma.PrismaClientKnownRequestError && x.code === "P2002")) throw x;

@@ -8,6 +8,8 @@ import { brandPath, categoryPath, genrankBrand, genrankCategory } from "@/game/l
 import { collectable } from "@/game/save";
 import { statsOf, teamsOf, type BrandTeam, type CardData, type Snapshot } from "@/game/stats";
 import { Face, Source } from "@/game/ui/bits";
+import { StateScreen } from "@/game/ui/StateScreen";
+import { whyEmpty } from "./data";
 import { RankScale } from "@/game/ui/draw";
 import { weekText } from "@/game/ui/text";
 
@@ -28,18 +30,14 @@ export function Site({ snap, look, children }: { snap: Snapshot | null; look?: "
     </div>
   );
 }
-/** 자료를 읽지 못했을 때 */
-export function Waiting() {
-  return (
-    <section role="alert" data-waiting>
-      <h1 className="title-s">이번 주 자료를 불러오지 못했어요</h1>
-      <p>서버가 늦거나 GenRank.com 측정 자료를 아직 받지 못했어요. 잠시 뒤 새로고침하면 다시 읽어요.</p>
-      <Link className="btn" href="/">첫 화면으로</Link>
-    </section>
-  );
+/** 자료를 읽지 못했을 때. 비었는지, 늦는지, 오류인지에 따라 안내가 다르다(src/game/states.ts) */
+export async function Waiting() {
+  return <StateScreen state={await whyEmpty()} />;
 }
 export const Out = ({ href, children }: { href: string; children: React.ReactNode }) => <a className="out" href={href} target="_blank" rel="noopener">{children}</a>;
 
+/** 순위 옆의 브랜드 이름. 누르면 GenRank.com 의 그 브랜드 페이지로 간다 */
+export const Name = ({ t }: { t: Pick<BrandTeam, "name" | "slug"> }) => { const href = genrankBrand(t.slug); return href ? <a className="brandname" href={href} target="_blank" rel="noopener">{t.name}</a> : <>{t.name}</>; };
 /** 자료 바로 옆에 붙는 출처: GenRank 의 그 페이지와 측정 주 */
 export function From({ week, links }: { week: string; links: { label: string; href: string }[] }) {
   return <p className="from"><span>출처: GenRank.com · {weekText(week)}</span>{links.map((l) => <Out key={l.href + l.label} href={l.href}>{l.label}</Out>)}</p>;
@@ -59,12 +57,12 @@ export function Records({ snap, cards, by }: { snap: Snapshot; cards: CardData[]
   return (
     <ul className="recs" data-records>
       {cards.map((c) => {
-        const t = teams.get(c.teamId), name = by === "brand" ? c.team : c.catName, href = by === "category" ? categoryPath(c.cat) : t ? brandPath(t) : null, own = by === "brand" ? genrankBrand(every.get(c.teamId)?.slug) : null, out = own ?? genrankCategory(c.cat);
+        const t = teams.get(c.teamId), name = by === "brand" ? c.team : c.catName, href = by === "category" ? categoryPath(c.cat) : t ? brandPath(t) : null, own = by === "brand" ? genrankBrand(every.get(c.teamId)?.slug) : null, out = own ?? genrankCategory(c.cat), inside = by === "brand" ? "팀 화면" : "부문 화면";
         const why = [c.trials > 0 && `100번 물으면 ${Math.max(1, Math.round((c.mentions / c.trials) * 100))}번 나옴`, c.asked != null && `질문 ${c.questions}개 중 ${Math.min(c.asked, c.questions)}개에 등장`, !!c.sources && `참고한 사이트 ${c.sources}곳`].filter(Boolean);
         return (
           <li key={c.id}>
             <Face cat={c.cat} />
-            <div><b className="rec-name">{href ? <Link href={href}>{name}</Link> : name}</b>
+            <div><b className="rec-name"><a href={out} target="_blank" rel="noopener">{name}</a></b>{href && <Link className="inside" href={href}>{inside}</Link>}
               <p><strong>{c.rank}위</strong> · {moved(c)} · AI {c.aiTotal}곳 중 {c.ai}곳이 언급</p>
               <RankScale rank={c.rank} prev={c.prev} />
               <p className="muted">{why.join(" · ")}</p>

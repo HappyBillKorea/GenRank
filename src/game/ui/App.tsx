@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { BookOpenCheck, House, Sparkles, Trophy } from "lucide-react";
 import { GAME_NAME } from "../config";
 import { weaknessOf, withPlan } from "../clutch";
-import { dailyDone, dailyOf, settleDaily, type Daily } from "../daily";
+import { dailyDone, dailyOf, settleDaily, type Daily, type Pins } from "../daily";
+import type { Challenge, Goal } from "../challenge";
 import { createMatch, managerRating, type Match } from "../engine";
 import { detailsOf, PROFILE_KEY, readProfile, uuid, type Profile } from "../records";
 import { collectable, groupOf, myTeam, newSave, OLD_SAVE_KEY, openLeague, parseSave, rivalOf, SAVE_KEY, settle, SNAP_KEY, startable, syncWeek, type Loaded, squadOf, type Rival, type Save, type Settled } from "../save";
@@ -30,6 +31,9 @@ import { PickTeam } from "./PickTeam";
 import { Ranking } from "./Ranking";
 import { Records } from "./Records";
 import { Result } from "./Result";
+import { keepGame, visit } from "./days";
+import { Joining } from "./Joining";
+import type { Act } from "../runner";
 import { erase, read, write } from "./store";
 
 type Tab = "home" | "gacha" | "dex" | "records";
@@ -75,7 +79,7 @@ function NotReady() {
   );
 }
 
-type Screen = { at: "pick" } | { at: "tabs" } | { at: "rivals" } | { at: "leagues" } | { at: "brief"; rival: Rival } | { at: "daily"; daily: Daily; coins: number } | { at: "dailymatch"; daily: Daily } | { at: "friendly"; id: string; a: BrandTeam; b: BrandTeam; match: Match } | { at: "friendlyend"; a: BrandTeam; b: BrandTeam; start: Match; match: Match } | { at: "ranking" } | { at: "account"; mode: "signup" | "login" } | { at: "match"; id: string; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number };
+type Screen = { at: "pick" } | { at: "tabs" } | { at: "rivals" } | { at: "leagues" } | { at: "brief"; rival: Rival } | { at: "daily"; daily: Daily; coins: number } | { at: "dailymatch"; daily: Daily } | { at: "joining"; id: string } | { at: "friendly"; id: string; a: BrandTeam; b: BrandTeam; match: Match; goal?: Goal } | { at: "friendlyend"; a: BrandTeam; b: BrandTeam; start: Match; match: Match; acts: Act[]; goal?: Goal } | { at: "ranking" } | { at: "account"; mode: "signup" | "login" } | { at: "match"; id: string; match: Match; rival: Rival } | { at: "result"; match: Match; rival: Rival; settled: Settled; rating: number; start: Match; acts: Act[]; homeId: string };
 
 // 진행 중인 경기 표시. 이 탭에서만 보여서 다른 탭의 경기를 중단으로 잘못 알리지 않는다.
 const LIVE_KEY = "rankmon.live";
@@ -84,12 +88,13 @@ const live = {
   set: (id: string) => { try { sessionStorage.setItem(LIVE_KEY, id); } catch { /* 저장이 막힌 브라우저 */ } },
   clear: () => { try { sessionStorage.removeItem(LIVE_KEY); } catch { /* 저장이 막힌 브라우저 */ } },
 };
-type Asked = { kind: "duel"; a: BrandTeam; b: BrandTeam } | { kind: "team"; team: BrandTeam; daily: boolean };
+type Asked = { kind: "challenge"; id: string } | { kind: "duel"; a: BrandTeam; b: BrandTeam } | { kind: "team"; team: BrandTeam; daily: boolean };
 /** 맞대결 · 브랜드 화면에서 넘어온 부탁: ?a=&b= 친선경기, ?team= 이 팀 맡기, ?go=daily 오늘의 경기 */
-function asked(s: Snapshot): Asked | null {
+function asked(s: Snapshot, pins: Pins): Asked | null {
   const q = new URLSearchParams(window.location.search), of = (k: string) => collectable(s).find((t) => t.id === q.get(k)), a = of("a"), b = of("b"), t = teamsOf(s).get(q.get("team") ?? "");
+  if (/^[a-z0-9]{6,12}$/.test(q.get("c") ?? "")) return { kind: "challenge", id: q.get("c")! };
   if (a && b && a !== b) return { kind: "duel", a, b };
-  if (q.get("go") === "daily") return { kind: "team", team: dailyOf(s, Date.now()).mine, daily: true };
+  if (q.get("go") === "daily") return { kind: "team", team: dailyOf(s, Date.now(), pins).mine, daily: true };
   return t && startable(s).includes(t) ? { kind: "team", team: t, daily: false } : null;
 }
 /** 새 저장본이 있으면 그것을, 없으면 예전 스키마의 저장본을 읽는다. */
@@ -115,7 +120,7 @@ function Load({ snap, first, fromServer }: { snap: Snapshot; first: First; fromS
 }
 
 function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; first: First; fromServer: boolean; loaded: Loaded; onWipe: (logout: boolean) => void }) {
-  const [ask] = useState(() => asked(snap));
+  const [ask] = useState(() => asked(snap, first.pins));
   const [save, setSave] = useState<Save | null>(() => (loaded.kind === "ok" ? syncWeek(loaded.save, snap) : ask?.kind === "team" ? newSave(snap, ask.team, Date.now()) : null));
   // 이미 팀이 있는 사람이 다른 화면에서 "이 팀 맡기"를 눌렀을 때
   const [denied, setDenied] = useState<BrandTeam | null>(() => (loaded.kind === "ok" && ask?.kind === "team" && !ask.daily && ask.team.id !== loaded.save.team.id ? ask.team : null));
@@ -127,7 +132,8 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
   });
   const [screen, setScreen] = useState<Screen>(() => {
     if (ask?.kind === "duel") return { at: "friendly", id: uuid(), a: ask.a, b: ask.b, match: friendly(ask.a, ask.b, Math.floor(Math.random() * 2 ** 31)) };
-    if (ask?.kind === "team" && ask.daily) return { at: "daily", daily: dailyOf(snap, Date.now()), coins: 0 };
+    if (ask?.kind === "team" && ask.daily) return { at: "daily", daily: dailyOf(snap, Date.now(), first.pins), coins: 0 };
+    if (ask?.kind === "challenge") return { at: "joining", id: ask.id };
     return { at: save && !start ? "tabs" : "pick" };
   });
   const [tab, setTab] = useState<Tab>("home");
@@ -149,6 +155,7 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
   useEffect(() => {
     if (fromServer) write(SNAP_KEY, JSON.stringify(snap));
     live.clear();
+    visit(Date.now());
     if (ask) window.history.replaceState(null, "", "/"); // 새로고침해도 같은 일을 되풀이하지 않게 주소를 비운다
     write(PROFILE_KEY, JSON.stringify(profile));
     if (save) write(SAVE_KEY, JSON.stringify(save));
@@ -196,13 +203,19 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
       back();
     }} />;
   if (screen.at === "ranking") return <Ranking link={account.link} onBack={back} onJoin={() => join("signup")} />;
+  if (screen.at === "joining") {
+    // 보낸 사람과 같은 경기 조건으로 시작한다. 이번 주에 없는 팀이면 그 경기의 선수로 팀을 꾸린다.
+    const team = (id: string, side: Match["home"]): BrandTeam => teamsOf(snap).get(id) ?? { id, name: side.name, cards: [...side.field, ...side.bench].map((p) => p.card).filter((c) => !c.youth) };
+    const ready = (c: Challenge) => go({ at: "friendly", id: uuid(), a: team(c.homeId, c.start.home), b: team(c.awayId, c.start.away), match: c.start, goal: { id: c.id, us: c.us, them: c.them, rating: c.rating } });
+    return <Joining id={screen.id} onReady={ready} onHome={back} />;
+  }
   if (screen.at === "friendly") {
-    const { a, b, match } = screen;
-    return <MatchView key={screen.id} initial={match} derby={null} tag="친선경기" snap={snap} onWhistle={(m) => m} onResult={(m) => go({ at: "friendlyend", a, b, start: match, match: m })} />;
+    const { a, b, match, goal } = screen;
+    return <MatchView key={screen.id} initial={match} derby={null} tag={goal ? "도전" : "친선경기"} snap={snap} onWhistle={(m, acts) => ({ m, acts })} onResult={({ m, acts }) => go({ at: "friendlyend", a, b, start: match, match: m, acts, goal })} />;
   }
   if (screen.at === "friendlyend") {
-    const { a, b } = screen;
-    return <FriendlyEnd {...screen} snap={snap} played={!!save} onAgain={() => go({ at: "friendly", id: uuid(), a, b, match: friendly(a, b, Math.floor(Math.random() * 2 ** 31)) })} onHome={back} />;
+    const { a, b, goal, start } = screen;
+    return <FriendlyEnd {...screen} snap={snap} played={!!save} onAgain={() => go({ at: "friendly", id: uuid(), a, b, goal, match: goal ? start : friendly(a, b, Math.floor(Math.random() * 2 ** 31)) })} onHome={back} />;
   }
   if (screen.at === "pick" || !save) return <PickTeam snap={snap} first={first} start={start} onChoose={choose} onPlay={(v) => { const r = rivalOf(snap, v, ladder(v.league.season, v.team.name).target.id, Math.random); if (r) kickoff(v, r); }} onLogin={account.link ? null : () => join("login")} />;
   if (screen.at === "rivals") return <Opponents save={save} snap={snap} onPlay={(id) => scout(save, id)} onBack={back} onLeagues={() => go({ at: "leagues" })} />;
@@ -215,18 +228,19 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
       if (!dailyDone(save, Date.parse(`${daily.day}T00:00:00+09:00`))) keepDaily({ day: daily.day, week: snap.week, acts: log });
       const r = settleDaily(save, daily, m, managerRating(m));
       commit(r.save);
+      keepGame(r.result);
       return r.coins;
     }} onResult={(coins) => go({ at: "daily", daily, coins })} />;
   }
   if (screen.at === "match") {
     const { id, rival } = screen;
     // 종료 휘슬(또는 결과 바로보기)에서 바로 저장한다. 결과 화면을 새로고침하거나 다시 불려도 같은 경기 ID 라 한 번만 남는다.
-    const record = (match: Match) => {
+    const record = (match: Match, acts: Act[]) => {
       const rating = managerRating(match);
       const settled = settle(save, snap, { id, us: match.score.home, them: match.score.away, rating, rival: { id: rival.id, name: match.away.name }, derby: rival.derby, week: snap.week, at: Date.now(), ...detailsOf(match, screen.match.home.formation) });
       commit(settled.save);
       live.clear();
-      return { match, rival, settled, rating };
+      return { match, rival, settled, rating, start: screen.match, acts, homeId: save.team.id };
     };
     return <MatchView key={id} initial={screen.match} derby={rival.derby} tag={lastMatch(save)?.name ?? (bossOf(save.league.season) === rival.id ? "보스전" : leagueName(groupOf(save)))} snap={snap} onWhistle={record} onFormation={(formation) => commit({ ...save, formation })} onResult={(r) => go({ at: "result", ...r })} />;
   }
@@ -244,7 +258,7 @@ function Play({ snap, first, fromServer, loaded, onWipe }: { snap: Snapshot; fir
       {denied && <p className="warn" role="status" data-denied>지금은 {save.team.name} 감독이에요. {save.unlocked[denied.id] ? `${eun(denied.name)} 홈의 "팀 바꾸기"에서 갈아탈 수 있어요.` : `${eun(denied.name)} 뽑기에서 데려오면 맡을 수 있어요.`} <button className="linkbtn" onClick={() => { setDenied(null); go({ at: "friendly", id: uuid(), a: denied, b: rivalsOf(snap, denied, 1)[0], match: friendly(denied, rivalsOf(snap, denied, 1)[0], Math.floor(Math.random() * 2 ** 31)) }); }}>친선경기로 지휘해 보기</button></p>}
       {account.state === "expired" && <p className="warn" role="status" data-expired>로그인이 끝났어요. 다시 로그인하면 이어서 저장돼요. <button className="linkbtn" onClick={() => join("login")}>로그인</button></p>}
       <main className="page">
-        {tab === "home" && <Home fact={first.facts[0]?.title} save={save} snap={snap} commit={commit} onPlay={() => scout(save)} onRivals={() => go({ at: "rivals" })} onLeagues={() => go({ at: "leagues" })} onDaily={() => go({ at: "daily", daily: dailyOf(snap, Date.now()), coins: 0 })} account={account} onRanking={() => go({ at: "ranking" })} onJoin={join} />}
+        {tab === "home" && <Home pins={first.pins} fact={first.facts[0]?.title} save={save} snap={snap} commit={commit} onPlay={() => scout(save)} onRivals={() => go({ at: "rivals" })} onLeagues={() => go({ at: "leagues" })} onDaily={() => go({ at: "daily", daily: dailyOf(snap, Date.now(), first.pins), coins: 0 })} account={account} onRanking={() => go({ at: "ranking" })} onJoin={join} />}
         {tab === "gacha" && <Gacha save={save} snap={snap} commit={commit} />}
         {tab === "dex" && <Dex save={save} snap={snap} commit={commit} />}
         {tab === "records" && <Records save={save} profile={profile} onRename={rename} commit={commit} onPlay={() => scout(save)} onWipe={onWipe} account={account} onRanking={() => go({ at: "ranking" })} onJoin={join} />}

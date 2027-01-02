@@ -12,6 +12,7 @@ import { buildTable, type Extra, type Table } from "./table";
 import { collectable } from "./save";
 import { rivalsOf, warm } from "./versus";
 import { answerOf, type Answers, type Asks } from "./asks";
+import { pinDays, type Pins } from "./daily";
 import { addWeek, powerWeek, rankCats, type PowerWeek, type RankCat } from "./power";
 import type { Votes } from "./votes";
 
@@ -93,10 +94,16 @@ export function squareVotes(v: Votes): Votes {
   return { ...v, cats: Object.fromEntries(Object.entries(v.cats).map(([k, c]) => [k, { trials: pad(c.trials), rows: Object.fromEntries(Object.entries(c.rows).map(([id, r]) => [id, pad(r)])) }])) };
 }
 
-const EXTRA = "week_extra_v2", VOTES = "ai_votes_v1", POWER = "power_weeks_v1", ANSWERS = "question_answers_v2";
+const EXTRA = "week_extra_v2", VOTES = "ai_votes_v1", POWER = "power_weeks_v1", ANSWERS = "question_answers_v2", PINS = "daily_pins_v1";
 const saved = async <T,>(key: string) => ((await prisma.appState.findUnique({ where: { key } }))?.value ?? null) as unknown as T | null;
 export const readVotes = () => saved<Votes>(VOTES);
 export const readPower = async () => (await saved<PowerWeek[]>(POWER)) ?? [];
+/** 날짜마다 정해 둔 오늘의 경기. 오늘이나 내일이 비어 있으면 정해서 저장한다. */
+export async function readPins(s: Snapshot, now = Date.now()): Promise<Pins> {
+  const old = (await saved<Pins>(PINS)) ?? {}, next = pinDays(s, old, now);
+  if (JSON.stringify(next) !== JSON.stringify(old)) await store(PINS, next);
+  return next;
+}
 export const readAnswers = () => saved<Answers>(ANSWERS);
 export async function readExtra(): Promise<Extra> {
   const [old, votes, asks, answers] = await Promise.all([saved<{ table: Table | null }>(EXTRA), readVotes(), readAsks(), readAnswers()]);

@@ -1,5 +1,6 @@
 import "server-only";
 import { purgeAccounts } from "@/lib/account/auth";
+import { purgeChallenges } from "@/lib/challenge";
 import { purgeEntries } from "@/lib/daily";
 import { refreshGame } from "@/game/server";
 import { latestRun } from "@/lib/genrank/cache";
@@ -33,7 +34,7 @@ export function startScheduler() {
   if (g.__grScheduler) return;
   g.__grScheduler = true;
   const tick = (trigger: string) => runRefresh(trigger).catch((e) => console.error(`[refresh:${trigger}] 실패: ${(e as Error).message}`));
-  const clean = () => purgeEntries().then(() => purgeAccounts()).then((n) => { if (n) console.log(`[account] 보관 기간이 지난 계정 ${n}개를 지움`); }).catch((e) => console.error(`[account] 정리 실패: ${(e as Error).name}`));
+  const clean = () => purgeEntries().then(() => purgeChallenges()).then(() => purgeAccounts()).then((n) => { if (n) console.log(`[account] 보관 기간이 지난 계정 ${n}개를 지움`); }).catch((e) => console.error(`[account] 정리 실패: ${(e as Error).name}`));
   setTimeout(() => void clean(), FIRST_RUN_AFTER_MS).unref();
   setInterval(() => void clean(), CHECK_EVERY_MS).unref();
   setTimeout(() => tick("startup"), FIRST_RUN_AFTER_MS).unref();

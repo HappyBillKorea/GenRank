@@ -9,7 +9,7 @@ export const ENTRY_DAYS = 30;
 export const NO_NAME = "익명 감독";
 
 export type BoardRow = { rank: number; name: string; us: number; them: number; rating: number; me: boolean };
-export type Board = { day: string; total: number; rows: BoardRow[]; mine: BoardRow | null; /** 계정 닉네임으로 올라가 있는지 */ named: boolean };
+export type Board = { day: string; total: number; rows: BoardRow[]; mine: BoardRow | null; /** 계정 닉네임으로 올라가 있는지 */ named: boolean; /** 내 경기의 도전 주소 */ link: string | null };
 /** 정렬에 쓰는 한 수: 감독 평점 → 골득실 → 넣은 골 */
 export const scoreOf = (e: { us: number; them: number; rating: number }) => Math.round(e.rating * 10) * 10_000 + Math.min(99, Math.max(0, e.us - e.them + 50)) * 100 + Math.min(99, e.us);
 export const percentOf = (rank: number, total: number) => Math.max(1, Math.ceil((rank / total) * 100));

@@ -21,6 +21,7 @@
     "e2e:design": "node scripts/e2e-design.cjs",
     "screens": "node scripts/screens.cjs",
     "e2e:today": "node scripts/e2e-today.cjs",
+    "e2e:challenge": "node scripts/e2e-challenge.cjs",
     "audit": "node scripts/audit.cjs",
     "e2e:pages": "node scripts/e2e-pages.cjs",
     "e2e:keep": "node scripts/e2e-keep.cjs",

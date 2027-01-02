@@ -38,7 +38,7 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
   check((await p.innerText("[data-friendly-end]")).includes("감독이 아무것도 하지 않았다면"), "친선경기 결과와 감독 효과"); check((await p.evaluate(() => localStorage.getItem("rankmon.save"))) === null, "친선경기는 기록을 만들지 않음"); await p.screenshot({ path: path.join(OUT, "friendly-end.png"), fullPage: true });
   await p.click("[data-again]"); await p.waitForSelector("[data-field]"); check(true, "다시 붙기");
   const { p: q } = await open(live, "/"); await q.waitForSelector("[data-login]"); await q.waitForTimeout(500); await q.screenshot({ path: path.join(OUT, "landing.png") });
-  const id = new URL(await q.locator("[data-offer]").nth(1).evaluate((e) => e.href)).searchParams.get("team"), name = (await q.locator("[data-offer] b").nth(2).innerText()).trim();
+  const id = new URL(await q.locator("[data-offer]").nth(1).evaluate((e) => e.href)).searchParams.get("team"), name = (await q.locator(".picks b").nth(2).innerText()).trim();
   await q.goto(`${BASE}/?team=${id}`); await q.waitForSelector("[data-first]"); check((await q.innerText("h2")).length > 3, `주소로 팀 맡기(${name}): ${await q.innerText("h2")}`);
   await q.reload(); await q.waitForSelector("[data-play]"); check(true, "맡은 뒤에는 홈으로");
   const other = await q.evaluate(() => JSON.parse(localStorage.getItem("rankmon.save")).team.id); const { p: k } = await open(plain, "/"), alt = (await k.$$eval("[data-offer]", (e) => e.map((x) => new URL(x.href).searchParams.get("team")))).find((x) => x !== other);

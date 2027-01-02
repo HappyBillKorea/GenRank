@@ -5,9 +5,10 @@ import Link from "next/link";
 import { CalendarDays, ChevronRight, Swords, Telescope, Trophy } from "lucide-react";
 import { RANK_MIN_GAMES } from "../../config/account";
 import { DAILY_COINS, DEPTH_NAME, MAX_LOANS, SOURCE } from "../config";
-import { dailyDone } from "../daily";
+import { dailyDone, dailyOf, type Pins } from "../daily";
 import { eun } from "../ko";
-import { autoDeck, cardMap, depthOf, groupOf, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, squadOf, switchTeam, teamPower, weeklyForm, type Save } from "../save";
+import { autoDeck, cardMap, depthOf, groupOf, kstDay, loanCost, loanIn, loanMarket, loanOut, powerOf, risersOf, squadOf, switchTeam, teamPower, weeklyForm, type Save } from "../save";
+import { tally, visit } from "./days";
 import { leagueName } from "../leagues";
 import { brandPath, genrankCategory } from "../links";
 import { ladder } from "../season";
@@ -20,10 +21,11 @@ import { Lineup } from "./Lineup";
 import { needMore } from "./Ranking";
 import { Sheet } from "./Sheet";
 
-export function Home({ fact, save, snap, commit, onPlay, onRivals, onDaily, onLeagues, account, onRanking, onJoin }: { /** 이번 주 발견 하나의 제목 */ fact?: string; save: Save; snap: Snapshot; commit: (v: Save) => void; onPlay: () => void; onRivals: () => void; onDaily: () => void; onLeagues: () => void; account: Account; onRanking: () => void; onJoin: (m: "signup" | "login") => void }) {
+export function Home({ pins, fact, save, snap, commit, onPlay, onRivals, onDaily, onLeagues, account, onRanking, onJoin }: { pins: Pins; /** 이번 주 발견 하나의 제목 */ fact?: string; save: Save; snap: Snapshot; commit: (v: Save) => void; onPlay: () => void; onRivals: () => void; onDaily: () => void; onLeagues: () => void; account: Account; onRanking: () => void; onJoin: (m: "signup" | "login") => void }) {
   const [sheet, setSheet] = useState<"loan" | "team" | null>(null);
   const [all, setAll] = useState(false);
   const [now] = useState(() => Date.now());
+  const [days] = useState(() => visit(Date.now())), rec = tally(days.games), next = dailyOf(snap, now + 86_400_000, pins), yday = kstDay(now - 86_400_000), last = days.games.find((g) => g.day === yday), was = pins[yday];
   const done = dailyDone(save, now), risers = risersOf(snap);
   const { rows, ace, gone, goneAce } = weeklyForm(save);
   const shown = all ? rows : rows.slice(0, 3);
@@ -64,6 +66,14 @@ export function Home({ fact, save, snap, commit, onPlay, onRivals, onDaily, onLe
         <Link className="line" href="/finds"><Telescope size={20} aria-hidden /><b>이번 주 발견</b><small>{fact}</small><ChevronRight size={18} aria-hidden /></Link>
         {link && <button className="line" onClick={onRanking} data-total-rank><Trophy size={20} aria-hidden /><b>전체 감독 순위</b><small>{!rank ? "순위 보기" : rank.rank ? `전체 감독 중 ${rank.rank}위` : needMore(rank)}</small><ChevronRight size={18} aria-hidden /></button>}
       </nav>
+      <section className="diary" aria-labelledby="diary-h" data-diary>
+        <h2 id="diary-h">내 출석과 오늘의 경기 전적</h2>
+        <p className="diary-nums"><span><b data-streak>{days.visit.streak}</b>일 연속 출석</span><span><b data-tally>{`${rec.win}승 ${rec.draw}무 ${rec.loss}패`}</b></span></p>
+        {last ? <p data-yesterday>{`어제는 ${last.mine} 감독으로 ${last.rival}에 ${last.us} 대 ${last.them}, ${last.us > last.them ? "이겼어요." : last.us < last.them ? "졌어요." : "비겼어요."}`}</p> : was && <p data-yesterday>{`어제의 경기는 ${was.names[0]} 대 ${was.names[1]}였어요. 가만히 두면 ${was.auto[0]} 대 ${was.auto[1]}로 끝나요.`}</p>}
+        {was && <a className="btn btn-sub" href={`/?a=${was.a}&b=${was.b}`} data-revenge>{last && last.us < last.them ? `어제 진 ${was.names[0]} 감독으로 복수전` : `어제의 ${was.names[0]} 감독으로 한 판 더`}</a>}
+        <p>{`내일의 경기는 ${next.mine.name} 대 ${next.rival.name}. 자정에 열려요.`}</p>
+        <p className="muted">출석과 전적은 이 브라우저에 저장돼 다시 오면 이어져요.</p>
+      </section>
       {!link && <p className="muted" data-invite>계정을 만들면 다른 기기에서 이어 하고, {RANK_MIN_GAMES}경기부터 전체 감독 순위에 올라요. <button className="linkbtn" onClick={() => onJoin("signup")} data-signup>계정 만들기</button> <button className="linkbtn" onClick={() => onJoin("login")}>로그인</button></p>}
 
       <section aria-labelledby="team-h">
